@@ -1,0 +1,3784 @@
+import 'dart:math' as math;
+
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../core/boolean_ops.dart';
+import '../core/font_manager.dart';
+import '../core/group_mask.dart';
+import '../core/renderer.dart' show resolvedGradient, parseColor;
+import '../core/text_layout.dart';
+import '../models/vector.dart';
+import '../state/studio_controller.dart';
+import 'boolean_icon.dart';
+import 'font_catalog_dialog.dart';
+import 'rename_dialog.dart';
+import 'text_edit_dialog.dart';
+
+const _panel = Color(0xFF191C23);
+const _accent = Color(0xFF4F7DF3);
+const _accentSoft = Color(0xFF7DA2FF);
+const _muted = Color(0xFF94A3B8);
+const _slate300 = Color(0xFFCBD5E1);
+const _slate400 = Color(0xFF94A3B8);
+
+const _swatches = [
+  '#0F172A',
+  '#FFFFFF',
+  '#EF4444',
+  '#F97316',
+  '#F59E0B',
+  '#10B981',
+  '#06B6D4',
+  '#3B82F6',
+  '#6366F1',
+  '#EC4899',
+];
+
+const _blendModes = [
+  (BlendModeType.normal, 'Normal'),
+  (BlendModeType.multiply, 'Multiply'),
+  (BlendModeType.screen, 'Screen'),
+  (BlendModeType.overlay, 'Overlay'),
+];
+
+const _gradientPresets = <({
+  String name,
+  double angle,
+  List<(double, String)> stops,
+})>[
+  (name: 'Cobalt Dusk', angle: 135, stops: [(0.0, '#4F7DF3'), (1.0, '#7C3AED')]),
+  (
+    name: 'Solar Amber',
+    angle: 135,
+    stops: [(0.0, '#FDE047'), (0.55, '#F97316'), (1.0, '#EF4444')]
+  ),
+  (name: 'Lagoon Mint', angle: 120, stops: [(0.0, '#10B981'), (1.0, '#06B6D4')]),
+  (name: 'Rose Quartz', angle: 135, stops: [(0.0, '#EC4899'), (1.0, '#F59E0B')]),
+  (name: 'Midnight Slate', angle: 180, stops: [(0.0, '#334155'), (1.0, '#0F172A')]),
+  (
+    name: 'Iridescent',
+    angle: 90,
+    stops: [(0.0, '#06B6D4'), (0.5, '#6366F1'), (1.0, '#EC4899')]
+  ),
+];
+
+Future<String?> showColorPickerDialog(BuildContext context, String initial) {
+  return showDialog<String>(
+    context: context,
+    builder: (_) => _ColorPickerDialog(initial: initial),
+  );
+}
+
+String _hexFromColor(Color color) {
+  final rgb = color.toARGB32() & 0xFFFFFF;
+  return '#${rgb.toRadixString(16).padLeft(6, '0').toUpperCase()}';
+}
+
+class _ColorPickerDialog extends StatefulWidget {
+  const _ColorPickerDialog({required this.initial});
+
+  final String initial;
+
+  @override
+  State<_ColorPickerDialog> createState() => _ColorPickerDialogState();
+}
+
+class _ColorPickerDialogState extends State<_ColorPickerDialog> {
+  static const double _wheelSize = 236;
+  late final TextEditingController _controller;
+  late HSVColor _hsv;
+
+  @override
+  void initState() {
+    super.initState();
+    final initialColor = parseColor(widget.initial);
+    _hsv = HSVColor.fromColor(initialColor);
+    _controller = TextEditingController(text: _hexFromColor(initialColor));
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _setHsv(HSVColor next) {
+    setState(() {
+      _hsv = next;
+      _controller.text = _hexFromColor(next.toColor());
+    });
+  }
+
+  void _setColor(Color color) {
+    setState(() {
+      _hsv = HSVColor.fromColor(color);
+      _controller.text = _hexFromColor(color);
+    });
+  }
+
+  void _handleHexChanged(String value) {
+    final cleaned = value.trim();
+    if (!RegExp(r'^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$').hasMatch(cleaned)) {
+      return;
+    }
+    final parsed = parseColor(cleaned);
+    setState(() {
+      _hsv = HSVColor.fromColor(parsed);
+    });
+  }
+
+  void _updateFromWheel(Offset local) {
+    const center = Offset(_wheelSize / 2, _wheelSize / 2);
+    const radius = _wheelSize / 2 - 4;
+    final dx = local.dx - center.dx;
+    final dy = local.dy - center.dy;
+    final distance = math.sqrt(dx * dx + dy * dy);
+    final saturation = (distance / radius).clamp(0.0, 1.0).toDouble();
+    var hue = math.atan2(dy, dx) * 180 / math.pi;
+    if (hue < 0) hue += 360;
+    _setHsv(HSVColor.fromAHSV(1, hue % 360, saturation, _hsv.value));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selectedColor = _hsv.toColor();
+    final selectedHex = _hexFromColor(selectedColor);
+    final fullBrightness = HSVColor.fromAHSV(
+      1,
+      _hsv.hue,
+      _hsv.saturation,
+      1,
+    ).toColor();
+
+    return AlertDialog(
+      backgroundColor: _panel,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: Color(0x1FFFFFFF)),
+      ),
+      title: const Text(
+        'Color Picker',
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          fontFamily: 'Plus Jakarta Sans',
+        ),
+      ),
+      content: SizedBox(
+        width: 360,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: SizedBox(
+                  width: _wheelSize,
+                  height: _wheelSize,
+                  child: Listener(
+                    key: const ValueKey('color-wheel'),
+                    behavior: HitTestBehavior.opaque,
+                    onPointerDown: (e) => _updateFromWheel(e.localPosition),
+                    onPointerMove: (e) => _updateFromWheel(e.localPosition),
+                    child: CustomPaint(
+                      painter: _ColorWheelPainter(hsv: _hsv),
+                      size: const Size.square(_wheelSize),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          const CustomPaint(painter: _CheckerPainter()),
+                          ColoredBox(color: selectedColor),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      controller: _controller,
+                      onChanged: _handleHexChanged,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontFamily: 'JetBrains Mono',
+                        fontSize: 13,
+                      ),
+                      decoration: InputDecoration(
+                        filled: true,
+                        fillColor: const Color(0x4D000000),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 11,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: Color(0x1FFFFFFF)),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: _accent),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  SizedBox(
+                    width: 78,
+                    child: Text(
+                      'Brightness',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: _slate400,
+                        fontFamily: 'Plus Jakarta Sans',
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: SizedBox(
+                      height: 30,
+                      child: SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                          trackHeight: 4,
+                          activeTrackColor: fullBrightness,
+                          inactiveTrackColor: const Color(0x40000000),
+                          thumbColor: Colors.white,
+                          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+                          overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+                        ),
+                        child: Slider(
+                          value: _hsv.value.clamp(0, 1),
+                          min: 0,
+                          max: 1,
+                          onChanged: (v) => _setHsv(_hsv.withValue(v)),
+                        ),
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 38,
+                    child: Text(
+                      '${(_hsv.value * 100).round()}%',
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: _slate300,
+                        fontFamily: 'JetBrains Mono',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'Presets',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: _slate400,
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+              const SizedBox(height: 6),
+              _SwatchGrid(
+                colors: _swatches,
+                selected: selectedHex,
+                itemHeight: 26,
+                onTap: (hex) => _setColor(parseColor(hex)),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          style: TextButton.styleFrom(
+            foregroundColor: _muted,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(selectedHex),
+          style: FilledButton.styleFrom(
+            backgroundColor: _accent,
+            foregroundColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          child: const Text('Apply'),
+        ),
+      ],
+    );
+  }
+}
+
+class _ColorWheelPainter extends CustomPainter {
+  const _ColorWheelPainter({required this.hsv});
+
+  final HSVColor hsv;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = math.min(size.width, size.height) / 2 - 4;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    final circle = Path()..addOval(rect);
+
+    canvas.save();
+    canvas.clipPath(circle);
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = const SweepGradient(
+          colors: [
+            Color(0xFFFF0000),
+            Color(0xFFFFFF00),
+            Color(0xFF00FF00),
+            Color(0xFF00FFFF),
+            Color(0xFF0000FF),
+            Color(0xFFFF00FF),
+            Color(0xFFFF0000),
+          ],
+          stops: [0.0, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6, 1.0],
+        ).createShader(rect),
+    );
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [Colors.white, Colors.white.withValues(alpha: 0)],
+          stops: const [0.0, 1.0],
+        ).createShader(rect),
+    );
+    if (hsv.value < 1) {
+      canvas.drawRect(
+        rect,
+        Paint()..color = Colors.black.withValues(alpha: 1 - hsv.value),
+      );
+    }
+    canvas.restore();
+
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = const Color(0x33FFFFFF),
+    );
+
+    final angle = hsv.hue * math.pi / 180;
+    final marker = Offset(
+      center.dx + math.cos(angle) * radius * hsv.saturation,
+      center.dy + math.sin(angle) * radius * hsv.saturation,
+    );
+    canvas.drawCircle(marker, 10.5, Paint()..color = const Color(0x66000000));
+    canvas.drawCircle(
+      marker,
+      9,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5
+        ..color = Colors.white,
+    );
+    canvas.drawCircle(
+      marker,
+      9,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.8
+        ..color = const Color(0x99000000),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _ColorWheelPainter oldDelegate) =>
+      oldDelegate.hsv != hsv;
+}
+class InspectorPanel extends StatefulWidget {
+  const InspectorPanel({
+    super.key,
+    required this.controller,
+    required this.tab,
+  });
+
+  final StudioController controller;
+  final String tab;
+
+  @override
+  State<InspectorPanel> createState() => _InspectorPanelState();
+}
+
+class _InspectorPanelState extends State<InspectorPanel> {
+  String? _selectedStopId;
+  final Set<String> _collapsedLayers = {};
+  final Set<String> _collapsedContainers = {};
+
+  StudioController get c => widget.controller;
+
+  Future<void> _renameObject(VectorObject obj) async {
+    final nextName = await showRenameDialog(
+      context,
+      title: obj is GroupObject ? 'Rename Group' : 'Rename Component',
+      initialValue: obj.name,
+    );
+    if (!mounted || nextName == null || nextName == obj.name) return;
+    final current = c.doc.objects.where((o) => o.id == obj.id).firstOrNull;
+    if (current == null) return;
+    c.commitObjectChange(current.copyBase(name: nextName));
+  }
+
+  Future<void> _renameLayer(Layer layer) async {
+    final nextName = await showRenameDialog(
+      context,
+      title: 'Rename Layer',
+      initialValue: layer.name,
+    );
+    if (!mounted || nextName == null || nextName == layer.name) return;
+    c.updateLayer(layer.id, (l) => l.copyWith(name: nextName));
+  }
+
+  ObjectStyle _displayStyle() {
+    final single = c.selectedObject;
+    if (single != null) return single.style;
+    if (c.selectedObjects.isNotEmpty) return c.selectedObjects.last.style;
+    return c.activeStyle;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: _panel,
+        border: Border(left: BorderSide(color: Color(0x1AFFFFFF))),
+      ),
+      child: widget.tab == 'layers' ? _buildLayersTab() : _buildStyleTab(),
+    );
+  }
+
+  // Style tab ------------------------------------------------------------------------
+
+  Widget _buildStyleTab() {
+    final selected = c.selectedObjects;
+    final single = c.selectedObject;
+    final style = _displayStyle();
+    final fillType = style.fillType;
+    final grad = resolvedGradient(style);
+    final sortedStops = [...grad.stops]..sort((a, b) => a.offset.compareTo(b.offset));
+    final activeStop = sortedStops.where((s) => s.id == _selectedStopId).firstOrNull ??
+        sortedStops.firstOrNull;
+
+    void updateGradient(GradientConfig Function(GradientConfig) updater) {
+      final next = updater(
+        GradientConfig(
+          angle: grad.angle,
+          cx: grad.cx,
+          cy: grad.cy,
+          r: grad.r,
+          stops: grad.stops
+              .map((s) => GradientStop(
+                    id: s.id,
+                    offset: s.offset,
+                    color: s.color,
+                    opacity: s.opacity,
+                  ))
+              .toList(),
+        ),
+      );
+      c.updateActiveStyle(
+        fillType: fillType == FillType.solid ? FillType.linear : fillType,
+        fillGradient: next,
+        fillColor: next.stops.isNotEmpty ? next.stops.first.color : style.fillColor,
+      );
+    }
+
+    return ListView(
+      key: const ValueKey('inspector-style-list'),
+      padding: const EdgeInsets.all(16),
+      children: [
+        // Context header
+        _DividedSection(
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      selected.length > 1
+                          ? 'Multi Selection'
+                          : single != null
+                              ? 'Selected Object'
+                              : 'Default Drawing Style',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: _slate400,
+                        fontFamily: 'Plus Jakarta Sans',
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    if (single != null)
+                      InkWell(
+                        onTap: () => _renameObject(single),
+                        borderRadius: BorderRadius.circular(6),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 1),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  single.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.white,
+                                    fontFamily: 'Plus Jakarta Sans',
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              const Icon(
+                                LucideIcons.pencil,
+                                size: 11,
+                                color: _slate400,
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    else
+                      Text(
+                        selected.length > 1
+                            ? '${selected.length} Objects'
+                            : 'New Paths & Shapes',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                          fontFamily: 'Plus Jakarta Sans',
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (single is TextObject)
+                _TintedAction(
+                  icon: LucideIcons.type,
+                  label: 'Edit Text',
+                  onTap: () => editTextObjectDialog(context, c, single),
+                ),
+              if (single is ImageObject)
+                _TintedAction(
+                  icon: LucideIcons.image,
+                  label: 'Replace',
+                  onTap: c.importImages,
+                ),
+              if (single is GroupObject)
+                _VioletAction(
+                  icon: LucideIcons.ungroup,
+                  label: 'Ungroup',
+                  onTap: c.ungroupSelected,
+                ),
+              if (single != null &&
+                  single is! PathObject &&
+                  single is! TextObject &&
+                  single is! ImageObject &&
+                  single is! GroupObject)
+                _TintedAction(
+                  icon: LucideIcons.spline,
+                  label: 'To Curve',
+                  onTap: c.convertSelectedToCurve,
+                ),
+            ],
+          ),
+        ),
+
+        if (selected.length >= 2) _buildGroupBooleanSection(selected),
+        if (c.activeTool == ToolId.text && single is! TextObject)
+          _buildTextToolDefaults(),
+        if (c.activeTool == ToolId.pencil) _buildPencilOptions(),
+        if ((c.activeTool == ToolId.polygon || c.activeTool == ToolId.star) &&
+            single == null)
+          _buildPolygonToolDefaults(),
+        if (single is ImageObject) _buildImageProperties(single),
+        if (single is RectObject) _buildRectProperties(single),
+        if (single is PolygonObject) _buildPolygonProperties(single),
+        if (single is PathObject) _buildPathProperties(single),
+        if (single is TextObject) _buildTextProperties(single),
+
+        // Master opacity & blend mode
+        _DividedSection(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _ValueSlider(
+                label: 'Master Opacity',
+                value: style.opacity.clamp(0, 1),
+                min: 0,
+                max: 1,
+                display: '${(style.opacity * 100).round()}%',
+                emphasized: true,
+                onChanged: (v) => c.updateActiveStyle(opacity: v),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Blend Mode',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: _slate300,
+                        fontFamily: 'Plus Jakarta Sans',
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 152,
+                    child: _SegmentedGrid(
+                      columns: 2,
+                      selectedLabelStyle: true,
+                      items: [
+                        for (final (mode, label) in _blendModes)
+                          (
+                            label,
+                            style.blendMode == mode,
+                            () => c.updateActiveStyle(blendMode: mode),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+
+        // Fill
+        if (single is! ImageObject)
+          _DividedSection(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Fill',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: _slate300,
+                          fontFamily: 'Plus Jakarta Sans',
+                        ),
+                      ),
+                    ),
+                    _EnabledButton(
+                      key: const ValueKey('fill-enabled'),
+                      enabled: style.fillEnabled,
+                      onTap: () => c.updateActiveStyle(
+                        fillEnabled: !style.fillEnabled,
+                      ),
+                    ),
+                  ],
+                ),
+                if (style.fillEnabled) ...[
+                  const SizedBox(height: 12),
+                  _SegmentedGrid(
+                    columns: 4,
+                    selectedLabelStyle: true,
+                    items: [
+                      (
+                        'Solid',
+                        fillType == FillType.solid,
+                        () => c.updateActiveStyle(fillType: FillType.solid),
+                      ),
+                      (
+                        'Linear',
+                        fillType == FillType.linear,
+                        () => c.updateActiveStyle(
+                          fillType: FillType.linear,
+                          fillGradient: grad,
+                        ),
+                      ),
+                      (
+                        'Radial',
+                        fillType == FillType.radial,
+                        () => c.updateActiveStyle(
+                          fillType: FillType.radial,
+                          fillGradient: grad,
+                        ),
+                      ),
+                      (
+                        'Reflect',
+                        fillType == FillType.reflect,
+                        () => c.updateActiveStyle(
+                          fillType: FillType.reflect,
+                          fillGradient: grad,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (fillType == FillType.solid)
+                    Row(
+                      children: [
+                        _ColorPreviewSquare(
+                          color: style.fillColor,
+                          opacity: style.fillOpacity,
+                          onChanged: (hex) =>
+                              c.updateActiveStyle(fillColor: hex),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _SwatchGrid(
+                            colors: _swatches,
+                            selected: style.fillColor.toUpperCase(),
+                            itemHeight: 28,
+                            onTap: (hex) => c.updateActiveStyle(fillColor: hex),
+                          ),
+                        ),
+                      ],
+                    )
+                  else ...[
+                    _GradientStrip(
+                      stops: sortedStops,
+                      activeStopId: activeStop?.id,
+                      onSelectStop: (id) => setState(() => _selectedStopId = id),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Text(
+                          'Stops (${sortedStops.length})',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: _slate400,
+                            fontFamily: 'Plus Jakarta Sans',
+                          ),
+                        ),
+                        const Spacer(),
+                        _SmallPillButton(
+                          icon: LucideIcons.plus,
+                          label: 'Add',
+                          onTap: () {
+                            final midOffset = sortedStops.length >= 2
+                                ? double.parse(
+                                    ((sortedStops.first.offset +
+                                                sortedStops.last.offset) /
+                                            2)
+                                        .toStringAsFixed(2),
+                                  )
+                                : 0.5;
+                            final newId =
+                                'stop_${DateTime.now().microsecondsSinceEpoch}';
+                            updateGradient((g) => g.copyWith(
+                                  stops: [
+                                    ...g.stops,
+                                    GradientStop(
+                                      id: newId,
+                                      offset: midOffset == activeStop?.offset
+                                          ? 0.5
+                                          : midOffset,
+                                      color: activeStop?.color ?? '#38BDF8',
+                                      opacity: 1,
+                                    ),
+                                  ],
+                                ));
+                            setState(() => _selectedStopId = newId);
+                          },
+                        ),
+                        const SizedBox(width: 5),
+                        _SmallPillButton(
+                          icon: LucideIcons.minus,
+                          label: 'Remove',
+                          danger: true,
+                          disabled: sortedStops.length <= 2 || activeStop == null,
+                          onTap: () {
+                            if (activeStop == null || sortedStops.length <= 2) {
+                              return;
+                            }
+                            final remaining = sortedStops
+                                .where((s) => s.id != activeStop.id)
+                                .toList();
+                            updateGradient(
+                              (g) => g.copyWith(
+                                stops: g.stops
+                                    .where((s) => s.id != activeStop.id)
+                                    .toList(),
+                              ),
+                            );
+                            setState(() => _selectedStopId =
+                                remaining.firstOrNull?.id);
+                          },
+                        ),
+                      ],
+                    ),
+                    if (activeStop != null) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0x40000000),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0x14FFFFFF)),
+                        ),
+                        child: Column(
+                          children: [
+                            Row(
+                              children: [
+                                _ColorPreviewSquare(
+                                  size: 40,
+                                  color: activeStop.color,
+                                  opacity: activeStop.opacity,
+                                  onChanged: (hex) {
+                                    updateGradient((g) => g.copyWith(
+                                          stops: g.stops
+                                              .map((s) => s.id == activeStop.id
+                                                  ? s.copyWith(color: hex)
+                                                  : s)
+                                              .toList(),
+                                        ));
+                                  },
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: _SwatchGrid(
+                                    colors: _swatches,
+                                    selected: activeStop.color.toUpperCase(),
+                                    itemHeight: 24,
+                                    onTap: (hex) {
+                                      updateGradient((g) => g.copyWith(
+                                            stops: g.stops
+                                                .map((s) => s.id == activeStop.id
+                                                    ? s.copyWith(color: hex)
+                                                    : s)
+                                                .toList(),
+                                          ));
+                                    },
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _ValueSlider(
+                                    label: 'Position',
+                                    small: true,
+                                    value: activeStop.offset.clamp(0, 1),
+                                    min: 0,
+                                    max: 1,
+                                    display:
+                                        '${(activeStop.offset * 100).round()}%',
+                                    onChanged: (v) => updateGradient(
+                                      (g) => g.copyWith(
+                                        stops: g.stops
+                                            .map((s) => s.id == activeStop.id
+                                                ? s.copyWith(offset: v)
+                                                : s)
+                                            .toList(),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: _ValueSlider(
+                                    label: 'Stop Alpha',
+                                    small: true,
+                                    value: activeStop.opacity.clamp(0, 1),
+                                    min: 0,
+                                    max: 1,
+                                    display:
+                                        '${(activeStop.opacity * 100).round()}%',
+                                    onChanged: (v) => updateGradient(
+                                      (g) => g.copyWith(
+                                        stops: g.stops
+                                            .map((s) => s.id == activeStop.id
+                                                ? s.copyWith(opacity: v)
+                                                : s)
+                                            .toList(),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    if (fillType == FillType.radial) ...[
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _ValueSlider(
+                              label: 'Center X',
+                              small: true,
+                              value: grad.cx.clamp(0, 1),
+                              min: 0,
+                              max: 1,
+                              display: '${(grad.cx * 100).round()}%',
+                              onChanged: (v) => updateGradient(
+                                (g) => g.copyWith(cx: v),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _ValueSlider(
+                              label: 'Center Y',
+                              small: true,
+                              value: grad.cy.clamp(0, 1),
+                              min: 0,
+                              max: 1,
+                              display: '${(grad.cy * 100).round()}%',
+                              onChanged: (v) => updateGradient(
+                                (g) => g.copyWith(cy: v),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      _ValueSlider(
+                        label: 'Radial Radius',
+                        small: true,
+                        value: grad.r.clamp(0.15, 1.4),
+                        min: 0.15,
+                        max: 1.4,
+                        display: '${(grad.r * 100).round()}%',
+                        onChanged: (v) =>
+                            updateGradient((g) => g.copyWith(r: v)),
+                      ),
+                    ] else ...[
+                      _ValueSlider(
+                        label: 'Gradient Angle',
+                        value: grad.angle.clamp(0, 360),
+                        min: 0,
+                        max: 360,
+                        display: '${grad.angle.round()}°',
+                        onChanged: (v) =>
+                            updateGradient((g) => g.copyWith(angle: v)),
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          for (final deg in [0.0, 45.0, 90.0, 135.0]) ...[
+                            Expanded(
+                              child: InkWell(
+                                onTap: () => updateGradient(
+                                  (g) => g.copyWith(angle: deg),
+                                ),
+                                borderRadius: BorderRadius.circular(6),
+                                child: Container(
+                                  height: 30,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: grad.angle.round() == deg
+                                        ? const Color(0x404F7DF3)
+                                        : const Color(0x0FFFFFFF),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    '${deg.round()}°',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontFamily: 'JetBrains Mono',
+                                      color: grad.angle.round() == deg
+                                          ? _accentSoft
+                                          : _slate400,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (deg != 135) const SizedBox(width: 4),
+                          ],
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Gradient Presets',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: _slate400,
+                        fontFamily: 'Plus Jakarta Sans',
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        for (var i = 0; i < _gradientPresets.length; i++) ...[
+                          Expanded(
+                            child: Tooltip(
+                              message: _gradientPresets[i].name,
+                              child: InkWell(
+                                onTap: () {
+                                  final nextStops = _gradientPresets[i]
+                                      .stops
+                                      .map((s) => GradientStop(
+                                            id:
+                                                'stop_${DateTime.now().microsecondsSinceEpoch}_${s.$1}',
+                                            offset: s.$1,
+                                            color: s.$2,
+                                            opacity: 1,
+                                          ))
+                                      .toList();
+                                  updateGradient((g) => g.copyWith(
+                                        angle: _gradientPresets[i].angle,
+                                        stops: nextStops,
+                                      ));
+                                  setState(() => _selectedStopId =
+                                      nextStops.firstOrNull?.id);
+                                },
+                                borderRadius: BorderRadius.circular(8),
+                                child: Container(
+                                  height: 32,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: const Color(0x33FFFFFF),
+                                    ),
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: _gradientPresets[i]
+                                          .stops
+                                          .map((s) => parseColor(s.$2))
+                                          .toList(),
+                                      stops: _gradientPresets[i]
+                                          .stops
+                                          .map((s) => s.$1)
+                                          .toList(),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (i < _gradientPresets.length - 1)
+                            const SizedBox(width: 6),
+                        ],
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  _ValueSlider(
+                    label: 'Fill Transparency',
+                    value: style.fillOpacity.clamp(0, 1),
+                    min: 0,
+                    max: 1,
+                    display: '${(style.fillOpacity * 100).round()}%',
+                    onChanged: (v) => c.updateActiveStyle(fillOpacity: v),
+                  ),
+                ],
+              ],
+            ),
+          ),
+
+        // Stroke
+        _DividedSection(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Stroke',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: _slate300,
+                        fontFamily: 'Plus Jakarta Sans',
+                      ),
+                    ),
+                  ),
+                  _EnabledButton(
+                    key: const ValueKey('stroke-enabled'),
+                    enabled: style.strokeEnabled,
+                    onTap: () => c.updateActiveStyle(
+                      strokeEnabled: !style.strokeEnabled,
+                    ),
+                  ),
+                ],
+              ),
+              if (style.strokeEnabled) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    _ColorPreviewSquare(
+                      color: style.strokeColor,
+                      opacity: style.strokeOpacity,
+                      onChanged: (hex) =>
+                          c.updateActiveStyle(strokeColor: hex),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _SwatchGrid(
+                        colors: _swatches,
+                        selected: style.strokeColor.toUpperCase(),
+                        itemHeight: 28,
+                        onTap: (hex) =>
+                            c.updateActiveStyle(strokeColor: hex),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                _ValueSlider(
+                  label: 'Stroke Width',
+                  value: style.strokeWidth.clamp(0.5, 48),
+                  min: 0.5,
+                  max: 48,
+                  display: style.strokeWidth < 10
+                      ? style.strokeWidth.toStringAsFixed(1)
+                      : style.strokeWidth.toStringAsFixed(0),
+                  onChanged: (v) => c.updateActiveStyle(strokeWidth: v),
+                ),
+                _ValueSlider(
+                  label: 'Stroke Transparency',
+                  value: style.strokeOpacity.clamp(0, 1),
+                  min: 0,
+                  max: 1,
+                  display: '${(style.strokeOpacity * 100).round()}%',
+                  onChanged: (v) => c.updateActiveStyle(strokeOpacity: v),
+                ),
+                const SizedBox(height: 6),
+                _SegmentedGrid(
+                  columns: 3,
+                  items: [
+                    for (final dash in [
+                      StrokeDashType.solid,
+                      StrokeDashType.dashed,
+                      StrokeDashType.dotted,
+                    ])
+                      (
+                        dash.name,
+                        style.strokeDash == dash,
+                        () => c.updateActiveStyle(strokeDash: dash),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                _SegmentedGrid(
+                  columns: 3,
+                  neutralSelected: true,
+                  items: [
+                    for (final cap in [
+                      StrokeCapType.round,
+                      StrokeCapType.butt,
+                      StrokeCapType.square,
+                    ])
+                      (
+                        cap.name,
+                        style.strokeCap == cap,
+                        () => c.updateActiveStyle(strokeCap: cap),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                _SegmentedGrid(
+                  columns: 3,
+                  neutralSelected: true,
+                  items: [
+                    for (final join in [
+                      StrokeJoinType.round,
+                      StrokeJoinType.miter,
+                      StrokeJoinType.bevel,
+                    ])
+                      (
+                        join.name,
+                        style.strokeJoin == join,
+                        () => c.updateActiveStyle(strokeJoin: join),
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+
+        if (single != null) _buildArrangeSection(single),
+      ],
+    );
+  }
+
+  Widget _buildGroupBooleanSection(List<VectorObject> selected) {
+    final canGroup = canGroupObjects(selected);
+    final canUngroup = canUngroupObjects(selected);
+    final booleanReady = canApplyBoolean(selected);
+    return _DividedSection(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Group & Boolean',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: _slate300,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ),
+              Text(
+                '${selected.length} selected',
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: _slate400,
+                  fontFamily: 'JetBrains Mono',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _SectionActionButton(
+                  icon: LucideIcons.folder,
+                  label: 'Group',
+                  violet: true,
+                  disabled: !canGroup,
+                  onTap: c.groupSelected,
+                ),
+              ),
+              if (canUngroup) ...[
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _SectionActionButton(
+                    icon: LucideIcons.ungroup,
+                    label: 'Ungroup',
+                    onTap: c.ungroupSelected,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          if (!canGroup) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Select 2 or more unlocked components in the same layer to group.',
+              style: TextStyle(
+                fontSize: 11,
+                color: Color(0xCCFCD34D),
+                fontFamily: 'Plus Jakarta Sans',
+              ),
+            ),
+          ],
+          const SizedBox(height: 8),
+          Column(
+            children: [
+              for (var i = 0; i < BooleanOpType.values.length; i += 2) ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: _BooleanSectionButton(
+                        op: BooleanOpType.values[i],
+                        disabled: !booleanReady,
+                        onTap: () => c.booleanOp(BooleanOpType.values[i]),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    if (i + 1 < BooleanOpType.values.length)
+                      Expanded(
+                        child: _BooleanSectionButton(
+                          op: BooleanOpType.values[i + 1],
+                          disabled: !booleanReady,
+                          onTap: () =>
+                              c.booleanOp(BooleanOpType.values[i + 1]),
+                        ),
+                      )
+                    else
+                      const Spacer(),
+                  ],
+                ),
+                if (i + 2 < BooleanOpType.values.length)
+                  const SizedBox(height: 6),
+              ],
+            ],
+          ),
+          if (!booleanReady) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Select 2 or more unlocked shapes or paths (not text, lines, or images) to combine.',
+              style: TextStyle(
+                fontSize: 11,
+                color: Color(0xCCFCD34D),
+                fontFamily: 'Plus Jakarta Sans',
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTextToolDefaults() {
+    return _DividedSection(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Text Insertion Mode',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: _slate300,
+              fontFamily: 'Plus Jakarta Sans',
+            ),
+          ),
+          const SizedBox(height: 10),
+          _SegmentedGrid(
+            columns: 2,
+            selectedLabelStyle: true,
+            items: [
+              (
+                'Non-Framed',
+                c.defaultTextMode == TextMode.point,
+                () => c.setDefaultTextMode(TextMode.point),
+              ),
+              (
+                'Framed Box',
+                c.defaultTextMode == TextMode.frame,
+                () => c.setDefaultTextMode(TextMode.frame),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPencilOptions() {
+    return _DividedSection(
+      child: _ValueSlider(
+        label: 'Pencil Smoothing',
+        value: c.pencilSmoothing.clamp(1, 14),
+        min: 1,
+        max: 14,
+        display: '${c.pencilSmoothing.toStringAsFixed(c.pencilSmoothing % 1 == 0 ? 0 : 1)}px',
+        emphasized: true,
+        onChanged: c.setPencilSmoothing,
+      ),
+    );
+  }
+
+  Widget _buildPolygonToolDefaults() {
+    return _DividedSection(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _ValueSlider(
+            label: 'Sides / Points',
+            value: c.polygonSides.toDouble().clamp(3, 12),
+            min: 3,
+            max: 12,
+            display: '${c.polygonSides}',
+            emphasized: true,
+            onChanged: (v) => c.setPolygonSides(v.round()),
+          ),
+          if (c.activeTool == ToolId.star) ...[
+            const SizedBox(height: 8),
+            _ValueSlider(
+              label: 'Inner Depth',
+              value: c.starInnerRatio.clamp(0.15, 0.85),
+              min: 0.15,
+              max: 0.85,
+              display: '${(c.starInnerRatio * 100).round()}%',
+              emphasized: true,
+              onChanged: c.setStarInnerRatio,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildImageProperties(ImageObject obj) {
+    return _DividedSection(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Image Properties',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: _slate300,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ),
+              Text(
+                '${obj.width.round()} x ${obj.height.round()}',
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: _slate400,
+                  fontFamily: 'JetBrains Mono',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _SectionActionButton(
+                  icon: obj.aspectLocked
+                      ? LucideIcons.lock
+                      : LucideIcons.unlock,
+                  label: obj.aspectLocked ? 'Ratio Locked' : 'Free Resize',
+                  active: obj.aspectLocked,
+                  onTap: () => c.commitObjectChange(
+                    obj.copyWith(aspectLocked: !obj.aspectLocked),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _SectionActionButton(
+                  icon: LucideIcons.refreshCw,
+                  label: 'Reset Ratio',
+                  onTap: () {
+                    final ratio = obj.naturalHeight / (obj.naturalWidth < 1 ? 1 : obj.naturalWidth);
+                    c.commitObjectChange(
+                      obj.copyWith(
+                        height: (obj.width * ratio).roundToDouble().clamp(16, double.infinity).toDouble(),
+                        aspectLocked: true,
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'Crop & Fit',
+            style: TextStyle(
+              fontSize: 12,
+              color: _slate400,
+              fontFamily: 'Plus Jakarta Sans',
+            ),
+          ),
+          const SizedBox(height: 6),
+          _SegmentedGrid(
+            columns: 3,
+            selectedLabelStyle: true,
+            items: [
+              (
+                'Cover',
+                obj.fitMode == ImageFitMode.cover,
+                () => c.commitObjectChange(obj.copyWith(fitMode: ImageFitMode.cover)),
+              ),
+              (
+                'Contain',
+                obj.fitMode == ImageFitMode.contain,
+                () => c.commitObjectChange(obj.copyWith(fitMode: ImageFitMode.contain)),
+              ),
+              (
+                'Stretch',
+                obj.fitMode == ImageFitMode.fill,
+                () => c.commitObjectChange(obj.copyWith(fitMode: ImageFitMode.fill)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          _ValueSlider(
+            label: 'Corner Radius',
+            value: obj.cornerRadius
+                .clamp(0, (obj.width < obj.height ? obj.width : obj.height) / 2),
+            min: 0,
+            max: (obj.width < obj.height ? obj.width : obj.height) / 2,
+            display: '${obj.cornerRadius.round()}px',
+            small: true,
+            onChanged: (v) => c.commitObjectChange(
+              obj.copyWith(cornerRadius: v.roundToDouble()),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRectProperties(RectObject obj) {
+    final maxR = (obj.width < obj.height ? obj.width : obj.height) / 2;
+    return _DividedSection(
+      child: _ValueSlider(
+        label: 'Corner Radius',
+        value: obj.rx.clamp(0, maxR < 1 ? 1 : maxR),
+        min: 0,
+        max: maxR < 1 ? 1 : maxR,
+        display: '${obj.rx.round()}px',
+        emphasized: true,
+        onChanged: (v) =>
+            c.commitObjectChange(obj.copyWith(rx: v.roundToDouble())),
+      ),
+    );
+  }
+
+  Widget _buildPolygonProperties(PolygonObject obj) {
+    return _DividedSection(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _ValueSlider(
+            label: 'Sides / Points',
+            value: obj.sides.toDouble().clamp(3, 12),
+            min: 3,
+            max: 12,
+            display: '${obj.sides}',
+            emphasized: true,
+            onChanged: (v) => c.commitObjectChange(
+              obj.copyWith(sides: v.round().clamp(3, 12)),
+            ),
+          ),
+          if (obj.isStar) ...[
+            const SizedBox(height: 8),
+            _ValueSlider(
+              label: 'Inner Radius',
+              value: (obj.innerRadius / (obj.radius < 1 ? 1 : obj.radius)).clamp(0.15, 0.85),
+              min: 0.15,
+              max: 0.85,
+              display:
+                  '${((obj.innerRadius / (obj.radius < 1 ? 1 : obj.radius)) * 100).round()}%',
+              emphasized: true,
+              onChanged: (v) => c.commitObjectChange(
+                obj.copyWith(innerRadius: obj.radius * v),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPathProperties(PathObject obj) {
+    return Container(
+      padding: const EdgeInsets.only(bottom: 16),
+      margin: const EdgeInsets.only(bottom: 16),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: Color(0x1AFFFFFF))),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Path (${obj.nodes.length} nodes)',
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: _slate300,
+                fontFamily: 'Plus Jakarta Sans',
+              ),
+            ),
+          ),
+          _SmallPillButton(
+            label: obj.closed ? 'Open Path' : 'Close Path',
+            onTap: () => c.commitObjectChange(obj.copyWith(closed: !obj.closed)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTextProperties(TextObject obj) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _DividedSection(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Text Type',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: _slate300,
+                        fontFamily: 'Plus Jakarta Sans',
+                      ),
+                    ),
+                  ),
+                  Text(
+                    obj.textMode == TextMode.frame ? 'Wrapped Box' : 'Free Point',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: _slate400,
+                      fontFamily: 'Plus Jakarta Sans',
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              _SegmentedGrid(
+                columns: 2,
+                selectedLabelStyle: true,
+                items: [
+                  (
+                    'Non-Framed',
+                    obj.textMode == TextMode.point,
+                    () => c.commitObjectChange(
+                      switchTextObjectMode(obj, TextMode.point),
+                    ),
+                  ),
+                  (
+                    'Framed',
+                    obj.textMode == TextMode.frame,
+                    () => c.commitObjectChange(
+                      switchTextObjectMode(obj, TextMode.frame),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextContentEditor(controller: c, obj: obj),
+              const SizedBox(height: 10),
+              const Text(
+                'Font Family',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: _slate400,
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+              const SizedBox(height: 6),
+              _FontFamilyPickerButton(
+                currentFamily: obj.fontFamily,
+                onSelected: (family) {
+                  final current = c.doc.objects
+                      .where((o) => o.id == obj.id)
+                      .firstOrNull;
+                  if (current is TextObject) {
+                    c.commitObjectChange(
+                      syncTextObjectDimensions(
+                        current.copyWith(fontFamily: family),
+                      ),
+                    );
+                  }
+                },
+              ),
+              const SizedBox(height: 10),
+              _ValueSlider(
+                label: 'Font Size',
+                small: true,
+                value: obj.fontSize.clamp(10, 180),
+                min: 10,
+                max: 180,
+                display: '${obj.fontSize.round()}px',
+                onChanged: (v) => c.commitObjectChange(
+                  syncTextObjectDimensions(obj.copyWith(fontSize: v)),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: _SegmentedGrid(
+                      columns: 4,
+                      items: [
+                        for (final (w, label) in [
+                          ('400', 'Reg'),
+                          ('500', 'Med'),
+                          ('600', 'Semi'),
+                          ('700', 'Bold'),
+                        ])
+                          (
+                            label,
+                            obj.fontWeight == w,
+                            () => c.commitObjectChange(
+                              syncTextObjectDimensions(obj.copyWith(fontWeight: w)),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  InkWell(
+                    onTap: () => c.commitObjectChange(
+                      syncTextObjectDimensions(
+                        obj.copyWith(
+                          fontStyle: obj.fontStyle == TextFontStyle.italic
+                              ? TextFontStyle.normal
+                              : TextFontStyle.italic,
+                        ),
+                      ),
+                    ),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: obj.fontStyle == TextFontStyle.italic
+                            ? _accent
+                            : const Color(0x40000000),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        LucideIcons.italic,
+                        size: 17,
+                        color: obj.fontStyle == TextFontStyle.italic
+                            ? Colors.white
+                            : _slate400,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              _SegmentedGrid(
+                columns: 3,
+                neutralSelected: true,
+                items: [
+                  (
+                    'left',
+                    obj.textAlign == TextAlignType.left,
+                    () => c.commitObjectChange(
+                      syncTextObjectDimensions(
+                        obj.copyWith(textAlign: TextAlignType.left),
+                      ),
+                    ),
+                  ),
+                  (
+                    'center',
+                    obj.textAlign == TextAlignType.center,
+                    () => c.commitObjectChange(
+                      syncTextObjectDimensions(
+                        obj.copyWith(textAlign: TextAlignType.center),
+                      ),
+                    ),
+                  ),
+                  (
+                    'right',
+                    obj.textAlign == TextAlignType.right,
+                    () => c.commitObjectChange(
+                      syncTextObjectDimensions(
+                        obj.copyWith(textAlign: TextAlignType.right),
+                      ),
+                    ),
+                  ),
+                ],
+                iconFor: (label) => switch (label) {
+                  'center' => LucideIcons.alignCenter,
+                  'right' => LucideIcons.alignRight,
+                  _ => LucideIcons.alignLeft,
+                },
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: _ValueSlider(
+                      label: 'Line Height',
+                      small: true,
+                      value: obj.lineHeight.clamp(0.9, 2.2),
+                      min: 0.9,
+                      max: 2.2,
+                      display: obj.lineHeight.toStringAsFixed(2),
+                      onChanged: (v) => c.commitObjectChange(
+                        syncTextObjectDimensions(obj.copyWith(lineHeight: v)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _ValueSlider(
+                      label: 'Tracking',
+                      small: true,
+                      value: obj.letterSpacing.clamp(-4, 20),
+                      min: -4,
+                      max: 20,
+                      display: '${obj.letterSpacing.toStringAsFixed(obj.letterSpacing % 1 == 0 ? 0 : 1)}px',
+                      onChanged: (v) => c.commitObjectChange(
+                        syncTextObjectDimensions(
+                          obj.copyWith(letterSpacing: v),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        if (obj.textMode == TextMode.frame)
+          _DividedSection(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Frame Container',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: _slate300,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Frame Fill',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: _slate400,
+                          fontFamily: 'Plus Jakarta Sans',
+                        ),
+                      ),
+                    ),
+                    _EnabledButton(
+                      enabled: obj.frameFillEnabled,
+                      onTap: () => c.commitObjectChange(
+                        obj.copyWith(
+                          frameFillEnabled: !obj.frameFillEnabled,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (obj.frameFillEnabled) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      _ColorPreviewSquare(
+                        size: 40,
+                        color: obj.frameFillColor,
+                        opacity: obj.frameFillOpacity,
+                        onChanged: (hex) => c.commitObjectChange(
+                          obj.copyWith(frameFillColor: hex),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _ValueSlider(
+                          label: 'Bg Opacity',
+                          small: true,
+                          value: obj.frameFillOpacity.clamp(0, 1),
+                          min: 0,
+                          max: 1,
+                          display:
+                              '${(obj.frameFillOpacity * 100).round()}%',
+                          onChanged: (v) => c.commitObjectChange(
+                            obj.copyWith(frameFillOpacity: v),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Frame Border',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: _slate400,
+                          fontFamily: 'Plus Jakarta Sans',
+                        ),
+                      ),
+                    ),
+                    _EnabledButton(
+                      enabled: obj.frameStrokeEnabled,
+                      onTap: () => c.commitObjectChange(
+                        obj.copyWith(
+                          frameStrokeEnabled: !obj.frameStrokeEnabled,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (obj.frameStrokeEnabled) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      _ColorPreviewSquare(
+                        size: 40,
+                        color: obj.frameStrokeColor,
+                        opacity: 1,
+                        onChanged: (hex) => c.commitObjectChange(
+                          obj.copyWith(frameStrokeColor: hex),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _ValueSlider(
+                          label: 'Border Width',
+                          small: true,
+                          value: obj.frameStrokeWidth.clamp(0.5, 16),
+                          min: 0.5,
+                          max: 16,
+                          display: '${obj.frameStrokeWidth}px',
+                          onChanged: (v) => c.commitObjectChange(
+                            obj.copyWith(frameStrokeWidth: v),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _ValueSlider(
+                        label: 'Padding',
+                        small: true,
+                        value: obj.padding.clamp(0, 48),
+                        min: 0,
+                        max: 48,
+                        display: '${obj.padding.round()}px',
+                        onChanged: (v) => c.commitObjectChange(
+                          obj.copyWith(padding: v.roundToDouble()),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _ValueSlider(
+                        label: 'Corner',
+                        small: true,
+                        value: obj.frameRadius.clamp(0, 48),
+                        min: 0,
+                        max: 48,
+                        display: '${obj.frameRadius.round()}px',
+                        onChanged: (v) => c.commitObjectChange(
+                          obj.copyWith(frameRadius: v.roundToDouble()),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildArrangeSection(VectorObject obj) {
+    final keepRatio =
+        obj is ImageObject ? obj.aspectLocked : c.keepAspectRatio;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Arrange & Transform',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: _slate300,
+            fontFamily: 'Plus Jakarta Sans',
+          ),
+        ),
+        const SizedBox(height: 10),
+        const Text(
+          'Resize Aspect Ratio',
+          style: TextStyle(
+            fontSize: 11,
+            color: _slate400,
+            fontFamily: 'Plus Jakarta Sans',
+          ),
+        ),
+        const SizedBox(height: 5),
+        _SegmentedGrid(
+          columns: 2,
+          outerRadius: 12,
+          items: [
+            (
+              'Keep Ratio',
+              keepRatio,
+              () {
+                if (obj is ImageObject) {
+                  c.commitObjectChange(obj.copyWith(aspectLocked: true));
+                } else {
+                  c.setKeepAspectRatio(true);
+                }
+              },
+            ),
+            (
+              'Free Resize',
+              !keepRatio,
+              () {
+                if (obj is ImageObject) {
+                  c.commitObjectChange(obj.copyWith(aspectLocked: false));
+                } else {
+                  c.setKeepAspectRatio(false);
+                }
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Column(
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: _ArrangeButton(
+                    icon: LucideIcons.arrowUp,
+                    label: 'Front',
+                    onTap: () => c.moveSelectedOrder('front'),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _ArrangeButton(
+                    icon: LucideIcons.arrowDown,
+                    label: 'Back',
+                    onTap: () => c.moveSelectedOrder('back'),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _ArrangeButton(
+                    icon: LucideIcons.copy,
+                    label: 'Clone',
+                    onTap: c.duplicateSelected,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: _ArrangeButton(
+                    icon: LucideIcons.flipHorizontal2,
+                    label: 'Flip H',
+                    onTap: () => c.flipSelected(true),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _ArrangeButton(
+                    icon: LucideIcons.flipVertical2,
+                    label: 'Flip V',
+                    onTap: () => c.flipSelected(false),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _ArrangeButton(
+                    icon: LucideIcons.trash2,
+                    label: 'Delete',
+                    danger: true,
+                    onTap: c.deleteSelected,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  // Layers tab -----------------------------------------------------------------------
+
+  void _selectObject(VectorObject obj) {
+    c.setActiveLayer(obj.layerId);
+    c.selectObjects([obj.id]);
+  }
+
+  Widget _objectPreview(VectorObject obj) {
+    if (obj is GroupObject) {
+      return const Icon(LucideIcons.folder, size: 16, color: Color(0xFFA78BFA));
+    }
+    if (obj is ImageObject) {
+      return Container(
+        width: 16,
+        height: 16,
+        decoration: BoxDecoration(
+          color: const Color(0x4D000000),
+          borderRadius: BorderRadius.circular(3),
+          border: Border.all(color: const Color(0x40FFFFFF)),
+        ),
+        child: const Icon(LucideIcons.image, size: 11, color: _muted),
+      );
+    }
+    final style = obj.style;
+    final fillColor = style.fillEnabled
+        ? parseColor(style.fillColor)
+        : Colors.transparent;
+    final gradient = style.fillEnabled && style.fillType != FillType.solid
+        ? buildGradientDecoration(style.fillType, resolvedGradient(style))
+        : null;
+    final borderColor = style.strokeEnabled
+        ? parseColor(style.strokeColor)
+        : const Color(0x40FFFFFF);
+    return Container(
+      width: 14,
+      height: 14,
+      decoration: BoxDecoration(
+        color: fillColor,
+        gradient: gradient,
+        borderRadius: BorderRadius.circular(3),
+        border: Border.all(color: borderColor, width: 1.2),
+      ),
+    );
+  }
+
+  LinearGradient? buildGradientDecoration(
+    FillType type,
+    GradientConfig grad,
+  ) {
+    final sorted = [...grad.stops]..sort((a, b) => a.offset.compareTo(b.offset));
+    if (sorted.isEmpty) return null;
+    final colors = sorted.map((s) => parseColor(s.color)).toList();
+    final stops = sorted.map((s) => s.offset.clamp(0, 1).toDouble()).toList();
+    if (type == FillType.radial) {
+      return LinearGradient(
+        begin: Alignment.centerLeft,
+        end: Alignment.centerRight,
+        colors: colors,
+        stops: stops,
+      );
+    }
+    final rad = (grad.angle - 90) * math.pi / 180;
+    return LinearGradient(
+      begin: Alignment(-math.cos(rad), -math.sin(rad)),
+      end: Alignment(math.cos(rad), math.sin(rad)),
+      colors: colors,
+      stops: stops,
+    );
+  }
+
+  Widget _buildLayersTab() {
+    final doc = c.doc;
+    final activeLayer = doc.layers.where((l) => l.id == c.activeLayerId).firstOrNull;
+    final orderedLayers = doc.layers.reversed.toList();
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Container(
+          padding: const EdgeInsets.only(bottom: 12),
+          margin: const EdgeInsets.only(bottom: 16),
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: Color(0x1AFFFFFF))),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    const Icon(
+                      LucideIcons.layers,
+                      size: 16,
+                      color: _accentSoft,
+                    ),
+                    const SizedBox(width: 8),
+                    const Flexible(
+                      child: Text(
+                        'Layers',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                          fontFamily: 'Plus Jakarta Sans',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '(${doc.layers.length})',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: _slate400,
+                        fontFamily: 'JetBrains Mono',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              InkWell(
+                onTap: c.addLayer,
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  height: 40,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: _accent,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(LucideIcons.plus, size: 16, color: Colors.white),
+                      SizedBox(width: 6),
+                      Text(
+                        'New Layer',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                          fontFamily: 'Plus Jakarta Sans',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          margin: const EdgeInsets.only(bottom: 16),
+          decoration: BoxDecoration(
+            color: const Color(0x0AFFFFFF),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0x14FFFFFF)),
+          ),
+          child: const Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: EdgeInsets.only(top: 1),
+                child: Icon(LucideIcons.scissors, size: 14, color: Color(0xFF22D3EE)),
+              ),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  "Drag a component's grip onto another layer to move it, or onto an item in the same layer to mask it.",
+                  style: TextStyle(
+                    fontSize: 11,
+                    height: 1.4,
+                    color: _slate400,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (activeLayer != null) ...[
+          Container(
+            padding: const EdgeInsets.all(12),
+            margin: const EdgeInsets.only(bottom: 16),
+            decoration: BoxDecoration(
+              color: const Color(0x40000000),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0x14FFFFFF)),
+            ),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${activeLayer.name} Opacity',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: _slate300,
+                          fontFamily: 'Plus Jakarta Sans',
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '${(activeLayer.opacity * 100).round()}%',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: _slate300,
+                        fontFamily: 'JetBrains Mono',
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                _FlatSlider(
+                  value: activeLayer.opacity.clamp(0, 1),
+                  min: 0,
+                  max: 1,
+                  onChanged: (v) => c.updateLayer(
+                    activeLayer.id,
+                    (l) => l.copyWith(opacity: v),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    const Text(
+                      'Blend',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: _slate400,
+                        fontFamily: 'Plus Jakarta Sans',
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Row(
+                        children: [
+                          for (var i = 0; i < _blendModes.length; i++) ...[
+                            Expanded(
+                              child: _TinyBlendButton(
+                                label: _blendModes[i].$2,
+                                active: activeLayer.blendMode == _blendModes[i].$1,
+                                onTap: () => c.updateLayer(
+                                  activeLayer.id,
+                                  (l) => l.copyWith(blendMode: _blendModes[i].$1),
+                                ),
+                              ),
+                            ),
+                            if (i < _blendModes.length - 1)
+                              const SizedBox(width: 4),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+        for (var i = 0; i < orderedLayers.length; i++) ...[
+          _buildLayerCard(orderedLayers[i], doc),
+          if (i < orderedLayers.length - 1) const SizedBox(height: 8),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildLayerCard(Layer layer, VectorDocument doc) {
+    final isActive = layer.id == c.activeLayerId;
+    final isExpanded = !_collapsedLayers.contains(layer.id);
+    final allObjs = doc.objects.where((o) => o.layerId == layer.id).toList();
+    final topLevel = allObjs
+        .where((o) => getHierarchyParent(allObjs, o) == null)
+        .toList()
+        .reversed
+        .toList();
+
+    return Container(
+      decoration: BoxDecoration(
+        color: isActive ? const Color(0x1F4F7DF3) : const Color(0x0AFFFFFF),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isActive ? const Color(0x804F7DF3) : const Color(0x14FFFFFF),
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          InkWell(
+            onTap: () => c.setActiveLayer(layer.id),
+            child: Padding(
+              padding: const EdgeInsets.all(6),
+              child: Row(
+                children: [
+                  InkWell(
+                    onTap: () => setState(() {
+                      if (isExpanded) {
+                        _collapsedLayers.add(layer.id);
+                      } else {
+                        _collapsedLayers.remove(layer.id);
+                      }
+                    }),
+                    borderRadius: BorderRadius.circular(8),
+                    child: SizedBox(
+                      width: 32,
+                      height: 40,
+                      child: Icon(
+                        isExpanded
+                            ? LucideIcons.chevronDown
+                            : LucideIcons.chevronRight,
+                        size: 18,
+                        color: _slate400,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          layer.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                            fontFamily: 'Plus Jakarta Sans',
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          '${allObjs.length} item${allObjs.length == 1 ? '' : 's'}  ·  ${(layer.opacity * 100).round()}%',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: _slate400,
+                            fontFamily: 'JetBrains Mono',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  _LayerIconButton(
+                    icon: layer.visible
+                        ? LucideIcons.eye
+                        : LucideIcons.eyeOff,
+                    color: layer.visible ? _slate300 : const Color(0xFF64748B),
+                    onTap: () => c.updateLayer(
+                      layer.id,
+                      (l) => l.copyWith(visible: !l.visible),
+                    ),
+                  ),
+                  _LayerIconButton(
+                    icon: layer.locked
+                        ? LucideIcons.lock
+                        : LucideIcons.unlock,
+                    color: layer.locked ? const Color(0xFFFBBF24) : _slate400,
+                    onTap: () => c.updateLayer(
+                      layer.id,
+                      (l) => l.copyWith(locked: !l.locked),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (isActive)
+            Container(
+              padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+              decoration: const BoxDecoration(
+                border: Border(top: BorderSide(color: Color(0x14FFFFFF))),
+              ),
+              child: Row(
+                children: [
+                  _LayerActionButton(
+                    icon: LucideIcons.arrowUp,
+                    tooltip: 'Move Layer Up',
+                    onTap: () => c.moveLayer(layer.id, 'up'),
+                  ),
+                  const SizedBox(width: 4),
+                  _LayerActionButton(
+                    icon: LucideIcons.arrowDown,
+                    tooltip: 'Move Layer Down',
+                    onTap: () => c.moveLayer(layer.id, 'down'),
+                  ),
+                  const SizedBox(width: 4),
+                  _LayerActionButton(
+                    icon: LucideIcons.copy,
+                    tooltip: 'Duplicate Layer',
+                    onTap: () => c.duplicateLayer(layer.id),
+                  ),
+                  const SizedBox(width: 4),
+                  _LayerActionButton(
+                    key: ValueKey('rename-layer-${layer.id}'),
+                    icon: LucideIcons.pencil,
+                    tooltip: 'Rename Layer',
+                    onTap: () => _renameLayer(layer),
+                  ),
+                  const Spacer(),
+                  _LayerActionButton(
+                    icon: LucideIcons.trash2,
+                    tooltip: 'Delete Layer',
+                    danger: true,
+                    disabled: doc.layers.length <= 1,
+                    onTap: () => c.deleteLayer(layer.id),
+                  ),
+                ],
+              ),
+            ),
+          if (isExpanded && topLevel.isNotEmpty)
+            Container(
+              decoration: const BoxDecoration(
+                color: Color(0x33000000),
+                border: Border(top: BorderSide(color: Color(0x14FFFFFF))),
+              ),
+              child: Column(
+                children: [
+                  for (var i = 0; i < topLevel.length; i++) ...[
+                    ..._renderObjectRows(topLevel[i], allObjs, 0),
+                    if (i < topLevel.length - 1)
+                      Container(height: 1, color: const Color(0x0DFFFFFF)),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _renderObjectRows(
+    VectorObject obj,
+    List<VectorObject> layerObjs,
+    int depth,
+  ) {
+    final directChildren = layerObjs
+        .where((ch) => getHierarchyParent(layerObjs, ch)?.id == obj.id)
+        .toList()
+        .reversed
+        .toList();
+    final collapsed = _collapsedContainers.contains(obj.id);
+    final isClippedChild = getValidClipParent(layerObjs, obj) != null;
+    final isGroupChild = !isClippedChild && getValidGroupParent(layerObjs, obj) != null;
+    final isGroup = obj is GroupObject;
+    final selected = c.selectedObjectIds.contains(obj.id);
+
+    final row = InkWell(
+      onTap: () => _selectObject(obj),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 42),
+        padding: EdgeInsets.only(left: 8.0 + depth * 16, right: 8),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0x334F7DF3) : Colors.transparent,
+        ),
+        child: Row(
+          children: [
+            const SizedBox(
+              width: 24,
+              height: 32,
+              child: Icon(
+                LucideIcons.gripVertical,
+                size: 15,
+                color: Color(0xFF64748B),
+              ),
+            ),
+            if (isClippedChild || isGroupChild)
+              Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: Icon(
+                  LucideIcons.cornerDownRight,
+                  size: 14,
+                  color: isClippedChild
+                      ? const Color(0xFF22D3EE)
+                      : const Color(0xFFA78BFA),
+                ),
+              ),
+            if (directChildren.isNotEmpty)
+              InkWell(
+                onTap: () => setState(() {
+                  if (collapsed) {
+                    _collapsedContainers.remove(obj.id);
+                  } else {
+                    _collapsedContainers.add(obj.id);
+                  }
+                }),
+                child: SizedBox(
+                  width: 20,
+                  height: 32,
+                  child: Icon(
+                    collapsed
+                        ? LucideIcons.chevronRight
+                        : LucideIcons.chevronDown,
+                    size: 15,
+                    color: _slate400,
+                  ),
+                ),
+              ),
+            _objectPreview(obj),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      obj.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: _slate300,
+                        fontFamily: 'Plus Jakarta Sans',
+                      ),
+                    ),
+                  ),
+                  if (isGroup) ...[
+                    const SizedBox(width: 6),
+                    _TypeBadge(
+                      text: 'Group · ${directChildren.length}',
+                      color: const Color(0xFFA78BFA),
+                    ),
+                  ] else if (directChildren.isNotEmpty) ...[
+                    const SizedBox(width: 6),
+                    _TypeBadge(
+                      text: 'Mask · ${directChildren.length}',
+                      color: const Color(0xFF22D3EE),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            _ObjectRowButton(
+              icon: obj.visible
+                  ? LucideIcons.eye
+                  : LucideIcons.eyeOff,
+              color: obj.visible ? _slate400 : const Color(0xFF64748B),
+              tooltip: 'Toggle object visibility',
+              onTap: () => c.commitObjectChange(
+                obj.copyBase(visible: !obj.visible),
+              ),
+            ),
+            _ObjectRowButton(
+              icon: obj.locked
+                  ? LucideIcons.lock
+                  : LucideIcons.unlock,
+              color: obj.locked ? const Color(0xFFFBBF24) : const Color(0xFF64748B),
+              tooltip: 'Toggle object lock',
+              onTap: () => c.commitObjectChange(
+                obj.copyBase(locked: !obj.locked),
+              ),
+            ),
+            _ObjectRowButton(
+              key: ValueKey('rename-object-${obj.id}'),
+              icon: LucideIcons.pencil,
+              color: _slate400,
+              tooltip: 'Rename component',
+              onTap: () => _renameObject(obj),
+            ),
+            _ObjectRowButton(
+              icon: LucideIcons.trash2,
+              color: const Color(0xFF64748B),
+              tooltip: 'Delete object',
+              onTap: () {
+                c.selectObjects([obj.id]);
+                c.deleteSelected();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+
+    return [
+      row,
+      if (!collapsed)
+        for (final child in directChildren)
+          ..._renderObjectRows(child, layerObjs, depth + 1),
+    ];
+  }
+}
+
+class _DividedSection extends StatelessWidget {
+  const _DividedSection({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.only(bottom: 16),
+      margin: const EdgeInsets.only(bottom: 16),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: Color(0x1AFFFFFF))),
+      ),
+      child: child,
+    );
+  }
+}
+
+class _ValueSlider extends StatelessWidget {
+  const _ValueSlider({
+    required this.label,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.display,
+    required this.onChanged,
+    this.small = false,
+    this.emphasized = false,
+  });
+
+  final String label;
+  final double value;
+  final double min;
+  final double max;
+  final String display;
+  final ValueChanged<double> onChanged;
+  final bool small;
+  final bool emphasized;
+
+  @override
+  Widget build(BuildContext context) {
+    final safeMax = max <= min ? min + 0.001 : max;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: small ? 11 : 12,
+                  fontWeight: emphasized ? FontWeight.w600 : FontWeight.w400,
+                  color: emphasized ? _slate300 : _slate400,
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+            ),
+            Text(
+              display,
+              style: TextStyle(
+                fontSize: small ? 11 : 12,
+                color: _slate300,
+                fontFamily: 'JetBrains Mono',
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 1),
+        SizedBox(
+          height: 28,
+          child: SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 3,
+              activeTrackColor: _accent,
+              inactiveTrackColor: const Color(0x33FFFFFF),
+              thumbColor: Colors.white,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+              trackShape: const RoundedRectSliderTrackShape(),
+            ),
+            child: Slider(
+              value: value.clamp(min, safeMax),
+              min: min,
+              max: safeMax,
+              onChanged: onChanged,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FlatSlider extends StatelessWidget {
+  const _FlatSlider({
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.onChanged,
+  });
+
+  final double value;
+  final double min;
+  final double max;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 28,
+      child: SliderTheme(
+        data: SliderTheme.of(context).copyWith(
+          trackHeight: 3,
+          activeTrackColor: _accent,
+          inactiveTrackColor: const Color(0x33FFFFFF),
+          thumbColor: Colors.white,
+          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+          overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+        ),
+        child: Slider(
+          value: value.clamp(min, max),
+          min: min,
+          max: max,
+          onChanged: onChanged,
+        ),
+      ),
+    );
+  }
+}
+
+class _EnabledButton extends StatelessWidget {
+  const _EnabledButton({
+    super.key,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        height: 36,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: enabled ? const Color(0x334F7DF3) : const Color(0x0FFFFFFF),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          enabled ? 'Enabled' : 'None',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: enabled ? _accentSoft : _slate400,
+            fontFamily: 'Plus Jakarta Sans',
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SegmentedGrid extends StatelessWidget {
+  const _SegmentedGrid({
+    required this.columns,
+    required this.items,
+    this.selectedLabelStyle = false,
+    this.neutralSelected = false,
+    this.outerRadius = 8,
+    this.iconFor,
+  });
+
+  final int columns;
+  final List<(String, bool, VoidCallback)> items;
+  final bool selectedLabelStyle;
+  final bool neutralSelected;
+  final double outerRadius;
+  final IconData? Function(String)? iconFor;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = <Widget>[];
+    for (var i = 0; i < items.length; i += columns) {
+      final cells = <Widget>[];
+      for (var col = 0; col < columns; col++) {
+        if (i + col >= items.length) {
+          cells.add(const Expanded(child: SizedBox.shrink()));
+          continue;
+        }
+        final (label, selected, onTap) = items[i + col];
+        final icon = iconFor?.call(label);
+        final activeBg = neutralSelected && selected
+            ? const Color(0x26FFFFFF)
+            : _accent;
+        final activeFg = Colors.white;
+        cells.add(
+          Expanded(
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(6),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 34),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: selected ? activeBg : Colors.transparent,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: icon != null
+                    ? Icon(icon, size: 16, color: selected ? activeFg : _slate400)
+                    : Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: selectedLabelStyle ? 12 : 12,
+                          fontWeight: selectedLabelStyle
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                          color: selected ? activeFg : _slate400,
+                          fontFamily: 'Plus Jakarta Sans',
+                        ),
+                      ),
+              ),
+            ),
+          ),
+        );
+        if (col < columns - 1) cells.add(const SizedBox(width: 4));
+      }
+      rows.add(Row(children: cells));
+      if (i + columns < items.length) rows.add(const SizedBox(height: 4));
+    }
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: const Color(0x40000000),
+        borderRadius: BorderRadius.circular(outerRadius),
+      ),
+      child: Column(children: rows),
+    );
+  }
+}
+
+class _SwatchGrid extends StatelessWidget {
+  const _SwatchGrid({
+    required this.colors,
+    required this.selected,
+    required this.onTap,
+    this.itemHeight = 28,
+  });
+
+  final List<String> colors;
+  final String selected;
+  final ValueChanged<String> onTap;
+  final double itemHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final itemWidth = (constraints.maxWidth - 6 * 4) / 5;
+        return Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final hex in colors)
+              InkWell(
+                onTap: () => onTap(hex),
+                borderRadius: BorderRadius.circular(6),
+                child: Container(
+                  width: itemWidth.clamp(16, double.infinity),
+                  height: itemHeight,
+                  decoration: BoxDecoration(
+                    color: parseColor(hex),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(
+                      color: selected == hex.toUpperCase()
+                          ? Colors.white
+                          : const Color(0x26FFFFFF),
+                    ),
+                    boxShadow: selected == hex.toUpperCase()
+                        ? const [
+                            BoxShadow(
+                              color: _accent,
+                              spreadRadius: 2,
+                            ),
+                          ]
+                        : null,
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ColorPreviewSquare extends StatelessWidget {
+  const _ColorPreviewSquare({
+    required this.color,
+    required this.opacity,
+    required this.onChanged,
+    this.size = 44,
+  });
+
+  final String color;
+  final double opacity;
+  final ValueChanged<String> onChanged;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: () async {
+        final picked = await showColorPickerDialog(context, color);
+        if (picked != null && picked.isNotEmpty) onChanged(picked);
+      },
+      borderRadius: BorderRadius.circular(12),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              const CustomPaint(painter: _CheckerPainter()),
+              ColoredBox(
+                color: parseColor(color).withValues(alpha: opacity.clamp(0, 1)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GradientStrip extends StatelessWidget {
+  const _GradientStrip({
+    required this.stops,
+    required this.activeStopId,
+    required this.onSelectStop,
+  });
+
+  final List<GradientStop> stops;
+  final String? activeStopId;
+  final ValueChanged<String> onSelectStop;
+
+  @override
+  Widget build(BuildContext context) {
+    final sorted = stops.isNotEmpty ? stops : const <GradientStop>[];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        double pinLeft(double offset) =>
+            (offset.clamp(0, 1) * (width - 24)).toDouble();
+        return SizedBox(
+          height: 44,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                height: 36,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0x26FFFFFF)),
+                  gradient: sorted.isEmpty
+                      ? null
+                      : LinearGradient(
+                          colors:
+                              sorted.map((s) => parseColor(s.color)).toList(),
+                          stops: sorted
+                              .map((s) => s.offset.clamp(0, 1).toDouble())
+                              .toList(),
+                        ),
+                ),
+              ),
+              for (final stop in sorted)
+                Positioned(
+                  left: pinLeft(stop.offset),
+                  top: 6,
+                  child: GestureDetector(
+                    onTap: () => onSelectStop(stop.id),
+                    child: Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        color: parseColor(stop.color),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: stop.id == activeStopId
+                              ? Colors.white
+                              : const Color(0xFF0F172A),
+                          width: 2,
+                        ),
+                        boxShadow: stop.id == activeStopId
+                            ? const [
+                                BoxShadow(color: _accent, spreadRadius: 2),
+                              ]
+                            : const [
+                                BoxShadow(
+                                  color: Color(0x66000000),
+                                  blurRadius: 6,
+                                  offset: Offset(0, 2),
+                                ),
+                              ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _SmallPillButton extends StatelessWidget {
+  const _SmallPillButton({
+    required this.label,
+    required this.onTap,
+    this.icon,
+    this.danger = false,
+    this.disabled = false,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+  final IconData? icon;
+  final bool danger;
+  final bool disabled;
+
+  @override
+  Widget build(BuildContext context) {
+    return Opacity(
+      opacity: disabled ? 0.35 : 1,
+      child: InkWell(
+        onTap: disabled ? null : onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          height: 32,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: danger ? const Color(0x26F43F5E) : const Color(0x14FFFFFF),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: 14,
+                  color: danger ? const Color(0xFFFDA4AF) : _slate300,
+                ),
+                const SizedBox(width: 4),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: danger ? const Color(0xFFFDA4AF) : _slate300,
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TintedAction extends StatelessWidget {
+  const _TintedAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 40),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: const Color(0x264F7DF3),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: _accentSoft),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: _accentSoft,
+                fontFamily: 'Plus Jakarta Sans',
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _VioletAction extends StatelessWidget {
+  const _VioletAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 40),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: const Color(0x33A78BFA),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: const Color(0xFFC4B5FD)),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFFC4B5FD),
+                fontFamily: 'Plus Jakarta Sans',
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionActionButton extends StatelessWidget {
+  const _SectionActionButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.active = false,
+    this.violet = false,
+    this.disabled = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool active;
+  final bool violet;
+  final bool disabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = violet
+        ? const Color(0x33A78BFA)
+        : active
+            ? const Color(0x334F7DF3)
+            : const Color(0x14FFFFFF);
+    final fg = violet
+        ? const Color(0xFFE9D5FF)
+        : active
+            ? _accentSoft
+            : _slate200();
+    final iconColor = violet ? const Color(0xFFC4B5FD) : active ? _accentSoft : _slate300;
+    return Opacity(
+      opacity: disabled ? 0.35 : 1,
+      child: InkWell(
+        onTap: disabled ? null : onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 38),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(violet ? 12 : 10),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 15, color: iconColor),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: fg,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Color _slate200() => const Color(0xFFE2E8F0);
+}
+
+class _BooleanSectionButton extends StatelessWidget {
+  const _BooleanSectionButton({
+    required this.op,
+    required this.disabled,
+    required this.onTap,
+  });
+
+  final BooleanOpType op;
+  final bool disabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = switch (op) {
+      BooleanOpType.union => 'Union',
+      BooleanOpType.subtract => 'Subtract',
+      BooleanOpType.intersect => 'Intersect',
+      BooleanOpType.exclude => 'Exclude',
+    };
+    return Opacity(
+      opacity: disabled ? 0.35 : 1,
+      child: InkWell(
+        onTap: disabled ? null : onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 42),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: const Color(0x14FFFFFF),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: [
+              BooleanIcon(op: op, size: 16, color: _accentSoft),
+              const SizedBox(width: 8),
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFFE2E8F0),
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ArrangeButton extends StatelessWidget {
+  const _ArrangeButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.danger = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool danger;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        height: 42,
+        decoration: BoxDecoration(
+          color: danger ? const Color(0x26F43F5E) : const Color(0x0FFFFFFF),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 14,
+              color: danger ? const Color(0xFFFDA4AF) : _slate300,
+            ),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: danger ? const Color(0xFFFDA4AF) : _slate300,
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FontFamilyPickerButton extends StatelessWidget {
+  const _FontFamilyPickerButton({
+    required this.currentFamily,
+    required this.onSelected,
+  });
+
+  final String currentFamily;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final manager = FontManager.instance;
+    final displayName = manager.displayNameForStoredFamily(currentFamily);
+    final previewFamily = cleanFontFamily(currentFamily);
+    return InkWell(
+      key: const ValueKey('font-family-button'),
+      onTap: () async {
+        final chosen = await showFontCatalogDialog(
+          context,
+          currentFamily: currentFamily,
+        );
+        if (chosen != null && context.mounted) onSelected(chosen);
+      },
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: const Color(0x4D000000),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0x1FFFFFFF)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                displayName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white,
+                  fontFamily: previewFamily.isEmpty ? null : previewFamily,
+                ),
+              ),
+            ),
+            const Icon(
+              LucideIcons.chevronDown,
+              size: 18,
+              color: _muted,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CheckerPainter extends CustomPainter {
+  const _CheckerPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const cell = 8.0;
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..color = const Color(0xFF242830),
+    );
+    final light = Paint()..color = const Color(0xFF323742);
+    for (var y = 0.0; y < size.height; y += cell) {
+      for (var x = 0.0; x < size.width; x += cell) {
+        if (((x + y) / cell).floor().isOdd) {
+          canvas.drawRect(Rect.fromLTWH(x, y, cell, cell), light);
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class TextContentEditor extends StatefulWidget {
+  const TextContentEditor({
+    super.key,
+    required this.controller,
+    required this.obj,
+  });
+
+  final StudioController controller;
+  final TextObject obj;
+
+  @override
+  State<TextContentEditor> createState() => _TextContentEditorState();
+}
+
+class _TextContentEditorState extends State<TextContentEditor> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.obj.content);
+  }
+
+  @override
+  void didUpdateWidget(covariant TextContentEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.obj.id != widget.obj.id) {
+      _controller.text = widget.obj.content;
+    } else if (_controller.text != widget.obj.content &&
+        !_controller.selection.isValid) {
+      _controller.text = widget.obj.content;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: _controller,
+      maxLines: 2,
+      minLines: 2,
+      style: const TextStyle(
+        fontSize: 12,
+        color: Colors.white,
+        fontFamily: 'Plus Jakarta Sans',
+      ),
+      decoration: InputDecoration(
+        hintText: 'Enter text...',
+        hintStyle: const TextStyle(color: Color(0xFF64748B)),
+        filled: true,
+        fillColor: const Color(0x4D000000),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0x1FFFFFFF)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: _accent),
+        ),
+      ),
+      onChanged: (value) {
+        final current = widget.controller.doc.objects
+            .where((o) => o.id == widget.obj.id)
+            .firstOrNull;
+        if (current is TextObject) {
+          widget.controller.commitObjectChange(
+            syncTextObjectDimensions(current.copyWith(content: value)),
+          );
+        }
+      },
+    );
+  }
+}
+
+class _TinyBlendButton extends StatelessWidget {
+  const _TinyBlendButton({
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        height: 32,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: active ? _accent : const Color(0x0FFFFFFF),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w500,
+            color: active ? Colors.white : _slate400,
+            fontFamily: 'Plus Jakarta Sans',
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LayerIconButton extends StatelessWidget {
+  const _LayerIconButton({
+    required this.icon,
+    required this.color,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: SizedBox(
+        width: 38,
+        height: 40,
+        child: Icon(icon, size: 16, color: color),
+      ),
+    );
+  }
+}
+
+class _LayerActionButton extends StatelessWidget {
+  const _LayerActionButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+    this.danger = false,
+    this.disabled = false,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+  final bool danger;
+  final bool disabled;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Opacity(
+        opacity: disabled ? 0.35 : 1,
+        child: InkWell(
+          onTap: disabled ? null : onTap,
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            width: 38,
+            height: 36,
+            decoration: BoxDecoration(
+              color: danger ? const Color(0x26F43F5E) : const Color(0x0FFFFFFF),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(
+              icon,
+              size: 15,
+              color: danger ? const Color(0xFFFDA4AF) : _slate300,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ObjectRowButton extends StatelessWidget {
+  const _ObjectRowButton({
+    super.key,
+    required this.icon,
+    required this.color,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(6),
+        child: SizedBox(
+          width: 28,
+          height: 28,
+          child: Icon(icon, size: 14, color: color),
+        ),
+      ),
+    );
+  }
+}
+
+class _TypeBadge extends StatelessWidget {
+  const _TypeBadge({required this.text, required this.color});
+
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(5),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w500,
+          color: color,
+          fontFamily: 'Plus Jakarta Sans',
+        ),
+      ),
+    );
+  }
+}

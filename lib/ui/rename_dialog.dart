@@ -1,0 +1,128 @@
+import 'package:material_ui/material_ui.dart';
+
+Future<String?> showRenameDialog(
+  BuildContext context, {
+  required String title,
+  required String initialValue,
+  String confirmLabel = 'Rename',
+}) {
+  return showDialog<String>(
+    context: context,
+    builder: (_) => _RenameDialog(
+      title: title,
+      initialValue: initialValue,
+      confirmLabel: confirmLabel,
+    ),
+  );
+}
+
+class _RenameDialog extends StatefulWidget {
+  const _RenameDialog({
+    required this.title,
+    required this.initialValue,
+    required this.confirmLabel,
+  });
+
+  final String title;
+  final String initialValue;
+  final String confirmLabel;
+
+  @override
+  State<_RenameDialog> createState() => _RenameDialogState();
+}
+
+class _RenameDialogState extends State<_RenameDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialValue);
+    _controller.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: widget.initialValue.length,
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final next = _controller.text.trim();
+    Navigator.of(context).pop(next.isEmpty ? null : next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: const Color(0xFF191C23),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: Color(0x1FFFFFFF)),
+      ),
+      title: Text(
+        widget.title,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          fontFamily: 'Plus Jakarta Sans',
+        ),
+      ),
+      content: SizedBox(
+        width: 380,
+        child: TextField(
+          key: const ValueKey('rename-dialog-field'),
+          controller: _controller,
+          autofocus: true,
+          onSubmitted: (_) => _submit(),
+          style: const TextStyle(
+            color: Colors.white,
+            fontFamily: 'Plus Jakarta Sans',
+            fontSize: 14,
+          ),
+          decoration: InputDecoration(
+            hintText: 'Enter name…',
+            hintStyle: const TextStyle(color: Color(0xFF64748B)),
+            filled: true,
+            fillColor: const Color(0x4D000000),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: Color(0x26FFFFFF)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: Color(0xFF4F7DF3)),
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          style: TextButton.styleFrom(
+            foregroundColor: const Color(0xFF94A3B8),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFF4F7DF3),
+            foregroundColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          child: Text(widget.confirmLabel),
+        ),
+      ],
+    );
+  }
+}

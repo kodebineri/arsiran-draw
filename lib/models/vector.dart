@@ -1,0 +1,1736 @@
+import 'dart:math' as math;
+
+class Point {
+  const Point(this.x, this.y);
+
+  final double x;
+  final double y;
+
+  Point operator +(Point other) => Point(x + other.x, y + other.y);
+  Point operator -(Point other) => Point(x - other.x, y - other.y);
+  Point operator *(double scale) => Point(x * scale, y * scale);
+
+  double distanceTo(Point other) => math.sqrt(
+        math.pow(x - other.x, 2) + math.pow(y - other.y, 2),
+      );
+
+  Map<String, dynamic> toJson() => {'x': x, 'y': y};
+}
+
+Point pointFromJson(dynamic value) => Point(
+      (value['x'] as num).toDouble(),
+      (value['y'] as num).toDouble(),
+    );
+
+Point? nullablePointFromJson(dynamic value) =>
+    value == null ? null : pointFromJson(value);
+
+class BoundingBox {
+  const BoundingBox(this.x, this.y, this.width, this.height);
+
+  final double x;
+  final double y;
+  final double width;
+  final double height;
+
+  double get right => x + width;
+  double get bottom => y + height;
+  double get centerX => x + width / 2;
+  double get centerY => y + height / 2;
+  Point get center => Point(centerX, centerY);
+  Point get topLeft => Point(x, y);
+  Point get bottomRight => Point(right, bottom);
+}
+
+enum NodeHandleMode { corner, smooth, symmetric }
+
+const nodeHandleModeNames = {
+  NodeHandleMode.corner: 'corner',
+  NodeHandleMode.smooth: 'smooth',
+  NodeHandleMode.symmetric: 'symmetric',
+};
+
+NodeHandleMode parseNodeHandleMode(String? value) =>
+    NodeHandleMode.values.firstWhere(
+      (m) => nodeHandleModeNames[m] == value,
+      orElse: () => NodeHandleMode.corner,
+    );
+
+class AnchorNode {
+  const AnchorNode({
+    required this.id,
+    required this.x,
+    required this.y,
+    this.inHandle,
+    this.outHandle,
+    this.mode = NodeHandleMode.corner,
+  });
+
+  final String id;
+  final double x;
+  final double y;
+  final Point? inHandle;
+  final Point? outHandle;
+  final NodeHandleMode mode;
+
+  Point get point => Point(x, y);
+
+  AnchorNode copyWith({
+    String? id,
+    double? x,
+    double? y,
+    Point? inHandle,
+    Point? outHandle,
+    NodeHandleMode? mode,
+    bool clearInHandle = false,
+    bool clearOutHandle = false,
+  }) {
+    return AnchorNode(
+      id: id ?? this.id,
+      x: x ?? this.x,
+      y: y ?? this.y,
+      inHandle: clearInHandle ? null : (inHandle ?? this.inHandle),
+      outHandle: clearOutHandle ? null : (outHandle ?? this.outHandle),
+      mode: mode ?? this.mode,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'x': x,
+        'y': y,
+        'inHandle': inHandle?.toJson(),
+        'outHandle': outHandle?.toJson(),
+        'mode': nodeHandleModeNames[mode],
+      };
+
+  factory AnchorNode.fromJson(Map<String, dynamic> json) => AnchorNode(
+        id: json['id'] as String? ?? '',
+        x: (json['x'] as num).toDouble(),
+        y: (json['y'] as num).toDouble(),
+        inHandle: nullablePointFromJson(json['inHandle']),
+        outHandle: nullablePointFromJson(json['outHandle']),
+        mode: parseNodeHandleMode(json['mode'] as String?),
+      );
+}
+
+enum BlendModeType { normal, multiply, screen, overlay }
+
+const blendModeNames = {
+  BlendModeType.normal: 'normal',
+  BlendModeType.multiply: 'multiply',
+  BlendModeType.screen: 'screen',
+  BlendModeType.overlay: 'overlay',
+};
+
+BlendModeType parseBlendMode(String? value) => BlendModeType.values.firstWhere(
+      (m) => blendModeNames[m] == value,
+      orElse: () => BlendModeType.normal,
+    );
+
+enum StrokeCapType { butt, round, square }
+
+enum StrokeJoinType { miter, round, bevel }
+
+enum StrokeDashType { solid, dashed, dotted }
+
+enum FillType { solid, linear, radial, reflect }
+
+enum BooleanOpType { union, subtract, intersect, exclude }
+
+enum TextMode { point, frame }
+
+enum TextAlignType { left, center, right }
+
+enum TextFontStyle { normal, italic }
+
+enum ImageFitMode { cover, contain, fill }
+
+enum ToolId {
+  select,
+  node,
+  pen,
+  pencil,
+  rect,
+  ellipse,
+  polygon,
+  star,
+  line,
+  text,
+  fill,
+  eyedropper,
+  pan,
+}
+
+class GradientStop {
+  const GradientStop({
+    required this.id,
+    required this.offset,
+    required this.color,
+    required this.opacity,
+  });
+
+  final String id;
+  final double offset;
+  final String color;
+  final double opacity;
+
+  GradientStop copyWith({double? offset, String? color, double? opacity}) =>
+      GradientStop(
+        id: id,
+        offset: offset ?? this.offset,
+        color: color ?? this.color,
+        opacity: opacity ?? this.opacity,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'offset': offset,
+        'color': color,
+        'opacity': opacity,
+      };
+
+  factory GradientStop.fromJson(Map<String, dynamic> json) => GradientStop(
+        id: json['id'] as String? ?? '',
+        offset: (json['offset'] as num?)?.toDouble() ?? 0,
+        color: json['color'] as String? ?? '#4F7DF3',
+        opacity: (json['opacity'] as num?)?.toDouble() ?? 1,
+      );
+}
+
+class GradientConfig {
+  const GradientConfig({
+    required this.angle,
+    required this.cx,
+    required this.cy,
+    required this.r,
+    required this.stops,
+  });
+
+  final double angle;
+  final double cx;
+  final double cy;
+  final double r;
+  final List<GradientStop> stops;
+
+  GradientConfig copyWith({
+    double? angle,
+    double? cx,
+    double? cy,
+    double? r,
+    List<GradientStop>? stops,
+  }) =>
+      GradientConfig(
+        angle: angle ?? this.angle,
+        cx: cx ?? this.cx,
+        cy: cy ?? this.cy,
+        r: r ?? this.r,
+        stops: stops ?? this.stops,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'angle': angle,
+        'cx': cx,
+        'cy': cy,
+        'r': r,
+        'stops': stops.map((s) => s.toJson()).toList(),
+      };
+
+  factory GradientConfig.fromJson(Map<String, dynamic> json) =>
+      GradientConfig(
+        angle: (json['angle'] as num?)?.toDouble() ?? 135,
+        cx: (json['cx'] as num?)?.toDouble() ?? 0.5,
+        cy: (json['cy'] as num?)?.toDouble() ?? 0.5,
+        r: (json['r'] as num?)?.toDouble() ?? 0.65,
+        stops: ((json['stops'] as List?) ?? const [])
+            .map((e) => GradientStop.fromJson(Map<String, dynamic>.from(e)))
+            .toList(),
+      );
+}
+
+class ObjectStyle {
+  const ObjectStyle({
+    this.fillEnabled = true,
+    this.fillType = FillType.solid,
+    this.fillColor = '#4F7DF3',
+    this.fillOpacity = 0.9,
+    this.fillGradient,
+    this.strokeEnabled = true,
+    this.strokeColor = '#0F172A',
+    this.strokeWidth = 3,
+    this.strokeOpacity = 1,
+    this.strokeCap = StrokeCapType.round,
+    this.strokeJoin = StrokeJoinType.round,
+    this.strokeDash = StrokeDashType.solid,
+    this.opacity = 1,
+    this.blendMode = BlendModeType.normal,
+  });
+
+  final bool fillEnabled;
+  final FillType fillType;
+  final String fillColor;
+  final double fillOpacity;
+  final GradientConfig? fillGradient;
+  final bool strokeEnabled;
+  final String strokeColor;
+  final double strokeWidth;
+  final double strokeOpacity;
+  final StrokeCapType strokeCap;
+  final StrokeJoinType strokeJoin;
+  final StrokeDashType strokeDash;
+  final double opacity;
+  final BlendModeType blendMode;
+
+  ObjectStyle copyWith({
+    bool? fillEnabled,
+    FillType? fillType,
+    String? fillColor,
+    double? fillOpacity,
+    GradientConfig? fillGradient,
+    bool clearGradient = false,
+    bool? strokeEnabled,
+    String? strokeColor,
+    double? strokeWidth,
+    double? strokeOpacity,
+    StrokeCapType? strokeCap,
+    StrokeJoinType? strokeJoin,
+    StrokeDashType? strokeDash,
+    double? opacity,
+    BlendModeType? blendMode,
+  }) =>
+      ObjectStyle(
+        fillEnabled: fillEnabled ?? this.fillEnabled,
+        fillType: fillType ?? this.fillType,
+        fillColor: fillColor ?? this.fillColor,
+        fillOpacity: fillOpacity ?? this.fillOpacity,
+        fillGradient:
+            clearGradient ? null : (fillGradient ?? this.fillGradient),
+        strokeEnabled: strokeEnabled ?? this.strokeEnabled,
+        strokeColor: strokeColor ?? this.strokeColor,
+        strokeWidth: strokeWidth ?? this.strokeWidth,
+        strokeOpacity: strokeOpacity ?? this.strokeOpacity,
+        strokeCap: strokeCap ?? this.strokeCap,
+        strokeJoin: strokeJoin ?? this.strokeJoin,
+        strokeDash: strokeDash ?? this.strokeDash,
+        opacity: opacity ?? this.opacity,
+        blendMode: blendMode ?? this.blendMode,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'fillEnabled': fillEnabled,
+        'fillType': fillType.name,
+        'fillColor': fillColor,
+        'fillOpacity': fillOpacity,
+        if (fillGradient != null) 'fillGradient': fillGradient!.toJson(),
+        'strokeEnabled': strokeEnabled,
+        'strokeColor': strokeColor,
+        'strokeWidth': strokeWidth,
+        'strokeOpacity': strokeOpacity,
+        'strokeCap': strokeCap.name,
+        'strokeJoin': strokeJoin.name,
+        'strokeDash': strokeDash.name,
+        'opacity': opacity,
+        'blendMode': blendModeNames[blendMode],
+      };
+
+  factory ObjectStyle.fromJson(Map<String, dynamic> json) => ObjectStyle(
+        fillEnabled: json['fillEnabled'] as bool? ?? true,
+        fillType: FillType.values.firstWhere(
+          (f) => f.name == json['fillType'],
+          orElse: () => FillType.solid,
+        ),
+        fillColor: json['fillColor'] as String? ?? '#4F7DF3',
+        fillOpacity: (json['fillOpacity'] as num?)?.toDouble() ?? 0.9,
+        fillGradient: json['fillGradient'] == null
+            ? null
+            : GradientConfig.fromJson(
+                Map<String, dynamic>.from(json['fillGradient'])),
+        strokeEnabled: json['strokeEnabled'] as bool? ?? true,
+        strokeColor: json['strokeColor'] as String? ?? '#0F172A',
+        strokeWidth: (json['strokeWidth'] as num?)?.toDouble() ?? 3,
+        strokeOpacity: (json['strokeOpacity'] as num?)?.toDouble() ?? 1,
+        strokeCap: StrokeCapType.values.firstWhere(
+          (c) => c.name == json['strokeCap'],
+          orElse: () => StrokeCapType.round,
+        ),
+        strokeJoin: StrokeJoinType.values.firstWhere(
+          (j) => j.name == json['strokeJoin'],
+          orElse: () => StrokeJoinType.round,
+        ),
+        strokeDash: StrokeDashType.values.firstWhere(
+          (d) => d.name == json['strokeDash'],
+          orElse: () => StrokeDashType.solid,
+        ),
+        opacity: (json['opacity'] as num?)?.toDouble() ?? 1,
+        blendMode: parseBlendMode(json['blendMode'] as String?),
+      );
+}
+
+abstract class VectorObject {
+  const VectorObject({
+    required this.id,
+    required this.name,
+    required this.layerId,
+    required this.visible,
+    required this.locked,
+    this.clipParentId,
+    this.groupParentId,
+    required this.style,
+  });
+
+  final String id;
+  final String name;
+  final String layerId;
+  final bool visible;
+  final bool locked;
+  final String? clipParentId;
+  final String? groupParentId;
+  final ObjectStyle style;
+
+  String get type;
+
+  VectorObject copyBase({
+    String? id,
+    String? name,
+    String? layerId,
+    bool? visible,
+    bool? locked,
+    String? clipParentId,
+    String? groupParentId,
+    bool clearClipParent = false,
+    bool clearGroupParent = false,
+    ObjectStyle? style,
+  });
+
+  Map<String, dynamic> baseJson() => {
+        'id': id,
+        'type': type,
+        'name': name,
+        'layerId': layerId,
+        'visible': visible,
+        'locked': locked,
+        if (clipParentId != null) 'clipParentId': clipParentId,
+        if (groupParentId != null) 'groupParentId': groupParentId,
+        'style': style.toJson(),
+      };
+
+  Map<String, dynamic> toJson();
+
+  static VectorObject fromJson(Map<String, dynamic> json) {
+    switch (json['type']) {
+      case 'rect':
+        return RectObject.fromJson(json);
+      case 'ellipse':
+        return EllipseObject.fromJson(json);
+      case 'polygon':
+        return PolygonObject.fromJson(json);
+      case 'line':
+        return LineObject.fromJson(json);
+      case 'text':
+        return TextObject.fromJson(json);
+      case 'image':
+        return ImageObject.fromJson(json);
+      case 'group':
+        return GroupObject.fromJson(json);
+      case 'path':
+      default:
+        return PathObject.fromJson(json);
+    }
+  }
+}
+
+class SubPath {
+  const SubPath({required this.nodes, required this.closed});
+
+  final List<AnchorNode> nodes;
+  final bool closed;
+
+  SubPath copyWith({List<AnchorNode>? nodes, bool? closed}) =>
+      SubPath(nodes: nodes ?? this.nodes, closed: closed ?? this.closed);
+
+  Map<String, dynamic> toJson() => {
+        'nodes': nodes.map((n) => n.toJson()).toList(),
+        'closed': closed,
+      };
+
+  factory SubPath.fromJson(Map<String, dynamic> json) => SubPath(
+        nodes: ((json['nodes'] as List?) ?? const [])
+            .map((n) => AnchorNode.fromJson(Map<String, dynamic>.from(n)))
+            .toList(),
+        closed: json['closed'] as bool? ?? false,
+      );
+}
+
+class PathObject extends VectorObject {
+  const PathObject({
+    required super.id,
+    required super.name,
+    required super.layerId,
+    required super.visible,
+    required super.locked,
+    super.clipParentId,
+    super.groupParentId,
+    required super.style,
+    required this.nodes,
+    required this.closed,
+    this.subpaths = const [],
+    this.fillRule,
+  });
+
+  final List<AnchorNode> nodes;
+  final bool closed;
+  final List<SubPath> subpaths;
+  final String? fillRule;
+
+  @override
+  String get type => 'path';
+
+  @override
+  PathObject copyBase({
+    String? id,
+    String? name,
+    String? layerId,
+    bool? visible,
+    bool? locked,
+    String? clipParentId,
+    String? groupParentId,
+    bool clearClipParent = false,
+    bool clearGroupParent = false,
+    ObjectStyle? style,
+  }) =>
+      copyWith(
+        id: id,
+        name: name,
+        layerId: layerId,
+        visible: visible,
+        locked: locked,
+        clipParentId: clipParentId,
+        groupParentId: groupParentId,
+        clearClipParent: clearClipParent,
+        clearGroupParent: clearGroupParent,
+        style: style,
+      );
+
+  PathObject copyWith({
+    String? id,
+    String? name,
+    String? layerId,
+    bool? visible,
+    bool? locked,
+    String? clipParentId,
+    String? groupParentId,
+    bool clearClipParent = false,
+    bool clearGroupParent = false,
+    ObjectStyle? style,
+    List<AnchorNode>? nodes,
+    bool? closed,
+    List<SubPath>? subpaths,
+    String? fillRule,
+    bool clearFillRule = false,
+  }) =>
+      PathObject(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        layerId: layerId ?? this.layerId,
+        visible: visible ?? this.visible,
+        locked: locked ?? this.locked,
+        clipParentId:
+            clearClipParent ? null : (clipParentId ?? this.clipParentId),
+        groupParentId:
+            clearGroupParent ? null : (groupParentId ?? this.groupParentId),
+        style: style ?? this.style,
+        nodes: nodes ?? this.nodes,
+        closed: closed ?? this.closed,
+        subpaths: subpaths ?? this.subpaths,
+        fillRule: clearFillRule ? null : (fillRule ?? this.fillRule),
+      );
+
+  @override
+  Map<String, dynamic> toJson() => {
+        ...baseJson(),
+        'nodes': nodes.map((n) => n.toJson()).toList(),
+        'closed': closed,
+        if (subpaths.isNotEmpty)
+          'subpaths': subpaths.map((s) => s.toJson()).toList(),
+        if (fillRule != null) 'fillRule': fillRule,
+      };
+
+  factory PathObject.fromJson(Map<String, dynamic> json) => PathObject(
+        id: json['id'] as String? ?? '',
+        name: json['name'] as String? ?? 'Path',
+        layerId: json['layerId'] as String? ?? '',
+        visible: json['visible'] as bool? ?? true,
+        locked: json['locked'] as bool? ?? false,
+        clipParentId: json['clipParentId'] as String?,
+        groupParentId: json['groupParentId'] as String?,
+        style: ObjectStyle.fromJson(
+            Map<String, dynamic>.from(json['style'] ?? const {})),
+        nodes: ((json['nodes'] as List?) ?? const [])
+            .map((n) => AnchorNode.fromJson(Map<String, dynamic>.from(n)))
+            .toList(),
+        closed: json['closed'] as bool? ?? false,
+        subpaths: ((json['subpaths'] as List?) ?? const [])
+            .map((s) => SubPath.fromJson(Map<String, dynamic>.from(s)))
+            .toList(),
+        fillRule: json['fillRule'] as String?,
+      );
+}
+
+class RectObject extends VectorObject {
+  const RectObject({
+    required super.id,
+    required super.name,
+    required super.layerId,
+    required super.visible,
+    required super.locked,
+    super.clipParentId,
+    super.groupParentId,
+    required super.style,
+    required this.x,
+    required this.y,
+    required this.width,
+    required this.height,
+    this.rx = 0,
+    this.rotation = 0,
+  });
+
+  final double x;
+  final double y;
+  final double width;
+  final double height;
+  final double rx;
+  final double rotation;
+
+  @override
+  String get type => 'rect';
+
+  @override
+  RectObject copyBase({
+    String? id,
+    String? name,
+    String? layerId,
+    bool? visible,
+    bool? locked,
+    String? clipParentId,
+    String? groupParentId,
+    bool clearClipParent = false,
+    bool clearGroupParent = false,
+    ObjectStyle? style,
+  }) =>
+      copyWith(
+        id: id,
+        name: name,
+        layerId: layerId,
+        visible: visible,
+        locked: locked,
+        clipParentId: clipParentId,
+        groupParentId: groupParentId,
+        clearClipParent: clearClipParent,
+        clearGroupParent: clearGroupParent,
+        style: style,
+      );
+
+  RectObject copyWith({
+    String? id,
+    String? name,
+    String? layerId,
+    bool? visible,
+    bool? locked,
+    String? clipParentId,
+    String? groupParentId,
+    bool clearClipParent = false,
+    bool clearGroupParent = false,
+    ObjectStyle? style,
+    double? x,
+    double? y,
+    double? width,
+    double? height,
+    double? rx,
+    double? rotation,
+  }) =>
+      RectObject(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        layerId: layerId ?? this.layerId,
+        visible: visible ?? this.visible,
+        locked: locked ?? this.locked,
+        clipParentId:
+            clearClipParent ? null : (clipParentId ?? this.clipParentId),
+        groupParentId:
+            clearGroupParent ? null : (groupParentId ?? this.groupParentId),
+        style: style ?? this.style,
+        x: x ?? this.x,
+        y: y ?? this.y,
+        width: width ?? this.width,
+        height: height ?? this.height,
+        rx: rx ?? this.rx,
+        rotation: rotation ?? this.rotation,
+      );
+
+  @override
+  Map<String, dynamic> toJson() => {
+        ...baseJson(),
+        'x': x,
+        'y': y,
+        'width': width,
+        'height': height,
+        'rx': rx,
+        'rotation': rotation,
+      };
+
+  factory RectObject.fromJson(Map<String, dynamic> json) => RectObject(
+        id: json['id'] as String? ?? '',
+        name: json['name'] as String? ?? 'Rectangle',
+        layerId: json['layerId'] as String? ?? '',
+        visible: json['visible'] as bool? ?? true,
+        locked: json['locked'] as bool? ?? false,
+        clipParentId: json['clipParentId'] as String?,
+        groupParentId: json['groupParentId'] as String?,
+        style: ObjectStyle.fromJson(
+            Map<String, dynamic>.from(json['style'] ?? const {})),
+        x: (json['x'] as num?)?.toDouble() ?? 0,
+        y: (json['y'] as num?)?.toDouble() ?? 0,
+        width: (json['width'] as num?)?.toDouble() ?? 100,
+        height: (json['height'] as num?)?.toDouble() ?? 100,
+        rx: (json['rx'] as num?)?.toDouble() ?? 0,
+        rotation: (json['rotation'] as num?)?.toDouble() ?? 0,
+      );
+}
+
+class EllipseObject extends VectorObject {
+  const EllipseObject({
+    required super.id,
+    required super.name,
+    required super.layerId,
+    required super.visible,
+    required super.locked,
+    super.clipParentId,
+    super.groupParentId,
+    required super.style,
+    required this.cx,
+    required this.cy,
+    required this.rx,
+    required this.ry,
+    this.rotation = 0,
+  });
+
+  final double cx;
+  final double cy;
+  final double rx;
+  final double ry;
+  final double rotation;
+
+  @override
+  String get type => 'ellipse';
+
+  @override
+  EllipseObject copyBase({
+    String? id,
+    String? name,
+    String? layerId,
+    bool? visible,
+    bool? locked,
+    String? clipParentId,
+    String? groupParentId,
+    bool clearClipParent = false,
+    bool clearGroupParent = false,
+    ObjectStyle? style,
+  }) =>
+      copyWith(
+        id: id,
+        name: name,
+        layerId: layerId,
+        visible: visible,
+        locked: locked,
+        clipParentId: clipParentId,
+        groupParentId: groupParentId,
+        clearClipParent: clearClipParent,
+        clearGroupParent: clearGroupParent,
+        style: style,
+      );
+
+  EllipseObject copyWith({
+    String? id,
+    String? name,
+    String? layerId,
+    bool? visible,
+    bool? locked,
+    String? clipParentId,
+    String? groupParentId,
+    bool clearClipParent = false,
+    bool clearGroupParent = false,
+    ObjectStyle? style,
+    double? cx,
+    double? cy,
+    double? rx,
+    double? ry,
+    double? rotation,
+  }) =>
+      EllipseObject(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        layerId: layerId ?? this.layerId,
+        visible: visible ?? this.visible,
+        locked: locked ?? this.locked,
+        clipParentId:
+            clearClipParent ? null : (clipParentId ?? this.clipParentId),
+        groupParentId:
+            clearGroupParent ? null : (groupParentId ?? this.groupParentId),
+        style: style ?? this.style,
+        cx: cx ?? this.cx,
+        cy: cy ?? this.cy,
+        rx: rx ?? this.rx,
+        ry: ry ?? this.ry,
+        rotation: rotation ?? this.rotation,
+      );
+
+  @override
+  Map<String, dynamic> toJson() => {
+        ...baseJson(),
+        'cx': cx,
+        'cy': cy,
+        'rx': rx,
+        'ry': ry,
+        'rotation': rotation,
+      };
+
+  factory EllipseObject.fromJson(Map<String, dynamic> json) =>
+      EllipseObject(
+        id: json['id'] as String? ?? '',
+        name: json['name'] as String? ?? 'Ellipse',
+        layerId: json['layerId'] as String? ?? '',
+        visible: json['visible'] as bool? ?? true,
+        locked: json['locked'] as bool? ?? false,
+        clipParentId: json['clipParentId'] as String?,
+        groupParentId: json['groupParentId'] as String?,
+        style: ObjectStyle.fromJson(
+            Map<String, dynamic>.from(json['style'] ?? const {})),
+        cx: (json['cx'] as num?)?.toDouble() ?? 0,
+        cy: (json['cy'] as num?)?.toDouble() ?? 0,
+        rx: (json['rx'] as num?)?.toDouble() ?? 50,
+        ry: (json['ry'] as num?)?.toDouble() ?? 50,
+        rotation: (json['rotation'] as num?)?.toDouble() ?? 0,
+      );
+}
+
+class PolygonObject extends VectorObject {
+  const PolygonObject({
+    required super.id,
+    required super.name,
+    required super.layerId,
+    required super.visible,
+    required super.locked,
+    super.clipParentId,
+    super.groupParentId,
+    required super.style,
+    required this.cx,
+    required this.cy,
+    required this.radius,
+    required this.innerRadius,
+    required this.sides,
+    required this.isStar,
+    this.rotation = 0,
+  });
+
+  final double cx;
+  final double cy;
+  final double radius;
+  final double innerRadius;
+  final int sides;
+  final bool isStar;
+  final double rotation;
+
+  @override
+  String get type => 'polygon';
+
+  @override
+  PolygonObject copyBase({
+    String? id,
+    String? name,
+    String? layerId,
+    bool? visible,
+    bool? locked,
+    String? clipParentId,
+    String? groupParentId,
+    bool clearClipParent = false,
+    bool clearGroupParent = false,
+    ObjectStyle? style,
+  }) =>
+      copyWith(
+        id: id,
+        name: name,
+        layerId: layerId,
+        visible: visible,
+        locked: locked,
+        clipParentId: clipParentId,
+        groupParentId: groupParentId,
+        clearClipParent: clearClipParent,
+        clearGroupParent: clearGroupParent,
+        style: style,
+      );
+
+  PolygonObject copyWith({
+    String? id,
+    String? name,
+    String? layerId,
+    bool? visible,
+    bool? locked,
+    String? clipParentId,
+    String? groupParentId,
+    bool clearClipParent = false,
+    bool clearGroupParent = false,
+    ObjectStyle? style,
+    double? cx,
+    double? cy,
+    double? radius,
+    double? innerRadius,
+    int? sides,
+    bool? isStar,
+    double? rotation,
+  }) =>
+      PolygonObject(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        layerId: layerId ?? this.layerId,
+        visible: visible ?? this.visible,
+        locked: locked ?? this.locked,
+        clipParentId:
+            clearClipParent ? null : (clipParentId ?? this.clipParentId),
+        groupParentId:
+            clearGroupParent ? null : (groupParentId ?? this.groupParentId),
+        style: style ?? this.style,
+        cx: cx ?? this.cx,
+        cy: cy ?? this.cy,
+        radius: radius ?? this.radius,
+        innerRadius: innerRadius ?? this.innerRadius,
+        sides: sides ?? this.sides,
+        isStar: isStar ?? this.isStar,
+        rotation: rotation ?? this.rotation,
+      );
+
+  @override
+  Map<String, dynamic> toJson() => {
+        ...baseJson(),
+        'cx': cx,
+        'cy': cy,
+        'radius': radius,
+        'innerRadius': innerRadius,
+        'sides': sides,
+        'isStar': isStar,
+        'rotation': rotation,
+      };
+
+  factory PolygonObject.fromJson(Map<String, dynamic> json) => PolygonObject(
+        id: json['id'] as String? ?? '',
+        name: json['name'] as String? ?? 'Polygon',
+        layerId: json['layerId'] as String? ?? '',
+        visible: json['visible'] as bool? ?? true,
+        locked: json['locked'] as bool? ?? false,
+        clipParentId: json['clipParentId'] as String?,
+        groupParentId: json['groupParentId'] as String?,
+        style: ObjectStyle.fromJson(
+            Map<String, dynamic>.from(json['style'] ?? const {})),
+        cx: (json['cx'] as num?)?.toDouble() ?? 0,
+        cy: (json['cy'] as num?)?.toDouble() ?? 0,
+        radius: (json['radius'] as num?)?.toDouble() ?? 50,
+        innerRadius: (json['innerRadius'] as num?)?.toDouble() ?? 25,
+        sides: (json['sides'] as num?)?.toInt() ?? 5,
+        isStar: json['isStar'] as bool? ?? false,
+        rotation: (json['rotation'] as num?)?.toDouble() ?? 0,
+      );
+}
+
+class LineObject extends VectorObject {
+  const LineObject({
+    required super.id,
+    required super.name,
+    required super.layerId,
+    required super.visible,
+    required super.locked,
+    super.clipParentId,
+    super.groupParentId,
+    required super.style,
+    required this.x1,
+    required this.y1,
+    required this.x2,
+    required this.y2,
+  });
+
+  final double x1;
+  final double y1;
+  final double x2;
+  final double y2;
+
+  @override
+  String get type => 'line';
+
+  @override
+  LineObject copyBase({
+    String? id,
+    String? name,
+    String? layerId,
+    bool? visible,
+    bool? locked,
+    String? clipParentId,
+    String? groupParentId,
+    bool clearClipParent = false,
+    bool clearGroupParent = false,
+    ObjectStyle? style,
+  }) =>
+      copyWith(
+        id: id,
+        name: name,
+        layerId: layerId,
+        visible: visible,
+        locked: locked,
+        clipParentId: clipParentId,
+        groupParentId: groupParentId,
+        clearClipParent: clearClipParent,
+        clearGroupParent: clearGroupParent,
+        style: style,
+      );
+
+  LineObject copyWith({
+    String? id,
+    String? name,
+    String? layerId,
+    bool? visible,
+    bool? locked,
+    String? clipParentId,
+    String? groupParentId,
+    bool clearClipParent = false,
+    bool clearGroupParent = false,
+    ObjectStyle? style,
+    double? x1,
+    double? y1,
+    double? x2,
+    double? y2,
+  }) =>
+      LineObject(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        layerId: layerId ?? this.layerId,
+        visible: visible ?? this.visible,
+        locked: locked ?? this.locked,
+        clipParentId:
+            clearClipParent ? null : (clipParentId ?? this.clipParentId),
+        groupParentId:
+            clearGroupParent ? null : (groupParentId ?? this.groupParentId),
+        style: style ?? this.style,
+        x1: x1 ?? this.x1,
+        y1: y1 ?? this.y1,
+        x2: x2 ?? this.x2,
+        y2: y2 ?? this.y2,
+      );
+
+  @override
+  Map<String, dynamic> toJson() => {
+        ...baseJson(),
+        'x1': x1,
+        'y1': y1,
+        'x2': x2,
+        'y2': y2,
+      };
+
+  factory LineObject.fromJson(Map<String, dynamic> json) => LineObject(
+        id: json['id'] as String? ?? '',
+        name: json['name'] as String? ?? 'Line',
+        layerId: json['layerId'] as String? ?? '',
+        visible: json['visible'] as bool? ?? true,
+        locked: json['locked'] as bool? ?? false,
+        clipParentId: json['clipParentId'] as String?,
+        groupParentId: json['groupParentId'] as String?,
+        style: ObjectStyle.fromJson(
+            Map<String, dynamic>.from(json['style'] ?? const {})),
+        x1: (json['x1'] as num?)?.toDouble() ?? 0,
+        y1: (json['y1'] as num?)?.toDouble() ?? 0,
+        x2: (json['x2'] as num?)?.toDouble() ?? 100,
+        y2: (json['y2'] as num?)?.toDouble() ?? 0,
+      );
+}
+
+class TextObject extends VectorObject {
+  const TextObject({
+    required super.id,
+    required super.name,
+    required super.layerId,
+    required super.visible,
+    required super.locked,
+    super.clipParentId,
+    super.groupParentId,
+    required super.style,
+    required this.textMode,
+    required this.x,
+    required this.y,
+    required this.width,
+    required this.height,
+    this.rotation = 0,
+    required this.content,
+    required this.fontFamily,
+    required this.fontSize,
+    required this.fontWeight,
+    required this.fontStyle,
+    required this.textAlign,
+    required this.lineHeight,
+    required this.letterSpacing,
+    required this.padding,
+    required this.frameFillEnabled,
+    required this.frameFillColor,
+    required this.frameFillOpacity,
+    required this.frameStrokeEnabled,
+    required this.frameStrokeColor,
+    required this.frameStrokeWidth,
+    required this.frameRadius,
+  });
+
+  final TextMode textMode;
+  final double x;
+  final double y;
+  final double width;
+  final double height;
+  final double rotation;
+  final String content;
+  final String fontFamily;
+  final double fontSize;
+  final String fontWeight;
+  final TextFontStyle fontStyle;
+  final TextAlignType textAlign;
+  final double lineHeight;
+  final double letterSpacing;
+  final double padding;
+  final bool frameFillEnabled;
+  final String frameFillColor;
+  final double frameFillOpacity;
+  final bool frameStrokeEnabled;
+  final String frameStrokeColor;
+  final double frameStrokeWidth;
+  final double frameRadius;
+
+  @override
+  String get type => 'text';
+
+  @override
+  TextObject copyBase({
+    String? id,
+    String? name,
+    String? layerId,
+    bool? visible,
+    bool? locked,
+    String? clipParentId,
+    String? groupParentId,
+    bool clearClipParent = false,
+    bool clearGroupParent = false,
+    ObjectStyle? style,
+  }) =>
+      copyWith(
+        id: id,
+        name: name,
+        layerId: layerId,
+        visible: visible,
+        locked: locked,
+        clipParentId: clipParentId,
+        groupParentId: groupParentId,
+        clearClipParent: clearClipParent,
+        clearGroupParent: clearGroupParent,
+        style: style,
+      );
+
+  TextObject copyWith({
+    String? id,
+    String? name,
+    String? layerId,
+    bool? visible,
+    bool? locked,
+    String? clipParentId,
+    String? groupParentId,
+    bool clearClipParent = false,
+    bool clearGroupParent = false,
+    ObjectStyle? style,
+    TextMode? textMode,
+    double? x,
+    double? y,
+    double? width,
+    double? height,
+    double? rotation,
+    String? content,
+    String? fontFamily,
+    double? fontSize,
+    String? fontWeight,
+    TextFontStyle? fontStyle,
+    TextAlignType? textAlign,
+    double? lineHeight,
+    double? letterSpacing,
+    double? padding,
+    bool? frameFillEnabled,
+    String? frameFillColor,
+    double? frameFillOpacity,
+    bool? frameStrokeEnabled,
+    String? frameStrokeColor,
+    double? frameStrokeWidth,
+    double? frameRadius,
+  }) =>
+      TextObject(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        layerId: layerId ?? this.layerId,
+        visible: visible ?? this.visible,
+        locked: locked ?? this.locked,
+        clipParentId:
+            clearClipParent ? null : (clipParentId ?? this.clipParentId),
+        groupParentId:
+            clearGroupParent ? null : (groupParentId ?? this.groupParentId),
+        style: style ?? this.style,
+        textMode: textMode ?? this.textMode,
+        x: x ?? this.x,
+        y: y ?? this.y,
+        width: width ?? this.width,
+        height: height ?? this.height,
+        rotation: rotation ?? this.rotation,
+        content: content ?? this.content,
+        fontFamily: fontFamily ?? this.fontFamily,
+        fontSize: fontSize ?? this.fontSize,
+        fontWeight: fontWeight ?? this.fontWeight,
+        fontStyle: fontStyle ?? this.fontStyle,
+        textAlign: textAlign ?? this.textAlign,
+        lineHeight: lineHeight ?? this.lineHeight,
+        letterSpacing: letterSpacing ?? this.letterSpacing,
+        padding: padding ?? this.padding,
+        frameFillEnabled: frameFillEnabled ?? this.frameFillEnabled,
+        frameFillColor: frameFillColor ?? this.frameFillColor,
+        frameFillOpacity: frameFillOpacity ?? this.frameFillOpacity,
+        frameStrokeEnabled: frameStrokeEnabled ?? this.frameStrokeEnabled,
+        frameStrokeColor: frameStrokeColor ?? this.frameStrokeColor,
+        frameStrokeWidth: frameStrokeWidth ?? this.frameStrokeWidth,
+        frameRadius: frameRadius ?? this.frameRadius,
+      );
+
+  @override
+  Map<String, dynamic> toJson() => {
+        ...baseJson(),
+        'textMode': textMode.name,
+        'x': x,
+        'y': y,
+        'width': width,
+        'height': height,
+        'rotation': rotation,
+        'content': content,
+        'fontFamily': fontFamily,
+        'fontSize': fontSize,
+        'fontWeight': fontWeight,
+        'fontStyle': fontStyle.name,
+        'textAlign': textAlign.name,
+        'lineHeight': lineHeight,
+        'letterSpacing': letterSpacing,
+        'padding': padding,
+        'frameFillEnabled': frameFillEnabled,
+        'frameFillColor': frameFillColor,
+        'frameFillOpacity': frameFillOpacity,
+        'frameStrokeEnabled': frameStrokeEnabled,
+        'frameStrokeColor': frameStrokeColor,
+        'frameStrokeWidth': frameStrokeWidth,
+        'frameRadius': frameRadius,
+      };
+
+  factory TextObject.fromJson(Map<String, dynamic> json) => TextObject(
+        id: json['id'] as String? ?? '',
+        name: json['name'] as String? ?? 'Text',
+        layerId: json['layerId'] as String? ?? '',
+        visible: json['visible'] as bool? ?? true,
+        locked: json['locked'] as bool? ?? false,
+        clipParentId: json['clipParentId'] as String?,
+        groupParentId: json['groupParentId'] as String?,
+        style: ObjectStyle.fromJson(
+            Map<String, dynamic>.from(json['style'] ?? const {})),
+        textMode: json['textMode'] == 'frame' ? TextMode.frame : TextMode.point,
+        x: (json['x'] as num?)?.toDouble() ?? 0,
+        y: (json['y'] as num?)?.toDouble() ?? 0,
+        width: (json['width'] as num?)?.toDouble() ?? 200,
+        height: (json['height'] as num?)?.toDouble() ?? 80,
+        rotation: (json['rotation'] as num?)?.toDouble() ?? 0,
+        content: json['content'] as String? ?? '',
+        fontFamily: json['fontFamily'] as String? ?? 'Plus Jakarta Sans',
+        fontSize: (json['fontSize'] as num?)?.toDouble() ?? 44,
+        fontWeight: json['fontWeight'] as String? ?? '600',
+        fontStyle: json['fontStyle'] == 'italic'
+            ? TextFontStyle.italic
+            : TextFontStyle.normal,
+        textAlign: TextAlignType.values.firstWhere(
+          (a) => a.name == json['textAlign'],
+          orElse: () => TextAlignType.left,
+        ),
+        lineHeight: (json['lineHeight'] as num?)?.toDouble() ?? 1.25,
+        letterSpacing: (json['letterSpacing'] as num?)?.toDouble() ?? 0,
+        padding: (json['padding'] as num?)?.toDouble() ?? 16,
+        frameFillEnabled: json['frameFillEnabled'] as bool? ?? true,
+        frameFillColor: json['frameFillColor'] as String? ?? '#1E293B',
+        frameFillOpacity: (json['frameFillOpacity'] as num?)?.toDouble() ?? 0.72,
+        frameStrokeEnabled: json['frameStrokeEnabled'] as bool? ?? true,
+        frameStrokeColor: json['frameStrokeColor'] as String? ?? '#4F7DF3',
+        frameStrokeWidth: (json['frameStrokeWidth'] as num?)?.toDouble() ?? 2,
+        frameRadius: (json['frameRadius'] as num?)?.toDouble() ?? 12,
+      );
+}
+
+class ImageObject extends VectorObject {
+  const ImageObject({
+    required super.id,
+    required super.name,
+    required super.layerId,
+    required super.visible,
+    required super.locked,
+    super.clipParentId,
+    super.groupParentId,
+    required super.style,
+    required this.src,
+    required this.naturalWidth,
+    required this.naturalHeight,
+    required this.x,
+    required this.y,
+    required this.width,
+    required this.height,
+    this.rotation = 0,
+    this.cornerRadius = 0,
+    this.aspectLocked = true,
+    this.fitMode = ImageFitMode.contain,
+    this.flipX = false,
+    this.flipY = false,
+  });
+
+  final String src;
+  final double naturalWidth;
+  final double naturalHeight;
+  final double x;
+  final double y;
+  final double width;
+  final double height;
+  final double rotation;
+  final double cornerRadius;
+  final bool aspectLocked;
+  final ImageFitMode fitMode;
+  final bool flipX;
+  final bool flipY;
+
+  @override
+  String get type => 'image';
+
+  @override
+  ImageObject copyBase({
+    String? id,
+    String? name,
+    String? layerId,
+    bool? visible,
+    bool? locked,
+    String? clipParentId,
+    String? groupParentId,
+    bool clearClipParent = false,
+    bool clearGroupParent = false,
+    ObjectStyle? style,
+  }) =>
+      copyWith(
+        id: id,
+        name: name,
+        layerId: layerId,
+        visible: visible,
+        locked: locked,
+        clipParentId: clipParentId,
+        groupParentId: groupParentId,
+        clearClipParent: clearClipParent,
+        clearGroupParent: clearGroupParent,
+        style: style,
+      );
+
+  ImageObject copyWith({
+    String? id,
+    String? name,
+    String? layerId,
+    bool? visible,
+    bool? locked,
+    String? clipParentId,
+    String? groupParentId,
+    bool clearClipParent = false,
+    bool clearGroupParent = false,
+    ObjectStyle? style,
+    String? src,
+    double? naturalWidth,
+    double? naturalHeight,
+    double? x,
+    double? y,
+    double? width,
+    double? height,
+    double? rotation,
+    double? cornerRadius,
+    bool? aspectLocked,
+    ImageFitMode? fitMode,
+    bool? flipX,
+    bool? flipY,
+  }) =>
+      ImageObject(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        layerId: layerId ?? this.layerId,
+        visible: visible ?? this.visible,
+        locked: locked ?? this.locked,
+        clipParentId:
+            clearClipParent ? null : (clipParentId ?? this.clipParentId),
+        groupParentId:
+            clearGroupParent ? null : (groupParentId ?? this.groupParentId),
+        style: style ?? this.style,
+        src: src ?? this.src,
+        naturalWidth: naturalWidth ?? this.naturalWidth,
+        naturalHeight: naturalHeight ?? this.naturalHeight,
+        x: x ?? this.x,
+        y: y ?? this.y,
+        width: width ?? this.width,
+        height: height ?? this.height,
+        rotation: rotation ?? this.rotation,
+        cornerRadius: cornerRadius ?? this.cornerRadius,
+        aspectLocked: aspectLocked ?? this.aspectLocked,
+        fitMode: fitMode ?? this.fitMode,
+        flipX: flipX ?? this.flipX,
+        flipY: flipY ?? this.flipY,
+      );
+
+  @override
+  Map<String, dynamic> toJson() => {
+        ...baseJson(),
+        'src': src,
+        'naturalWidth': naturalWidth,
+        'naturalHeight': naturalHeight,
+        'x': x,
+        'y': y,
+        'width': width,
+        'height': height,
+        'rotation': rotation,
+        'cornerRadius': cornerRadius,
+        'aspectLocked': aspectLocked,
+        'fitMode': fitMode.name,
+        if (flipX) 'flipX': flipX,
+        if (flipY) 'flipY': flipY,
+      };
+
+  factory ImageObject.fromJson(Map<String, dynamic> json) => ImageObject(
+        id: json['id'] as String? ?? '',
+        name: json['name'] as String? ?? 'Image',
+        layerId: json['layerId'] as String? ?? '',
+        visible: json['visible'] as bool? ?? true,
+        locked: json['locked'] as bool? ?? false,
+        clipParentId: json['clipParentId'] as String?,
+        groupParentId: json['groupParentId'] as String?,
+        style: ObjectStyle.fromJson(
+            Map<String, dynamic>.from(json['style'] ?? const {})),
+        src: json['src'] as String? ?? '',
+        naturalWidth: (json['naturalWidth'] as num?)?.toDouble() ?? 100,
+        naturalHeight: (json['naturalHeight'] as num?)?.toDouble() ?? 100,
+        x: (json['x'] as num?)?.toDouble() ?? 0,
+        y: (json['y'] as num?)?.toDouble() ?? 0,
+        width: (json['width'] as num?)?.toDouble() ?? 100,
+        height: (json['height'] as num?)?.toDouble() ?? 100,
+        rotation: (json['rotation'] as num?)?.toDouble() ?? 0,
+        cornerRadius: (json['cornerRadius'] as num?)?.toDouble() ?? 0,
+        aspectLocked: json['aspectLocked'] as bool? ?? true,
+        fitMode: ImageFitMode.values.firstWhere(
+          (f) => f.name == json['fitMode'],
+          orElse: () => ImageFitMode.contain,
+        ),
+        flipX: json['flipX'] as bool? ?? false,
+        flipY: json['flipY'] as bool? ?? false,
+      );
+}
+
+class GroupObject extends VectorObject {
+  const GroupObject({
+    required super.id,
+    required super.name,
+    required super.layerId,
+    required super.visible,
+    required super.locked,
+    super.clipParentId,
+    super.groupParentId,
+    required super.style,
+  });
+
+  @override
+  String get type => 'group';
+
+  @override
+  GroupObject copyBase({
+    String? id,
+    String? name,
+    String? layerId,
+    bool? visible,
+    bool? locked,
+    String? clipParentId,
+    String? groupParentId,
+    bool clearClipParent = false,
+    bool clearGroupParent = false,
+    ObjectStyle? style,
+  }) =>
+      GroupObject(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        layerId: layerId ?? this.layerId,
+        visible: visible ?? this.visible,
+        locked: locked ?? this.locked,
+        clipParentId:
+            clearClipParent ? null : (clipParentId ?? this.clipParentId),
+        groupParentId:
+            clearGroupParent ? null : (groupParentId ?? this.groupParentId),
+        style: style ?? this.style,
+      );
+
+  @override
+  Map<String, dynamic> toJson() => baseJson();
+
+  factory GroupObject.fromJson(Map<String, dynamic> json) => GroupObject(
+        id: json['id'] as String? ?? '',
+        name: json['name'] as String? ?? 'Group',
+        layerId: json['layerId'] as String? ?? '',
+        visible: json['visible'] as bool? ?? true,
+        locked: json['locked'] as bool? ?? false,
+        clipParentId: json['clipParentId'] as String?,
+        groupParentId: json['groupParentId'] as String?,
+        style: ObjectStyle.fromJson(
+            Map<String, dynamic>.from(json['style'] ?? const {})),
+      );
+}
+
+class Layer {
+  const Layer({
+    required this.id,
+    required this.name,
+    this.visible = true,
+    this.locked = false,
+    this.opacity = 1,
+    this.blendMode = BlendModeType.normal,
+  });
+
+  final String id;
+  final String name;
+  final bool visible;
+  final bool locked;
+  final double opacity;
+  final BlendModeType blendMode;
+
+  Layer copyWith({
+    String? id,
+    String? name,
+    bool? visible,
+    bool? locked,
+    double? opacity,
+    BlendModeType? blendMode,
+  }) =>
+      Layer(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        visible: visible ?? this.visible,
+        locked: locked ?? this.locked,
+        opacity: opacity ?? this.opacity,
+        blendMode: blendMode ?? this.blendMode,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'visible': visible,
+        'locked': locked,
+        'opacity': opacity,
+        'blendMode': blendModeNames[blendMode],
+      };
+
+  factory Layer.fromJson(Map<String, dynamic> json) => Layer(
+        id: json['id'] as String? ?? '',
+        name: json['name'] as String? ?? 'Layer',
+        visible: json['visible'] as bool? ?? true,
+        locked: json['locked'] as bool? ?? false,
+        opacity: (json['opacity'] as num?)?.toDouble() ?? 1,
+        blendMode: parseBlendMode(json['blendMode'] as String?),
+      );
+}
+
+enum LengthUnit { px, cm, mm, inch }
+
+class Artboard {
+  const Artboard({
+    required this.width,
+    required this.height,
+    required this.backgroundColor,
+    required this.transparentBackground,
+    this.unit = LengthUnit.px,
+    this.dpi = 300,
+  });
+
+  final double width;
+  final double height;
+  final String backgroundColor;
+  final bool transparentBackground;
+  final LengthUnit unit;
+  final double dpi;
+
+  Artboard copyWith({
+    double? width,
+    double? height,
+    String? backgroundColor,
+    bool? transparentBackground,
+    LengthUnit? unit,
+    double? dpi,
+  }) =>
+      Artboard(
+        width: width ?? this.width,
+        height: height ?? this.height,
+        backgroundColor: backgroundColor ?? this.backgroundColor,
+        transparentBackground:
+            transparentBackground ?? this.transparentBackground,
+        unit: unit ?? this.unit,
+        dpi: dpi ?? this.dpi,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'width': width,
+        'height': height,
+        'backgroundColor': backgroundColor,
+        'transparentBackground': transparentBackground,
+        'unit': switch (unit) {
+          LengthUnit.inch => 'in',
+          _ => unit.name,
+        },
+        'dpi': dpi,
+      };
+
+  factory Artboard.fromJson(Map<String, dynamic> json) => Artboard(
+        width: (json['width'] as num?)?.toDouble() ?? 1080,
+        height: (json['height'] as num?)?.toDouble() ?? 760,
+        backgroundColor: json['backgroundColor'] as String? ?? '#FFFFFF',
+        transparentBackground: json['transparentBackground'] as bool? ?? false,
+        unit: parseLengthUnit(json['unit'] as String?),
+        dpi: (json['dpi'] as num?)?.toDouble() ?? 300,
+      );
+}
+
+LengthUnit parseLengthUnit(String? value) {
+  switch (value) {
+    case 'cm':
+      return LengthUnit.cm;
+    case 'mm':
+      return LengthUnit.mm;
+    case 'in':
+    case 'inch':
+      return LengthUnit.inch;
+    case 'px':
+    default:
+      return LengthUnit.px;
+  }
+}
+
+class VectorDocument {
+  const VectorDocument({
+    required this.id,
+    required this.name,
+    required this.artboard,
+    required this.layers,
+    required this.objects,
+  });
+
+  final String id;
+  final String name;
+  final Artboard artboard;
+  final List<Layer> layers;
+  final List<VectorObject> objects;
+
+  VectorDocument copyWith({
+    String? id,
+    String? name,
+    Artboard? artboard,
+    List<Layer>? layers,
+    List<VectorObject>? objects,
+  }) =>
+      VectorDocument(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        artboard: artboard ?? this.artboard,
+        layers: layers ?? this.layers,
+        objects: objects ?? this.objects,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'artboard': artboard.toJson(),
+        'layers': layers.map((l) => l.toJson()).toList(),
+        'objects': objects.map((o) => o.toJson()).toList(),
+      };
+
+  factory VectorDocument.fromJson(Map<String, dynamic> json) =>
+      VectorDocument(
+        id: json['id'] as String? ?? '',
+        name: json['name'] as String? ?? 'Untitled Artwork',
+        artboard: Artboard.fromJson(
+            Map<String, dynamic>.from(json['artboard'] ?? const {})),
+        layers: ((json['layers'] as List?) ?? const [])
+            .map((l) => Layer.fromJson(Map<String, dynamic>.from(l)))
+            .toList(),
+        objects: ((json['objects'] as List?) ?? const [])
+            .map((o) => VectorObject.fromJson(Map<String, dynamic>.from(o)))
+            .toList(),
+      );
+}
+
+class SavedProject {
+  const SavedProject({
+    required this.id,
+    required this.doc,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  final String id;
+  final VectorDocument doc;
+  final int createdAt;
+  final int updatedAt;
+
+  SavedProject copyWith({
+    String? id,
+    VectorDocument? doc,
+    int? createdAt,
+    int? updatedAt,
+  }) =>
+      SavedProject(
+        id: id ?? this.id,
+        doc: doc ?? this.doc,
+        createdAt: createdAt ?? this.createdAt,
+        updatedAt: updatedAt ?? this.updatedAt,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'doc': doc.toJson(),
+        'createdAt': createdAt,
+        'updatedAt': updatedAt,
+      };
+
+  factory SavedProject.fromJson(Map<String, dynamic> json) => SavedProject(
+        id: json['id'] as String? ?? '',
+        doc: VectorDocument.fromJson(
+            Map<String, dynamic>.from(json['doc'] ?? const {})),
+        createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
+        updatedAt: (json['updatedAt'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class ViewportState {
+  const ViewportState({
+    required this.panX,
+    required this.panY,
+    required this.zoom,
+  });
+
+  final double panX;
+  final double panY;
+  final double zoom;
+
+  ViewportState copyWith({double? panX, double? panY, double? zoom}) =>
+      ViewportState(
+        panX: panX ?? this.panX,
+        panY: panY ?? this.panY,
+        zoom: zoom ?? this.zoom,
+      );
+}
