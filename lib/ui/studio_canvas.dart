@@ -19,6 +19,7 @@ import '../core/text_layout.dart';
 import '../models/vector.dart';
 import '../state/studio_controller.dart';
 import 'text_edit_dialog.dart';
+import 'touch_pulse.dart';
 
 enum _DragKind {
   none,
@@ -59,7 +60,9 @@ class _StudioCanvasState extends State<StudioCanvas> {
   final GlobalKey _canvasKey = GlobalKey();
 
   Timer? _longPressTimer;
+  Timer? _pulseTimer;
   Offset _longPressStartLocal = Offset.zero;
+  Offset? _pulseLocal;
 
   final Map<int, _PointerInfo> _pointers = {};
   _DragKind _dragKind = _DragKind.none;
@@ -74,6 +77,7 @@ class _StudioCanvasState extends State<StudioCanvas> {
   bool _handleIn = false;
   bool _moved = false;
   bool _suppressPointerUntilAllUp = false;
+  bool _dragLongPressMenu = false;
   bool _pinching = false;
   double _pinchStartDist = 1;
   Offset _pinchStartMid = Offset.zero;
@@ -103,6 +107,7 @@ class _StudioCanvasState extends State<StudioCanvas> {
   @override
   void dispose() {
     _longPressTimer?.cancel();
+    _pulseTimer?.cancel();
     StudioImageCache.instance.removeListener(_onImageReady);
     _focusNode.dispose();
     super.dispose();
@@ -111,6 +116,26 @@ class _StudioCanvasState extends State<StudioCanvas> {
   void _clearLongPress() {
     _longPressTimer?.cancel();
     _longPressTimer = null;
+    _cancelTouchPulse();
+  }
+
+  void _cancelTouchPulse() {
+    _pulseTimer?.cancel();
+    _pulseTimer = null;
+    if (_pulseLocal != null) {
+      _pulseLocal = null;
+      if (mounted) setState(() {});
+    }
+  }
+
+  void _armTouchPulse(Offset local) {
+    _pulseTimer?.cancel();
+    _pulseTimer = Timer(const Duration(milliseconds: 140), () {
+      _pulseTimer = null;
+      if (!mounted) return;
+      if (_pointers.length != 1) return;
+      setState(() => _pulseLocal = local);
+    });
   }
 
   Offset _globalPositionFor(Offset local) {
@@ -127,8 +152,23 @@ class _StudioCanvasState extends State<StudioCanvas> {
 
   void _triggerLongPressMenu(Offset localPosition) {
     _clearLongPress();
-    if (_dragKind == _DragKind.penPull) {
+    final drag = _dragKind;
+    final keepDrag = drag == _DragKind.move ||
+        drag == _DragKind.transform ||
+        drag == _DragKind.node ||
+        drag == _DragKind.handle;
+    if (drag == _DragKind.penPull) {
       c.undoPenPoint();
+    }
+    if (keepDrag) {
+      // Keep the drag alive so a held finger can continue manipulating the
+      // selection. Moving past the threshold closes the menu and resumes the
+      // gesture; releasing without moving leaves the menu open.
+      _dragLongPressMenu = true;
+      if (_moved) _guides = [];
+      if (mounted) setState(() {});
+      _openContextMenuAt(localPosition);
+      return;
     }
     c.cancelHistoryBatch();
     _dragKind = _DragKind.none;
@@ -312,6 +352,7 @@ class _StudioCanvasState extends State<StudioCanvas> {
       if (!_pointers.containsKey(pressPointer) || _pointers.length != 1) return;
       _triggerLongPressMenu(pressLocal);
     });
+    _armTouchPulse(pressLocal);
 
     if (c.editingTextId != null) c.finishEditingText();
     final local = e.localPosition;
@@ -321,6 +362,7 @@ class _StudioCanvasState extends State<StudioCanvas> {
     _startViewport = c.viewport;
     _activePointer = e.pointer;
     _moved = false;
+    _dragLongPressMenu = false;
     _guides = [];
 
     if (_spacePressed) {
@@ -583,6 +625,11 @@ class _StudioCanvasState extends State<StudioCanvas> {
     if (_longPressTimer != null &&
         (e.localPosition - _longPressStartLocal).distance > 8) {
       _clearLongPress();
+    }
+    if (_dragLongPressMenu &&
+        (e.localPosition - _longPressStartLocal).distance > 8) {
+      _dragLongPressMenu = false;
+      c.closeContextMenu();
     }
 
     if (_pinching && _pointers.length >= 2) {
@@ -876,6 +923,7 @@ class _StudioCanvasState extends State<StudioCanvas> {
 
   void _onPointerUp(PointerUpEvent e) {
     _clearLongPress();
+    _dragLongPressMenu = false;
     final info = _pointers.remove(e.pointer);
     if (_pinching) {
       if (_pointers.length < 2) {
@@ -1182,6 +1230,7 @@ class _StudioCanvasState extends State<StudioCanvas> {
 
   void _onPointerCancel(PointerCancelEvent e) {
     _clearLongPress();
+    _dragLongPressMenu = false;
     _pointers.remove(e.pointer);
     if (_pointers.isEmpty) {
       _cancelActiveDrag();
@@ -1316,15 +1365,25 @@ class _StudioCanvasState extends State<StudioCanvas> {
               }
             },
             child: ClipRect(
-              child: CustomPaint(
-                painter: _CanvasPainter(
-                  controller: c,
-                  shapePreview: _shapePreview,
-                  guides: _guides,
-                  marquee: _marquee,
-                  pencilPoints: _pencilPoints,
-                ),
-                size: Size.infinite,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  CustomPaint(
+                    painter: _CanvasPainter(
+                      controller: c,
+                      shapePreview: _shapePreview,
+                      guides: _guides,
+                      marquee: _marquee,
+                      pencilPoints: _pencilPoints,
+                    ),
+                  ),
+                  if (_pulseLocal != null)
+                    Positioned(
+                      left: _pulseLocal!.dx - kTouchPulseDiameter / 2,
+                      top: _pulseLocal!.dy - kTouchPulseDiameter / 2,
+                      child: const TouchPulseIndicator(),
+                    ),
+                ],
               ),
             ),
           ),

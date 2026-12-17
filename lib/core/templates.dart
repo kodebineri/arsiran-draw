@@ -774,3 +774,23 @@ const customSizePresets = [
   CustomSizePreset('Widescreen 16:9', 1920, 1080),
   CustomSizePreset('Mobile Screen', 430, 932),
 ];
+
+class PaperSizePreset {
+  const PaperSizePreset(this.label, this.widthMm, this.heightMm);
+
+  final String label;
+  final double widthMm;
+  final double heightMm;
+}
+
+/// Common paper sizes stored in millimetres; converted to the active unit.
+const paperSizePresets = [
+  PaperSizePreset('A4', 210, 297),
+  PaperSizePreset('A3', 297, 420),
+  PaperSizePreset('A5', 148, 210),
+  PaperSizePreset('B5', 176, 250),
+  PaperSizePreset('Letter', 215.9, 279.4),
+  PaperSizePreset('Legal', 215.9, 355.6),
+  PaperSizePreset('A6', 105, 148),
+  PaperSizePreset('Tabloid', 279.4, 431.8),
+];

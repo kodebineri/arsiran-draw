@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -14,6 +15,7 @@ import 'boolean_icon.dart';
 import 'font_catalog_dialog.dart';
 import 'rename_dialog.dart';
 import 'text_edit_dialog.dart';
+import 'touch_pulse.dart';
 
 const _panel = Color(0xFF191C23);
 const _accent = Color(0xFF4F7DF3);
@@ -429,12 +431,119 @@ class InspectorPanel extends StatefulWidget {
   State<InspectorPanel> createState() => _InspectorPanelState();
 }
 
+class _LayerDragPayload {
+  const _LayerDragPayload({required this.objectId, required this.layerId});
+
+  final String objectId;
+  final String layerId;
+}
+
 class _InspectorPanelState extends State<InspectorPanel> {
   String? _selectedStopId;
   final Set<String> _collapsedLayers = {};
   final Set<String> _collapsedContainers = {};
+  final GlobalKey _panelStackKey = GlobalKey();
+  Timer? _layerPulseTimer;
+  int? _layerPulsePointer;
+  Offset? _layerPulseStartGlobal;
+  Offset? _layerPulseLocal;
 
   StudioController get c => widget.controller;
+
+  @override
+  void dispose() {
+    _layerPulseTimer?.cancel();
+    super.dispose();
+  }
+
+  Offset _panelLocalFor(Offset global) {
+    final box =
+        _panelStackKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null) return global;
+    return box.globalToLocal(global);
+  }
+
+  void _clearLayerPulse() {
+    _layerPulseTimer?.cancel();
+    _layerPulseTimer = null;
+    _layerPulsePointer = null;
+    _layerPulseStartGlobal = null;
+    if (_layerPulseLocal != null) {
+      _layerPulseLocal = null;
+      if (mounted) setState(() {});
+    }
+  }
+
+  void _onLayerRowPointerDown(PointerDownEvent e) {
+    if (_layerPulsePointer != null) return;
+    _layerPulsePointer = e.pointer;
+    _layerPulseStartGlobal = e.position;
+    _layerPulseTimer?.cancel();
+    final pointer = e.pointer;
+    _layerPulseTimer = Timer(const Duration(milliseconds: 140), () {
+      _layerPulseTimer = null;
+      if (!mounted || _layerPulsePointer != pointer) return;
+      setState(() => _layerPulseLocal = _panelLocalFor(e.position));
+    });
+  }
+
+  void _onLayerRowPointerMove(PointerMoveEvent e) {
+    if (_layerPulsePointer != e.pointer) return;
+    final start = _layerPulseStartGlobal;
+    if (start != null && (e.position - start).distance > 8) {
+      _clearLayerPulse();
+    }
+  }
+
+  void _onLayerRowPointerUp(PointerUpEvent e) {
+    if (_layerPulsePointer == e.pointer) _clearLayerPulse();
+  }
+
+  void _onLayerRowPointerCancel(PointerCancelEvent e) {
+    if (_layerPulsePointer == e.pointer) _clearLayerPulse();
+  }
+
+  Widget _buildLayerDragFeedback(VectorObject obj) {
+    return Material(
+      color: Colors.transparent,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 210),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: const Color(0xF2191C23),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: const Color(0x804F7DF3)),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x99000000),
+              blurRadius: 18,
+              offset: Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _objectPreview(obj),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                obj.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: _slate300,
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Future<void> _renameObject(VectorObject obj) async {
     final nextName = await showRenameDialog(
@@ -467,12 +576,23 @@ class _InspectorPanelState extends State<InspectorPanel> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        color: _panel,
-        border: Border(left: BorderSide(color: Color(0x1AFFFFFF))),
-      ),
-      child: widget.tab == 'layers' ? _buildLayersTab() : _buildStyleTab(),
+    return Stack(
+      key: _panelStackKey,
+      children: [
+        Container(
+          decoration: const BoxDecoration(
+            color: _panel,
+            border: Border(left: BorderSide(color: Color(0x1AFFFFFF))),
+          ),
+          child: widget.tab == 'layers' ? _buildLayersTab() : _buildStyleTab(),
+        ),
+        if (_layerPulseLocal != null)
+          Positioned(
+            left: _layerPulseLocal!.dx - kTouchPulseDiameter / 2,
+            top: _layerPulseLocal!.dy - kTouchPulseDiameter / 2,
+            child: const TouchPulseIndicator(),
+          ),
+      ],
     );
   }
 
@@ -2404,12 +2524,35 @@ class _InspectorPanelState extends State<InspectorPanel> {
         .reversed
         .toList();
 
-    return Container(
+    return DragTarget<_LayerDragPayload>(
+      onWillAcceptWithDetails: (details) {
+        final payload = details.data;
+        if (payload.layerId == layer.id) return false;
+        return doc.layers.any((l) => l.id == layer.id);
+      },
+      onAcceptWithDetails: (details) {
+        c.moveObjectToLayer(details.data.objectId, layer.id);
+        if (_collapsedLayers.contains(layer.id)) {
+          setState(() => _collapsedLayers.remove(layer.id));
+        }
+      },
+      builder: (context, candidateData, rejectedData) {
+        final dropHover = candidateData.isNotEmpty;
+        return Container(
       decoration: BoxDecoration(
-        color: isActive ? const Color(0x1F4F7DF3) : const Color(0x0AFFFFFF),
+        color: dropHover
+            ? const Color(0x294F7DF3)
+            : isActive
+                ? const Color(0x1F4F7DF3)
+                : const Color(0x0AFFFFFF),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: isActive ? const Color(0x804F7DF3) : const Color(0x14FFFFFF),
+          color: dropHover
+              ? const Color(0xFF7DA2FF)
+              : isActive
+                  ? const Color(0x804F7DF3)
+                  : const Color(0x14FFFFFF),
+          width: dropHover ? 1.5 : 1,
         ),
       ),
       clipBehavior: Clip.antiAlias,
@@ -2554,6 +2697,8 @@ class _InspectorPanelState extends State<InspectorPanel> {
             ),
         ],
       ),
+        );
+      },
     );
   }
 
@@ -2574,6 +2719,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
     final selected = c.selectedObjectIds.contains(obj.id);
 
     final row = InkWell(
+      key: ValueKey('layer-row-${obj.id}'),
       onTap: () => _selectObject(obj),
       child: Container(
         constraints: const BoxConstraints(minHeight: 42),
@@ -2583,13 +2729,35 @@ class _InspectorPanelState extends State<InspectorPanel> {
         ),
         child: Row(
           children: [
-            const SizedBox(
-              width: 24,
-              height: 32,
-              child: Icon(
-                LucideIcons.gripVertical,
-                size: 15,
-                color: Color(0xFF64748B),
+            Draggable<_LayerDragPayload>(
+              key: ValueKey('layer-drag-grip-${obj.id}'),
+              data: _LayerDragPayload(
+                objectId: obj.id,
+                layerId: obj.layerId,
+              ),
+              rootOverlay: true,
+              feedback: _buildLayerDragFeedback(obj),
+              onDragStarted: _clearLayerPulse,
+              childWhenDragging: const Opacity(
+                opacity: 0.3,
+                child: SizedBox(
+                  width: 24,
+                  height: 32,
+                  child: Icon(
+                    LucideIcons.gripVertical,
+                    size: 15,
+                    color: Color(0xFF64748B),
+                  ),
+                ),
+              ),
+              child: const SizedBox(
+                width: 24,
+                height: 32,
+                child: Icon(
+                  LucideIcons.gripVertical,
+                  size: 15,
+                  color: Color(0xFF64748B),
+                ),
               ),
             ),
             if (isClippedChild || isGroupChild)
@@ -2677,6 +2845,17 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 obj.copyBase(locked: !obj.locked),
               ),
             ),
+            if (isClippedChild)
+              _ObjectRowButton(
+                key: ValueKey('release-mask-${obj.id}'),
+                icon: LucideIcons.link2Off,
+                color: const Color(0xFF22D3EE),
+                tooltip: 'Release from mask',
+                onTap: () {
+                  c.selectObjects([obj.id]);
+                  c.releaseSelectedClips();
+                },
+              ),
             _ObjectRowButton(
               key: ValueKey('rename-object-${obj.id}'),
               icon: LucideIcons.pencil,
@@ -2698,8 +2877,53 @@ class _InspectorPanelState extends State<InspectorPanel> {
       ),
     );
 
+    final dragPayload = _LayerDragPayload(
+      objectId: obj.id,
+      layerId: obj.layerId,
+    );
+    final holdDraggable = LongPressDraggable<_LayerDragPayload>(
+      data: dragPayload,
+      rootOverlay: true,
+      feedback: _buildLayerDragFeedback(obj),
+      onDragStarted: _clearLayerPulse,
+      childWhenDragging: Opacity(opacity: 0.35, child: row),
+      child: Listener(
+        onPointerDown: _onLayerRowPointerDown,
+        onPointerMove: _onLayerRowPointerMove,
+        onPointerUp: _onLayerRowPointerUp,
+        onPointerCancel: _onLayerRowPointerCancel,
+        child: row,
+      ),
+    );
+
+    final dropRow = DragTarget<_LayerDragPayload>(
+      onWillAcceptWithDetails: (details) {
+        final payload = details.data;
+        if (payload.objectId == obj.id) return false;
+        if (payload.layerId != obj.layerId) return false;
+        if (!canActAsClipMask(obj)) return false;
+        if (wouldCreateClipCycle(c.doc.objects, payload.objectId, obj.id)) {
+          return false;
+        }
+        return true;
+      },
+      onAcceptWithDetails: (details) {
+        c.clipObjectToTarget(details.data.objectId, obj.id);
+      },
+      builder: (context, candidateData, rejectedData) {
+        if (candidateData.isEmpty) return holdDraggable;
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            color: const Color(0x2622D3EE),
+            border: Border.all(color: const Color(0xFF22D3EE)),
+          ),
+          child: holdDraggable,
+        );
+      },
+    );
+
     return [
-      row,
+      dropRow,
       if (!collapsed)
         for (final child in directChildren)
           ..._renderObjectRows(child, layerObjs, depth + 1),
@@ -3764,19 +3988,24 @@ class _TypeBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(5),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w500,
-          color: color,
-          fontFamily: 'Plus Jakarta Sans',
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 52),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(5),
+        ),
+        child: Text(
+          text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w500,
+            color: color,
+            fontFamily: 'Plus Jakarta Sans',
+          ),
         ),
       ),
     );

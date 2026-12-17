@@ -36,7 +36,7 @@ class ContextMenuLayer extends StatelessWidget {
     final canBoolean = canApplyBoolean(selected);
     final canGroup = canGroupObjects(selected);
     final canUngroup = canUngroupObjects(selected);
-    final canReleaseMask = selected.any((o) => o.clipParentId != null);
+    final canReleaseMask = c.canReleaseSelectedClips;
     final hasClipboard = c.clipboardObjects.isNotEmpty;
 
     const menuWidth = 236.0;

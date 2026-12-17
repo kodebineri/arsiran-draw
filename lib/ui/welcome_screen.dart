@@ -111,8 +111,48 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   void _setCustomSize(num width, num height) {
     _widthController.text = formatDimensionValue(width.toDouble());
     _heightController.text = formatDimensionValue(height.toDouble());
-    _customUnit = LengthUnit.px;
     setState(() {});
+  }
+
+  bool _matchesPaperPreset(PaperSizePreset preset, double dpi) {
+    final width = unitFromMm(preset.widthMm, _customUnit, dpi: dpi);
+    final height = unitFromMm(preset.heightMm, _customUnit, dpi: dpi);
+    return formatDimensionValue(_customWidth) ==
+            formatDimensionValue(width) &&
+        formatDimensionValue(_customHeight) == formatDimensionValue(height);
+  }
+
+  List<({String key, String label, String detail, bool selected, VoidCallback onTap})>
+      _quickDimensionPresets(double dpi) {
+    if (_customUnit == LengthUnit.px) {
+      return [
+        for (final preset in customSizePresets)
+          (
+            key: 'custom-preset-${preset.label}',
+            label: preset.label,
+            detail: '${preset.width.round()} x ${preset.height.round()}',
+            selected: _customWidth == preset.width &&
+                _customHeight == preset.height,
+            onTap: () => _setCustomSize(preset.width, preset.height),
+          ),
+      ];
+    }
+    return [
+      for (final preset in paperSizePresets)
+        (
+          key: 'custom-paper-${preset.label}',
+          label: preset.label,
+          detail:
+              '${formatDimensionValue(unitFromMm(preset.widthMm, _customUnit, dpi: dpi))} x '
+              '${formatDimensionValue(unitFromMm(preset.heightMm, _customUnit, dpi: dpi))} '
+              '${_customUnit.label}',
+          selected: _matchesPaperPreset(preset, dpi),
+          onTap: () => _setCustomSize(
+            unitFromMm(preset.widthMm, _customUnit, dpi: dpi),
+            unitFromMm(preset.heightMm, _customUnit, dpi: dpi),
+          ),
+        ),
+    ];
   }
 
   void _selectCustomUnit(LengthUnit next) {
@@ -574,6 +614,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             .toDouble();
     final previewWidthPx = pxFromUnit(widthValue, _customUnit, dpi: dpi);
     final previewHeightPx = pxFromUnit(heightValue, _customUnit, dpi: dpi);
+    final quickPresets = _quickDimensionPresets(dpi);
     final bgOptions = <(String, String, bool)>[
       ('White', '#FFFFFF', false),
       ('Warm Paper', '#F8FAFC', false),
@@ -609,6 +650,70 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: 20),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Length Unit',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFFCBD5E1),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            for (final unit in LengthUnit.values) ...[
+                              Expanded(
+                                child: _CustomUnitButton(
+                                  key: ValueKey('custom-unit-${unit.name}'),
+                                  unit: unit,
+                                  selected: _customUnit == unit,
+                                  onTap: () => _selectCustomUnit(unit),
+                                ),
+                              ),
+                              if (unit != LengthUnit.inch)
+                                const SizedBox(width: 6),
+                            ],
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  SizedBox(
+                    width: 124,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Resolution (DPI)',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFFCBD5E1),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        _DarkTextField(
+                          fieldKey: const ValueKey('custom-dpi-field'),
+                          controller: _dpiController,
+                          keyboardType: TextInputType.number,
+                          mono: true,
+                          fontSize: 14,
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
               const Text(
                 'Quick Dimensions',
                 style: TextStyle(
@@ -620,37 +725,29 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               const SizedBox(height: 8),
               Column(
                 children: [
-                  for (
-                    var row = 0;
-                    row < customSizePresets.length;
-                    row += 3
-                  ) ...[
+                  for (var row = 0; row < quickPresets.length; row += 3) ...[
                     Row(
                       children: [
                         for (
                           var i = row;
-                          i < row + 3 && i < customSizePresets.length;
+                          i < row + 3 && i < quickPresets.length;
                           i++
                         ) ...[
                           Expanded(
                             child: _PresetButton(
-                              preset: customSizePresets[i],
-                              selected:
-                                  _customUnit == LengthUnit.px &&
-                                  _customWidth == customSizePresets[i].width &&
-                                  _customHeight == customSizePresets[i].height,
-                              onTap: () => _setCustomSize(
-                                customSizePresets[i].width.round(),
-                                customSizePresets[i].height.round(),
-                              ),
+                              key: ValueKey(quickPresets[i].key),
+                              label: quickPresets[i].label,
+                              detail: quickPresets[i].detail,
+                              selected: quickPresets[i].selected,
+                              onTap: quickPresets[i].onTap,
                             ),
                           ),
-                          if (i < row + 2 && i < customSizePresets.length - 1)
+                          if (i < row + 2 && i < quickPresets.length - 1)
                             const SizedBox(width: 8),
                         ],
                       ],
                     ),
-                    if (row + 3 < customSizePresets.length)
+                    if (row + 3 < quickPresets.length)
                       const SizedBox(height: 8),
                   ],
                 ],
@@ -723,70 +820,6 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         _DarkTextField(
                           fieldKey: const ValueKey('custom-height-field'),
                           controller: _heightController,
-                          keyboardType: TextInputType.number,
-                          mono: true,
-                          fontSize: 14,
-                          onChanged: (_) => setState(() {}),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Length Unit',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFFCBD5E1),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            for (final unit in LengthUnit.values) ...[
-                              Expanded(
-                                child: _CustomUnitButton(
-                                  key: ValueKey('custom-unit-${unit.name}'),
-                                  unit: unit,
-                                  selected: _customUnit == unit,
-                                  onTap: () => _selectCustomUnit(unit),
-                                ),
-                              ),
-                              if (unit != LengthUnit.inch)
-                                const SizedBox(width: 6),
-                            ],
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  SizedBox(
-                    width: 124,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Resolution (DPI)',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFFCBD5E1),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        _DarkTextField(
-                          fieldKey: const ValueKey('custom-dpi-field'),
-                          controller: _dpiController,
                           keyboardType: TextInputType.number,
                           mono: true,
                           fontSize: 14,
@@ -1448,12 +1481,15 @@ class _CustomUnitButton extends StatelessWidget {
 
 class _PresetButton extends StatelessWidget {
   const _PresetButton({
-    required this.preset,
+    super.key,
+    required this.label,
+    required this.detail,
     required this.selected,
     required this.onTap,
   });
 
-  final CustomSizePreset preset;
+  final String label;
+  final String detail;
   final bool selected;
   final VoidCallback onTap;
 
@@ -1478,7 +1514,7 @@ class _PresetButton extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Text(
-              preset.label,
+              label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
@@ -1490,7 +1526,9 @@ class _PresetButton extends StatelessWidget {
             ),
             const SizedBox(height: 2),
             Text(
-              '${preset.width.round()} x ${preset.height.round()}',
+              detail,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontSize: 11,
                 color: _muted,

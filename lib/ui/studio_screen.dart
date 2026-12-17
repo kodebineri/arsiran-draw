@@ -1539,6 +1539,12 @@ class _ContextBar extends StatelessWidget {
                 violet: true,
                 onTap: c.ungroupSelected,
               ),
+            if (c.canReleaseSelectedClips)
+              _BarButton(
+                label: 'Release Mask',
+                icon: LucideIcons.link2Off,
+                onTap: c.releaseSelectedClips,
+              ),
             _BarButton(
               label: 'Duplicate',
               icon: LucideIcons.copy,

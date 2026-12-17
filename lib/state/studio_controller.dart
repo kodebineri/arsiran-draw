@@ -104,6 +104,13 @@ class StudioController extends ChangeNotifier {
   VectorObject? get selectedObject =>
       selectedObjects.length == 1 ? selectedObjects.first : null;
 
+  bool get canReleaseSelectedClips {
+    final selectedIds = selectedObjectIds.toSet();
+    return doc.objects.any((o) =>
+        (selectedIds.contains(o.id) && o.clipParentId != null) ||
+        (o.clipParentId != null && selectedIds.contains(o.clipParentId)));
+  }
+
   int get selectedNodeIndex {
     final obj = selectedObject;
     if (obj is! PathObject || selectedNodeId == null) return -1;
@@ -1476,13 +1483,17 @@ class StudioController extends ChangeNotifier {
   }
 
   void releaseSelectedClips() {
-    final idSet = selectedObjectIds.toSet();
-    if (!doc.objects.any((o) => idSet.contains(o.id) && o.clipParentId != null)) return;
+    final selectedIds = selectedObjectIds.toSet();
+    bool shouldRelease(VectorObject o) {
+      if (o.clipParentId == null) return false;
+      return selectedIds.contains(o.id) ||
+          selectedIds.contains(o.clipParentId);
+    }
+
+    if (!doc.objects.any(shouldRelease)) return;
     _setDoc(doc.copyWith(
       objects: doc.objects
-          .map((o) => idSet.contains(o.id) && o.clipParentId != null
-              ? o.copyBase(clearClipParent: true)
-              : o)
+          .map((o) => shouldRelease(o) ? o.copyBase(clearClipParent: true) : o)
           .toList(),
     ));
     showToast('Released from clipping mask');

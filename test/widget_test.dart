@@ -22,6 +22,7 @@ import 'package:kromia_studio/ui/font_catalog_dialog.dart';
 import 'package:kromia_studio/ui/inspector_panel.dart' show showColorPickerDialog;
 import 'package:kromia_studio/ui/studio_canvas.dart';
 import 'package:kromia_studio/ui/studio_screen.dart';
+import 'package:kromia_studio/ui/touch_pulse.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _MemoryProjectStore extends ProjectStore {
@@ -306,6 +307,68 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
+  testWidgets('holding on an object then dragging moves it and dismisses the menu',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Touch Drag Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    controller.addObject(
+      RectObject(
+        id: 'drag-rect',
+        name: 'Drag Rect',
+        layerId: controller.activeLayerId,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(),
+        x: 300,
+        y: 200,
+        width: 200,
+        height: 200,
+      ),
+    );
+    controller.clearSelection();
+    controller.snapEnabled = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final canvasRect = tester.getRect(find.byType(StudioCanvas));
+    final gesture = await tester.startGesture(canvasRect.center);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(controller.contextMenu, isNotNull);
+
+    await gesture.moveBy(const Offset(120, 60));
+    await tester.pump(const Duration(milliseconds: 20));
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(controller.contextMenu, isNull);
+    final moved = controller.doc.objects.single as RectObject;
+    expect(moved.x, greaterThan(300));
+    expect(moved.y, greaterThan(200));
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('color picker shows wheel, updates hex, and applies safely',
       (tester) async {
     String? picked;
@@ -387,6 +450,97 @@ void main() {
     expect(controller.doc.artboard.dpi, 300);
     expect(controller.doc.artboard.width, closeTo(1181, 1));
     expect(controller.doc.artboard.height, closeTo(1772, 1));
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('custom form orders unit first and switches quick presets',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await tester.pumpWidget(KromiaApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Custom Canvas').first);
+    await tester.pumpAndSettle();
+
+    final unitFinder = find.text('Length Unit');
+    final quickFinder = find.text('Quick Dimensions');
+    expect(unitFinder, findsOneWidget);
+    expect(quickFinder, findsOneWidget);
+    expect(
+      tester.getTopLeft(unitFinder).dy,
+      lessThan(tester.getTopLeft(quickFinder).dy),
+    );
+
+    expect(
+      find.byKey(const ValueKey('custom-preset-Tablet Landscape')),
+      findsOneWidget,
+    );
+    expect(find.text('1280 x 800'), findsOneWidget);
+    expect(find.byKey(const ValueKey('custom-paper-A4')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('custom-unit-cm')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('custom-preset-Tablet Landscape')),
+      findsNothing,
+    );
+    final a4 = find.byKey(const ValueKey('custom-paper-A4'));
+    expect(a4, findsOneWidget);
+    expect(find.text('21 x 29.7 cm'), findsOneWidget);
+
+    await tester.ensureVisible(a4);
+    await tester.tap(a4);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey('custom-width-field')),
+          )
+          .controller!
+          .text,
+      '21',
+    );
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey('custom-height-field')),
+          )
+          .controller!
+          .text,
+      '29.7',
+    );
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('custom-unit-mm')),
+    );
+    await tester.tap(find.byKey(const ValueKey('custom-unit-mm')));
+    await tester.pumpAndSettle();
+    expect(find.text('210 x 297 mm'), findsOneWidget);
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('custom-unit-inch')),
+    );
+    await tester.tap(find.byKey(const ValueKey('custom-unit-inch')));
+    await tester.pumpAndSettle();
+    expect(find.text('8.27 x 11.69 in'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('custom-unit-cm')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Create Custom Project'));
+    await tester.tap(find.text('Create Custom Project'));
+    await tester.pumpAndSettle();
+
+    expect(controller.doc.artboard.unit, LengthUnit.cm);
+    expect(controller.doc.artboard.dpi, 300);
+    expect(controller.doc.artboard.width, closeTo(2480, 1));
+    expect(controller.doc.artboard.height, closeTo(3508, 1));
     await tester.pump(const Duration(seconds: 2));
   });
 
@@ -530,6 +684,232 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
+  testWidgets('holding a layer row shows a pulse and arms drag', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Hold Drag Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final layer1 = controller.activeLayerId;
+    controller.addObject(
+      RectObject(
+        id: 'hold-rect',
+        name: 'Hold Me',
+        layerId: layer1,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(),
+        x: 60,
+        y: 60,
+        width: 90,
+        height: 90,
+      ),
+    );
+    controller.clearSelection();
+    controller.addLayer();
+    final layer2 = controller.activeLayerId;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Layers').first);
+    await tester.pumpAndSettle();
+
+    final rowLabel = find.byKey(const ValueKey('layer-row-hold-rect'));
+    await tester.ensureVisible(rowLabel);
+    await tester.pumpAndSettle();
+    final target = find.text('Layer 2').last;
+    await tester.ensureVisible(target);
+    await tester.pumpAndSettle();
+
+    final gesture = await tester.startGesture(tester.getCenter(rowLabel));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byType(TouchPulseIndicator), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byType(TouchPulseIndicator), findsNothing);
+
+    final targetCenter = tester.getCenter(target);
+    final rowCenter = tester.getCenter(rowLabel);
+    await gesture.moveTo(Offset.lerp(rowCenter, targetCenter, 0.5)!);
+    await tester.pump(const Duration(milliseconds: 40));
+    await gesture.moveTo(targetCenter);
+    await tester.pump(const Duration(milliseconds: 40));
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(
+      controller.doc.objects.firstWhere((o) => o.id == 'hold-rect').layerId,
+      layer2,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('layers view supports touch drag to another layer and masking',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Layer Drag Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final layer1 = controller.activeLayerId;
+    controller.addObject(
+      RectObject(
+        id: 'move-rect',
+        name: 'Move Me',
+        layerId: layer1,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(),
+        x: 40,
+        y: 40,
+        width: 80,
+        height: 80,
+      ),
+    );
+    controller.addObject(
+      RectObject(
+        id: 'mask-rect',
+        name: 'Mask Shape',
+        layerId: layer1,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(),
+        x: 200,
+        y: 40,
+        width: 120,
+        height: 120,
+      ),
+    );
+    controller.addObject(
+      RectObject(
+        id: 'mask-child',
+        name: 'Mask Child',
+        layerId: layer1,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(),
+        x: 230,
+        y: 70,
+        width: 60,
+        height: 60,
+      ),
+    );
+    controller.addLayer();
+    final layer2 = controller.activeLayerId;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Layers').first);
+    await tester.pumpAndSettle();
+
+    // Drag the grip of a component in layer 1 onto the layer 2 card.
+    final moveGrip = find.byKey(const ValueKey('layer-drag-grip-move-rect'));
+    await tester.ensureVisible(moveGrip);
+    await tester.pumpAndSettle();
+    final layer2Target = find.text('Layer 2').last;
+    await tester.ensureVisible(layer2Target);
+    await tester.pumpAndSettle();
+    final moveGesture = await tester.startGesture(tester.getCenter(moveGrip));
+    await tester.pump(const Duration(milliseconds: 60));
+    final layer2Center = tester.getCenter(layer2Target);
+    await moveGesture.moveTo(
+      Offset.lerp(
+        tester.getCenter(moveGrip),
+        layer2Center,
+        const Offset(0.5, 0.5).dx,
+      )!,
+    );
+    await tester.pump(const Duration(milliseconds: 40));
+    await moveGesture.moveTo(layer2Center);
+    await tester.pump(const Duration(milliseconds: 40));
+    await moveGesture.up();
+    await tester.pumpAndSettle();
+    expect(
+      controller.doc.objects.firstWhere((o) => o.id == 'move-rect').layerId,
+      layer2,
+    );
+
+    // Drag a same-layer component onto another item to clip it as a mask.
+    final childGrip = find.byKey(const ValueKey('layer-drag-grip-mask-child'));
+    await tester.ensureVisible(childGrip);
+    await tester.pumpAndSettle();
+    final maskTarget = find.text('Mask Shape');
+    await tester.ensureVisible(maskTarget);
+    await tester.pumpAndSettle();
+    final maskGesture = await tester.startGesture(tester.getCenter(childGrip));
+    await tester.pump(const Duration(milliseconds: 60));
+    final maskCenter = tester.getCenter(maskTarget);
+    await maskGesture.moveTo(Offset.lerp(tester.getCenter(childGrip), maskCenter, 0.5)!);
+    await tester.pump(const Duration(milliseconds: 40));
+    await maskGesture.moveTo(maskCenter);
+    await tester.pump(const Duration(milliseconds: 40));
+    await maskGesture.up();
+    await tester.pumpAndSettle();
+    expect(
+      controller.doc.objects.firstWhere((o) => o.id == 'mask-child').clipParentId,
+      'mask-rect',
+    );
+
+    // Release the masked child from its row in the layers view.
+    final releaseButton = find.byKey(const ValueKey('release-mask-mask-child'));
+    await tester.ensureVisible(releaseButton);
+    await tester.pumpAndSettle();
+    await tester.tap(releaseButton);
+    await tester.pumpAndSettle();
+    expect(
+      controller.doc.objects.firstWhere((o) => o.id == 'mask-child').clipParentId,
+      isNull,
+    );
+
+    // Selecting the mask itself can release everything clipped inside it.
+    controller.clipObjectToTarget('mask-child', 'mask-rect');
+    controller.selectObjects(['mask-rect']);
+    expect(controller.canReleaseSelectedClips, isTrue);
+    controller.releaseSelectedClips();
+    await tester.pumpAndSettle();
+    expect(
+      controller.doc.objects.firstWhere((o) => o.id == 'mask-child').clipParentId,
+      isNull,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   test('font catalog includes bundled and downloadable families', () {
     final manager = FontManager.instance;
     final names = manager.allFonts.map((e) => e.name.toLowerCase()).toList();
@@ -644,6 +1024,9 @@ void main() {
     expect(unitFromPx(300, LengthUnit.cm, dpi: 300), closeTo(2.54, 0.001));
     expect(pxFromUnit(1, LengthUnit.inch, dpi: 96), 96);
     expect(pxFromUnit(25.4, LengthUnit.mm, dpi: 300), closeTo(300, 0.001));
+    expect(unitFromMm(210, LengthUnit.cm), closeTo(21, 0.001));
+    expect(unitFromMm(210, LengthUnit.mm), closeTo(210, 0.001));
+    expect(unitFromMm(215.9, LengthUnit.inch, dpi: 300), closeTo(8.5, 0.001));
 
     final artboard = createBlankDocument(1200, 600).artboard.copyWith(
           unit: LengthUnit.cm,

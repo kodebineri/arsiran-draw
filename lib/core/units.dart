@@ -91,6 +91,16 @@ double pxDimensionFromUnit(
   return pxFromUnit(value, unit, dpi: dpi).roundToDouble().clamp(1, 16384);
 }
 
+/// Converts a physical millimetre value into the requested display unit.
+double unitFromMm(
+  double millimeters,
+  LengthUnit unit, {
+  double dpi = defaultDpi,
+}) {
+  final pixels = pxFromUnit(millimeters, LengthUnit.mm, dpi: dpi);
+  return unitFromPx(pixels, unit, dpi: dpi);
+}
+
 double unitValueFromPxForDisplay(
   double pixels,
   LengthUnit unit, {
