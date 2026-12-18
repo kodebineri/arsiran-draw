@@ -16,6 +16,7 @@ import 'export_dialog.dart';
 import 'free_assets_dialogs.dart';
 import 'image_fill_controls.dart';
 import 'inspector_panel.dart';
+import 'page_controls.dart';
 import 'rename_dialog.dart';
 import 'spiral_icon.dart';
 import 'studio_canvas.dart';
@@ -203,6 +204,11 @@ class _StudioScreenState extends State<StudioScreen> {
             left: 16,
             child: _FillFloatingPanel(controller: c),
           ),
+        Positioned(
+          top: 16,
+          right: 16,
+          child: PageNavigator(controller: c),
+        ),
       ],
     );
   }

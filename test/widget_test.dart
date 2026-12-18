@@ -653,6 +653,179 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('multi-page creation uses current size and preserves each page',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Pages Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    controller.addObject(
+      RectObject(
+        id: 'page-1-rect',
+        name: 'Page 1 Rect',
+        layerId: controller.activeLayerId,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(fillColor: '#4F7DF3'),
+        x: 40,
+        y: 40,
+        width: 120,
+        height: 80,
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Page 1 / 1'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('new-page-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('New Page'), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey('new-page-width-field')),
+          )
+          .controller!
+          .text,
+      '800',
+    );
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey('new-page-height-field')),
+          )
+          .controller!
+          .text,
+      '600',
+    );
+    expect(find.textContaining('Default size matches the current page'),
+        findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('new-page-create-button')));
+    await tester.pumpAndSettle();
+
+    expect(controller.doc.pages.length, 2);
+    expect(controller.doc.activePageIndex, 1);
+    expect(controller.doc.pages.last.name, 'Page 2');
+    expect(controller.doc.artboard.width, 800);
+    expect(controller.doc.artboard.height, 600);
+    expect(controller.doc.objects, isEmpty);
+    expect(controller.doc.pages.first.objects.single.id, 'page-1-rect');
+    expect(find.text('Page 2 / 2'), findsOneWidget);
+
+    controller.addObject(
+      RectObject(
+        id: 'page-2-rect',
+        name: 'Page 2 Rect',
+        layerId: controller.activeLayerId,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(fillColor: '#F97316'),
+        x: 60,
+        y: 60,
+        width: 100,
+        height: 100,
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byKey(const ValueKey('page-prev')));
+    await tester.pumpAndSettle();
+    expect(controller.doc.activePageIndex, 0);
+    expect(controller.doc.objects.single.id, 'page-1-rect');
+
+    await tester.tap(find.byKey(const ValueKey('page-next')));
+    await tester.pumpAndSettle();
+    expect(controller.doc.activePageIndex, 1);
+    expect(controller.doc.objects.single.id, 'page-2-rect');
+
+    await tester.tap(find.byKey(const ValueKey('new-page-button')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('new-page-name-field')),
+      'Wide Page',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('new-page-width-field')),
+      '1024',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('new-page-height-field')),
+      '512',
+    );
+    await tester.tap(find.byKey(const ValueKey('new-page-create-button')));
+    await tester.pumpAndSettle();
+    expect(controller.doc.pages.length, 3);
+    expect(controller.doc.activePageIndex, 2);
+    expect(controller.doc.pages.last.name, 'Wide Page');
+    expect(controller.doc.artboard.width, 1024);
+    expect(controller.doc.artboard.height, 512);
+    expect(find.text('Page 3 / 3'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('page-overview-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Pages'), findsOneWidget);
+    final firstPage = controller.doc.pages.first;
+    expect(find.byKey(ValueKey('page-row-${firstPage.id}')), findsOneWidget);
+    await tester.tap(find.byKey(ValueKey('page-rename-${firstPage.id}')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('rename-dialog-field')),
+      'Cover',
+    );
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+    expect(controller.doc.pages.first.name, 'Cover');
+
+    final widePage = controller.doc.pages.last;
+    await tester.tap(find.byKey(ValueKey('page-delete-${widePage.id}')));
+    await tester.pumpAndSettle();
+    expect(controller.doc.pages.length, 2);
+    expect(controller.doc.pages.last.name, 'Page 2');
+    expect(controller.doc.activePageIndex, 1);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('page-active-name')))
+          .data,
+      'Page 2',
+    );
+    await tester.tap(find.byKey(const ValueKey('page-prev')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('page-active-name')))
+          .data,
+      'Cover',
+    );
+    expect(find.text('Page 1 / 2'), findsOneWidget);
+
+    final restored = VectorDocument.fromJson(controller.doc.toJson());
+    expect(restored.pages.length, 2);
+    expect(restored.pages.first.name, 'Cover');
+    expect(restored.pages.last.objects.single.id, 'page-2-rect');
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('palette menu creates, edits, and deletes palettes', (tester) async {
     tester.view.physicalSize = const Size(1400, 1000);
     tester.view.devicePixelRatio = 1;

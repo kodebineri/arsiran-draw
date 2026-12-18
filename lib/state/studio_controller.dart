@@ -401,6 +401,7 @@ class StudioController extends ChangeNotifier {
   }
 
   void _setDoc(VectorDocument next, {bool recordHistory = true, bool autosave = true}) {
+    final synced = next.syncActivePage();
     if (recordHistory) {
       historyPast = [...historyPast, doc];
       if (historyPast.length > maxHistory) {
@@ -408,7 +409,7 @@ class StudioController extends ChangeNotifier {
       }
       historyFuture = [];
     }
-    doc = next;
+    doc = synced;
     _ensureActiveLayer();
     if (autosave) _scheduleAutosave();
     notifyListeners();
@@ -571,6 +572,136 @@ class StudioController extends ChangeNotifier {
       ),
     );
     return openDocument(fresh);
+  }
+
+  void _resetPageInteractionState() {
+    selectedObjectIds = [];
+    selectedNodeId = null;
+    multiSelectMode = false;
+    editingTextId = null;
+    penDraft = null;
+    contextMenu = null;
+    _batchSnapshot = null;
+    historyPast = [];
+    historyFuture = [];
+  }
+
+  void createPage({
+    required String name,
+    required double width,
+    required double height,
+  }) {
+    final synced = doc.syncActivePage();
+    final safeWidth = width.clamp(1, 16384).toDouble();
+    final safeHeight = height.clamp(1, 16384).toDouble();
+    final layerId = uid('layer');
+    final trimmed = name.trim();
+    final page = DocumentPage(
+      id: uid('page'),
+      name: trimmed.isEmpty ? 'Page ${synced.pages.length + 1}' : trimmed,
+      artboard: synced.artboard.copyWith(
+        width: safeWidth,
+        height: safeHeight,
+      ),
+      layers: [Layer(id: layerId, name: 'Layer 1')],
+      objects: const [],
+      guides: const [],
+    );
+    _resetPageInteractionState();
+    activeTool = ToolId.select;
+    activeLayerId = layerId;
+    final pages = [...synced.pages, page];
+    _setDoc(
+      synced.copyWith(
+        pages: pages,
+        activePageIndex: pages.length - 1,
+        artboard: page.artboard,
+        layers: page.layers,
+        objects: page.objects,
+        guides: page.guides,
+      ),
+      recordHistory: false,
+    );
+    fitToScreen(doc);
+    showToast('${page.name} created');
+  }
+
+  void selectPage(int index) {
+    final synced = doc.syncActivePage();
+    if (index < 0 || index >= synced.pages.length) return;
+    if (index == synced.activePageIndex) return;
+    final page = synced.pages[index];
+    _resetPageInteractionState();
+    activeTool = ToolId.select;
+    activeLayerId = page.layers.isNotEmpty ? page.layers.last.id : '';
+    _setDoc(
+      synced.copyWith(
+        pages: synced.pages,
+        activePageIndex: index,
+        artboard: page.artboard,
+        layers: page.layers,
+        objects: page.objects,
+        guides: page.guides,
+      ),
+      recordHistory: false,
+    );
+    fitToScreen(doc);
+    notifyListeners();
+  }
+
+  void selectPreviousPage() {
+    final index = doc.activePageIndex;
+    if (index > 0) selectPage(index - 1);
+  }
+
+  void selectNextPage() {
+    final index = doc.activePageIndex;
+    if (index < doc.pages.length - 1) selectPage(index + 1);
+  }
+
+  void renamePage(String pageId, String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
+    final synced = doc.syncActivePage();
+    if (!synced.pages.any((p) => p.id == pageId)) return;
+    final pages = synced.pages
+        .map((p) => p.id == pageId ? p.copyWith(name: trimmed) : p)
+        .toList();
+    commitDoc(synced.copyWith(pages: pages));
+  }
+
+  void deletePage(String pageId) {
+    final synced = doc.syncActivePage();
+    if (synced.pages.length <= 1) {
+      showToast('At least one page is required');
+      return;
+    }
+    final targetIndex = synced.pages.indexWhere((p) => p.id == pageId);
+    if (targetIndex < 0) return;
+    final pages = [...synced.pages]..removeAt(targetIndex);
+    var nextIndex = synced.activePageIndex;
+    final deletingActive = targetIndex == nextIndex;
+    if (targetIndex < nextIndex) nextIndex--;
+    if (nextIndex >= pages.length) nextIndex = pages.length - 1;
+    final active = pages[nextIndex];
+    if (deletingActive) {
+      _resetPageInteractionState();
+      activeTool = ToolId.select;
+      activeLayerId = active.layers.isNotEmpty ? active.layers.last.id : '';
+    }
+    _setDoc(
+      synced.copyWith(
+        pages: pages,
+        activePageIndex: nextIndex,
+        artboard: active.artboard,
+        layers: active.layers,
+        objects: active.objects,
+        guides: active.guides,
+      ),
+      recordHistory: false,
+    );
+    if (deletingActive) fitToScreen(doc);
+    showToast('Page deleted');
   }
 
   Future<void> duplicateSavedProject(String projectId) async {

@@ -2173,15 +2173,14 @@ class ColorPalette {
       );
 }
 
-class VectorDocument {
-  const VectorDocument({
+class DocumentPage {
+  const DocumentPage({
     required this.id,
     required this.name,
     required this.artboard,
     required this.layers,
     required this.objects,
     this.guides = const [],
-    this.palettes = const [],
   });
 
   final String id;
@@ -2190,25 +2189,22 @@ class VectorDocument {
   final List<Layer> layers;
   final List<VectorObject> objects;
   final List<Guide> guides;
-  final List<ColorPalette> palettes;
 
-  VectorDocument copyWith({
+  DocumentPage copyWith({
     String? id,
     String? name,
     Artboard? artboard,
     List<Layer>? layers,
     List<VectorObject>? objects,
     List<Guide>? guides,
-    List<ColorPalette>? palettes,
   }) =>
-      VectorDocument(
+      DocumentPage(
         id: id ?? this.id,
         name: name ?? this.name,
         artboard: artboard ?? this.artboard,
         layers: layers ?? this.layers,
         objects: objects ?? this.objects,
         guides: guides ?? this.guides,
-        palettes: palettes ?? this.palettes,
       );
 
   Map<String, dynamic> toJson() => {
@@ -2219,16 +2215,14 @@ class VectorDocument {
         'objects': objects.map((o) => o.toJson()).toList(),
         if (guides.isNotEmpty)
           'guides': guides.map((g) => g.toJson()).toList(),
-        if (palettes.isNotEmpty)
-          'palettes': palettes.map((p) => p.toJson()).toList(),
       };
 
-  factory VectorDocument.fromJson(Map<String, dynamic> json) =>
-      VectorDocument(
-        id: json['id'] as String? ?? '',
-        name: json['name'] as String? ?? 'Untitled Artwork',
+  factory DocumentPage.fromJson(Map<String, dynamic> json) => DocumentPage(
+        id: json['id'] as String? ?? 'page-1',
+        name: json['name'] as String? ?? 'Page 1',
         artboard: Artboard.fromJson(
-            Map<String, dynamic>.from(json['artboard'] ?? const {})),
+          Map<String, dynamic>.from(json['artboard'] ?? const {}),
+        ),
         layers: ((json['layers'] as List?) ?? const [])
             .map((l) => Layer.fromJson(Map<String, dynamic>.from(l)))
             .toList(),
@@ -2238,10 +2232,260 @@ class VectorDocument {
         guides: ((json['guides'] as List?) ?? const [])
             .map((g) => Guide.fromJson(Map<String, dynamic>.from(g)))
             .toList(),
-        palettes: ((json['palettes'] as List?) ?? const [])
-            .map((p) => ColorPalette.fromJson(Map<String, dynamic>.from(p)))
-            .toList(),
       );
+}
+
+class VectorDocument {
+  factory VectorDocument({
+    required String id,
+    required String name,
+    required Artboard artboard,
+    required List<Layer> layers,
+    required List<VectorObject> objects,
+    List<Guide> guides = const [],
+    List<ColorPalette> palettes = const [],
+    List<DocumentPage>? pages,
+    int activePageIndex = 0,
+  }) {
+    if (pages != null && pages.isNotEmpty) {
+      final index = activePageIndex.clamp(0, pages.length - 1);
+      final active = pages[index];
+      return VectorDocument._(
+        id: id,
+        name: name,
+        artboard: active.artboard,
+        layers: active.layers,
+        objects: active.objects,
+        guides: active.guides,
+        palettes: palettes,
+        pages: pages,
+        activePageIndex: index,
+      );
+    }
+    final page = DocumentPage(
+      id: 'page-1',
+      name: 'Page 1',
+      artboard: artboard,
+      layers: layers,
+      objects: objects,
+      guides: guides,
+    );
+    return VectorDocument._(
+      id: id,
+      name: name,
+      artboard: artboard,
+      layers: layers,
+      objects: objects,
+      guides: guides,
+      palettes: palettes,
+      pages: [page],
+      activePageIndex: 0,
+    );
+  }
+
+  const VectorDocument._({
+    required this.id,
+    required this.name,
+    required this.artboard,
+    required this.layers,
+    required this.objects,
+    required this.guides,
+    required this.palettes,
+    required this.pages,
+    required this.activePageIndex,
+  });
+
+  final String id;
+  final String name;
+  final Artboard artboard;
+  final List<Layer> layers;
+  final List<VectorObject> objects;
+  final List<Guide> guides;
+  final List<ColorPalette> palettes;
+  final List<DocumentPage> pages;
+  final int activePageIndex;
+
+  DocumentPage get activePage => pages[activePageIndex];
+
+  /// Keeps the serialized page list in sync with the currently edited page.
+  VectorDocument syncActivePage() {
+    final basePages = pages.isEmpty
+        ? [
+            DocumentPage(
+              id: 'page-1',
+              name: 'Page 1',
+              artboard: artboard,
+              layers: layers,
+              objects: objects,
+              guides: guides,
+            ),
+          ]
+        : List<DocumentPage>.from(pages);
+    final index = activePageIndex.clamp(0, basePages.length - 1);
+    basePages[index] = basePages[index].copyWith(
+      artboard: artboard,
+      layers: layers,
+      objects: objects,
+      guides: guides,
+    );
+    return VectorDocument._(
+      id: id,
+      name: name,
+      artboard: artboard,
+      layers: layers,
+      objects: objects,
+      guides: guides,
+      palettes: palettes,
+      pages: basePages,
+      activePageIndex: index,
+    );
+  }
+
+  VectorDocument copyWith({
+    String? id,
+    String? name,
+    Artboard? artboard,
+    List<Layer>? layers,
+    List<VectorObject>? objects,
+    List<Guide>? guides,
+    List<ColorPalette>? palettes,
+    List<DocumentPage>? pages,
+    int? activePageIndex,
+  }) {
+    final changingPage = pages != null || activePageIndex != null;
+    final basePages = pages != null && pages.isNotEmpty
+        ? List<DocumentPage>.from(pages)
+        : (pages == null && this.pages.isNotEmpty
+            ? List<DocumentPage>.from(this.pages)
+            : <DocumentPage>[]);
+    final nextIndex = (activePageIndex ?? this.activePageIndex);
+    final resolvedIndex = basePages.isEmpty
+        ? 0
+        : nextIndex.clamp(0, basePages.length - 1).toInt();
+    final activeFromPages =
+        basePages.isNotEmpty ? basePages[resolvedIndex] : null;
+    final nextArtboard = artboard ??
+        (changingPage && activeFromPages != null
+            ? activeFromPages.artboard
+            : this.artboard);
+    final nextLayers = layers ??
+        (changingPage && activeFromPages != null
+            ? activeFromPages.layers
+            : this.layers);
+    final nextObjects = objects ??
+        (changingPage && activeFromPages != null
+            ? activeFromPages.objects
+            : this.objects);
+    final nextGuides = guides ??
+        (changingPage && activeFromPages != null
+            ? activeFromPages.guides
+            : this.guides);
+    final nextPages = basePages.isEmpty
+        ? [
+            DocumentPage(
+              id: 'page-1',
+              name: 'Page 1',
+              artboard: nextArtboard,
+              layers: nextLayers,
+              objects: nextObjects,
+              guides: nextGuides,
+            ),
+          ]
+        : basePages.map((page) {
+            if (page != basePages[resolvedIndex]) return page;
+            return page.copyWith(
+              artboard: nextArtboard,
+              layers: nextLayers,
+              objects: nextObjects,
+              guides: nextGuides,
+            );
+          }).toList();
+    return VectorDocument._(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      artboard: nextArtboard,
+      layers: nextLayers,
+      objects: nextObjects,
+      guides: nextGuides,
+      palettes: palettes ?? this.palettes,
+      pages: nextPages,
+      activePageIndex: resolvedIndex,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    final synced = syncActivePage();
+    return {
+      'id': id,
+      'name': name,
+      'artboard': synced.artboard.toJson(),
+      'layers': synced.layers.map((l) => l.toJson()).toList(),
+      'objects': synced.objects.map((o) => o.toJson()).toList(),
+      if (synced.guides.isNotEmpty)
+        'guides': synced.guides.map((g) => g.toJson()).toList(),
+      if (synced.palettes.isNotEmpty)
+        'palettes': synced.palettes.map((p) => p.toJson()).toList(),
+      'pages': synced.pages.map((p) => p.toJson()).toList(),
+      'activePageIndex': synced.activePageIndex,
+    };
+  }
+
+  factory VectorDocument.fromJson(Map<String, dynamic> json) {
+    final artboard = Artboard.fromJson(
+      Map<String, dynamic>.from(json['artboard'] ?? const {}),
+    );
+    final layers = ((json['layers'] as List?) ?? const [])
+        .map((l) => Layer.fromJson(Map<String, dynamic>.from(l)))
+        .toList();
+    final objects = ((json['objects'] as List?) ?? const [])
+        .map((o) => VectorObject.fromJson(Map<String, dynamic>.from(o)))
+        .toList();
+    final guides = ((json['guides'] as List?) ?? const [])
+        .map((g) => Guide.fromJson(Map<String, dynamic>.from(g)))
+        .toList();
+    final palettes = ((json['palettes'] as List?) ?? const [])
+        .map((p) => ColorPalette.fromJson(Map<String, dynamic>.from(p)))
+        .toList();
+    final parsedPages = ((json['pages'] as List?) ?? const [])
+        .map((p) => DocumentPage.fromJson(Map<String, dynamic>.from(p)))
+        .toList();
+    if (parsedPages.isEmpty) {
+      final page = DocumentPage(
+        id: 'page-1',
+        name: 'Page 1',
+        artboard: artboard,
+        layers: layers,
+        objects: objects,
+        guides: guides,
+      );
+      return VectorDocument._(
+        id: json['id'] as String? ?? '',
+        name: json['name'] as String? ?? 'Untitled Artwork',
+        artboard: artboard,
+        layers: layers,
+        objects: objects,
+        guides: guides,
+        palettes: palettes,
+        pages: [page],
+        activePageIndex: 0,
+      );
+    }
+    final index = ((json['activePageIndex'] as num?)?.toInt() ?? 0)
+        .clamp(0, parsedPages.length - 1)
+        .toInt();
+    final active = parsedPages[index];
+    return VectorDocument._(
+      id: json['id'] as String? ?? '',
+      name: json['name'] as String? ?? 'Untitled Artwork',
+      artboard: active.artboard,
+      layers: active.layers,
+      objects: active.objects,
+      guides: active.guides,
+      palettes: palettes,
+      pages: parsedPages,
+      activePageIndex: index,
+    );
+  }
 }
 
 class SavedProject {

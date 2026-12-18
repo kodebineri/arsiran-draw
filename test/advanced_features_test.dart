@@ -472,6 +472,60 @@ void main() {
     expect(legacy.palettes, isEmpty);
   });
 
+  test('document pages round-trip through JSON and preserve active page', () {
+    final base = createBlankDocument(400, 300);
+    final layer = Layer(id: 'layer-p2', name: 'Layer 1');
+    final rect = RectObject(
+      id: 'page-2-rect',
+      name: 'Page 2 Rect',
+      layerId: layer.id,
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(fillColor: '#4F7DF3'),
+      x: 20,
+      y: 30,
+      width: 80,
+      height: 60,
+    );
+    final pages = [
+      DocumentPage(
+        id: 'page-a',
+        name: 'Cover',
+        artboard: base.artboard,
+        layers: base.layers,
+        objects: base.objects,
+      ),
+      DocumentPage(
+        id: 'page-b',
+        name: 'Inner',
+        artboard: base.artboard.copyWith(width: 500, height: 350),
+        layers: [layer],
+        objects: [rect],
+      ),
+    ];
+    final doc = base.copyWith(pages: pages, activePageIndex: 1);
+    expect(doc.artboard.width, 500);
+    expect(doc.objects.single.id, 'page-2-rect');
+    final restored = VectorDocument.fromJson(doc.toJson());
+    expect(restored.pages.length, 2);
+    expect(restored.activePageIndex, 1);
+    expect(restored.pages.first.name, 'Cover');
+    expect(restored.pages.last.name, 'Inner');
+    expect(restored.artboard.width, 500);
+    expect(restored.objects.single.id, 'page-2-rect');
+
+    final legacy = VectorDocument.fromJson({
+      'id': 'legacy-doc',
+      'name': 'Legacy',
+      'artboard': base.artboard.toJson(),
+      'layers': base.layers.map((l) => l.toJson()).toList(),
+      'objects': const [],
+    });
+    expect(legacy.pages.length, 1);
+    expect(legacy.pages.single.name, 'Page 1');
+    expect(legacy.activePageIndex, 0);
+  });
+
   test('HTML export produces CSS-styled standalone document', () {
     final blank = createBlankDocument(400, 200);
     final layerId = blank.layers.first.id;
