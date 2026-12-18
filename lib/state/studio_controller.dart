@@ -557,6 +557,7 @@ class StudioController extends ChangeNotifier {
     required bool transparentBackground,
     LengthUnit unit = LengthUnit.px,
     double dpi = 300,
+    RotationUnit rotationUnit = RotationUnit.deg,
   }) {
     final base = createBlankDocument(width, height);
     final fresh = base.copyWith(
@@ -566,6 +567,7 @@ class StudioController extends ChangeNotifier {
         transparentBackground: transparentBackground,
         unit: unit,
         dpi: sanitizeDpi(dpi),
+        rotationUnit: rotationUnit,
       ),
     );
     return openDocument(fresh);
@@ -967,6 +969,38 @@ class StudioController extends ChangeNotifier {
     _setDoc(doc.copyWith(
       guides: doc.guides.where((g) => g.id != guideId).toList(),
     ));
+  }
+
+  void addPalette(ColorPalette palette) {
+    commitDoc(doc.copyWith(palettes: [...doc.palettes, palette]));
+    showToast('Palette created');
+  }
+
+  void updatePalette(ColorPalette palette) {
+    if (!doc.palettes.any((p) => p.id == palette.id)) return;
+    commitDoc(doc.copyWith(
+      palettes: doc.palettes
+          .map((p) => p.id == palette.id ? palette : p)
+          .toList(),
+    ));
+  }
+
+  void deletePalette(String paletteId) {
+    if (!doc.palettes.any((p) => p.id == paletteId)) return;
+    commitDoc(doc.copyWith(
+      palettes: doc.palettes.where((p) => p.id != paletteId).toList(),
+    ));
+    showToast('Palette deleted');
+  }
+
+  void applyPaletteColor(String color) {
+    updateActiveStyle(
+      fillEnabled: true,
+      fillType: FillType.solid,
+      fillColor: color,
+      clearGradient: true,
+    );
+    showToast('Applied $color');
   }
 
   void updateGuide(String guideId, {required double position}) {

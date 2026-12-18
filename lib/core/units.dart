@@ -1,12 +1,17 @@
+import 'dart:math' as math;
+
 import '../models/vector.dart';
 
 const double defaultDpi = 300;
+const double dpPerInch = 160;
 
 extension LengthUnitInfo on LengthUnit {
   String get label {
     switch (this) {
       case LengthUnit.px:
         return 'px';
+      case LengthUnit.dp:
+        return 'dp';
       case LengthUnit.cm:
         return 'cm';
       case LengthUnit.mm:
@@ -20,6 +25,8 @@ extension LengthUnitInfo on LengthUnit {
     switch (this) {
       case LengthUnit.px:
         return 'Pixels';
+      case LengthUnit.dp:
+        return 'Density-independent Pixels';
       case LengthUnit.cm:
         return 'Centimeters';
       case LengthUnit.mm:
@@ -28,6 +35,47 @@ extension LengthUnitInfo on LengthUnit {
         return 'Inches';
     }
   }
+}
+
+extension RotationUnitInfo on RotationUnit {
+  String get label {
+    switch (this) {
+      case RotationUnit.deg:
+        return 'deg';
+      case RotationUnit.rad:
+        return 'rad';
+    }
+  }
+
+  String get suffix {
+    switch (this) {
+      case RotationUnit.deg:
+        return '°';
+      case RotationUnit.rad:
+        return 'rad';
+    }
+  }
+
+  String get displayName {
+    switch (this) {
+      case RotationUnit.deg:
+        return 'Degrees';
+      case RotationUnit.rad:
+        return 'Radians';
+    }
+  }
+}
+
+/// Converts an angle stored in degrees into the document's rotation unit.
+double angleFromDegrees(double degrees, RotationUnit unit) {
+  if (unit == RotationUnit.rad) return degrees * math.pi / 180;
+  return degrees;
+}
+
+/// Converts a value entered in the document's rotation unit to degrees.
+double degreesFromAngle(double value, RotationUnit unit) {
+  if (unit == RotationUnit.rad) return value * 180 / math.pi;
+  return value;
 }
 
 double sanitizeDpi(double value) {
@@ -44,6 +92,8 @@ double pxFromUnit(
   switch (unit) {
     case LengthUnit.px:
       return value;
+    case LengthUnit.dp:
+      return value * safeDpi / dpPerInch;
     case LengthUnit.inch:
       return value * safeDpi;
     case LengthUnit.cm:
@@ -62,6 +112,8 @@ double unitFromPx(
   switch (unit) {
     case LengthUnit.px:
       return pixels;
+    case LengthUnit.dp:
+      return pixels / safeDpi * dpPerInch;
     case LengthUnit.inch:
       return pixels / safeDpi;
     case LengthUnit.cm:

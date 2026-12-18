@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -632,6 +633,8 @@ void main() {
     expect(find.text('Color Picker'), findsOneWidget);
     expect(find.text('Brightness'), findsOneWidget);
     expect(find.text('Presets'), findsOneWidget);
+    expect(find.text('Create Palette'), findsNothing);
+    expect(find.text('analogous'), findsNothing);
     final wheelFinder = find.byKey(const ValueKey('color-wheel'));
     expect(wheelFinder, findsOneWidget);
     final initialHex = (tester.widget<TextField>(find.byType(TextField))).controller!.text;
@@ -648,6 +651,182 @@ void main() {
     await tester.pumpAndSettle();
     expect(picked, changedHex);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('palette menu creates, edits, and deletes palettes', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Palette Menu Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final paletteToggle = find.byKey(
+      const ValueKey('panel-toggle-palette'),
+    );
+    expect(paletteToggle, findsOneWidget);
+    await tester.tap(paletteToggle);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('inspector-palette-list')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('palette-empty-state')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('new-palette-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('New Palette'), findsWidgets);
+    expect(find.byKey(const ValueKey('palette-color-wheel')), findsOneWidget);
+    for (final label in [
+      'custom',
+      'analogous',
+      'complementary',
+      'triad',
+      'square',
+      'compound',
+      'shades',
+      'monochromatic',
+    ]) {
+      expect(find.text(label), findsOneWidget);
+    }
+    await tester.enterText(
+      find.byKey(const ValueKey('palette-name-field')),
+      'My Palette',
+    );
+    final customType = find.byKey(const ValueKey('palette-type-custom'));
+    await tester.ensureVisible(customType);
+    await tester.tap(customType);
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('palette-editor-swatch-#4F7DF3')),
+      findsOneWidget,
+    );
+
+    final wheel = find.byKey(const ValueKey('palette-color-wheel'));
+    final wheelRect = tester.getRect(wheel);
+    await tester.tapAt(wheelRect.center + const Offset(45, 10));
+    await tester.pump();
+    final addCurrent = find.byKey(
+      const ValueKey('palette-editor-add-current'),
+    );
+    await tester.ensureVisible(addCurrent);
+    await tester.tap(addCurrent);
+    await tester.pump();
+
+    final saveButton = find.byKey(const ValueKey('palette-save-button'));
+    await tester.ensureVisible(saveButton);
+    await tester.tap(saveButton);
+    await tester.pumpAndSettle();
+
+    expect(controller.doc.palettes.length, 1);
+    final created = controller.doc.palettes.single;
+    expect(created.name, 'My Palette');
+    expect(created.preset, 'custom');
+    expect(created.colors.length, 2);
+    expect(find.text('My Palette'), findsOneWidget);
+
+    final paletteCardId = created.id;
+    await tester.tap(
+      find.byKey(ValueKey('palette-rename-$paletteCardId')),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('rename-dialog-field')),
+      'Renamed Palette',
+    );
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+    expect(controller.doc.palettes.single.name, 'Renamed Palette');
+    expect(find.text('Renamed Palette'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(ValueKey('palette-delete-$paletteCardId')),
+    );
+    await tester.pumpAndSettle();
+    expect(controller.doc.palettes, isEmpty);
+    expect(find.byKey(const ValueKey('palette-empty-state')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('palette editor supports every harmony preset', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Palette Modes Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('panel-toggle-palette')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('new-palette-button')));
+    await tester.pumpAndSettle();
+
+    const expectedCounts = {
+      'analogous': 5,
+      'complementary': 2,
+      'triad': 3,
+      'square': 4,
+      'compound': 4,
+      'shades': 5,
+      'monochromatic': 5,
+    };
+    for (final entry in expectedCounts.entries) {
+      final chip = find.byKey(ValueKey('palette-type-${entry.key}'));
+      await tester.ensureVisible(chip);
+      await tester.tap(chip);
+      await tester.pump();
+      expect(find.byKey(const ValueKey('palette-color-wheel')), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget.key is ValueKey<String> &&
+              (widget.key! as ValueKey<String>)
+                  .value
+                  .startsWith('palette-editor-swatch-'),
+        ),
+        findsNWidgets(entry.value),
+      );
+    }
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
   });
 
   testWidgets('tool rail shows scroll hints when more tools are available',
@@ -759,6 +938,15 @@ void main() {
       lessThan(tester.getTopLeft(quickFinder).dy),
     );
 
+    expect(
+      find.byKey(const ValueKey('custom-preset-Tablet Landscape')),
+      findsOneWidget,
+    );
+    expect(find.text('1280 x 800'), findsOneWidget);
+    expect(find.byKey(const ValueKey('custom-paper-A4')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('custom-unit-dp')));
+    await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('custom-preset-Tablet Landscape')),
       findsOneWidget,
@@ -1413,17 +1601,28 @@ void main() {
     expect(unitFromPx(300, LengthUnit.cm, dpi: 300), closeTo(2.54, 0.001));
     expect(pxFromUnit(1, LengthUnit.inch, dpi: 96), 96);
     expect(pxFromUnit(25.4, LengthUnit.mm, dpi: 300), closeTo(300, 0.001));
+    expect(pxFromUnit(160, LengthUnit.dp, dpi: 160), closeTo(160, 0.001));
+    expect(pxFromUnit(1, LengthUnit.dp, dpi: 300), closeTo(1.875, 0.001));
+    expect(unitFromPx(300, LengthUnit.dp, dpi: 300), closeTo(160, 0.001));
     expect(unitFromMm(210, LengthUnit.cm), closeTo(21, 0.001));
     expect(unitFromMm(210, LengthUnit.mm), closeTo(210, 0.001));
     expect(unitFromMm(215.9, LengthUnit.inch, dpi: 300), closeTo(8.5, 0.001));
+    expect(angleFromDegrees(180, RotationUnit.rad), closeTo(math.pi, 0.0001));
+    expect(degreesFromAngle(math.pi / 2, RotationUnit.rad), closeTo(90, 0.0001));
+    expect(angleFromDegrees(45, RotationUnit.deg), 45);
+    expect(degreesFromAngle(45, RotationUnit.deg), 45);
 
     final artboard = createBlankDocument(1200, 600).artboard.copyWith(
           unit: LengthUnit.cm,
           dpi: 600,
+          rotationUnit: RotationUnit.rad,
         );
     final restored = Artboard.fromJson(artboard.toJson());
     expect(restored.unit, LengthUnit.cm);
     expect(restored.dpi, 600);
+    expect(restored.rotationUnit, RotationUnit.rad);
+    expect(Artboard.fromJson(artboard.copyWith(unit: LengthUnit.dp).toJson()).unit,
+        LengthUnit.dp);
 
     final dims = exportPixelDimensions(artboard, 300);
     expect(dims.width, 600);
@@ -1440,6 +1639,7 @@ void main() {
     });
     expect(legacy.unit, LengthUnit.px);
     expect(legacy.dpi, 300);
+    expect(legacy.rotationUnit, RotationUnit.deg);
 
     final svg = serializeDocumentToSvg(
       createBlankDocument(1200, 600).copyWith(artboard: artboard),

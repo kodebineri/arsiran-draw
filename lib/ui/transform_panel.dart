@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/units.dart';
 import '../models/vector.dart';
 import '../state/studio_controller.dart';
 
@@ -21,11 +22,33 @@ class PreciseTransformPanel extends StatelessWidget {
     final selectionKey = c.selectedObjectIds.join(',');
     final x = c.selectedAnchorX;
     final y = c.selectedAnchorY;
+    final artboard = c.doc.artboard;
+    final lengthUnit = artboard.unit;
+    final rotationUnit = artboard.rotationUnit;
+    final dpi = artboard.dpi;
+
+    String formatValue(double raw, {int decimals = 2}) {
+      if (!raw.isFinite) return '0';
+      var text = raw.toStringAsFixed(decimals);
+      while (text.contains('.') &&
+          (text.endsWith('0') || text.endsWith('.'))) {
+        text = text.substring(0, text.length - 1);
+      }
+      return text;
+    }
+
+    String formatLength(double pixels) =>
+        formatValue(unitFromPx(pixels, lengthUnit, dpi: dpi));
+
+    String formatAngle(double degrees) => formatValue(
+          angleFromDegrees(degrees, rotationUnit),
+          decimals: rotationUnit == RotationUnit.rad ? 4 : 2,
+        );
 
     Widget field({
       required String label,
       required String valueKeySuffix,
-      required double value,
+      required String value,
       required ValueChanged<double> onChanged,
       String suffix = '',
     }) {
@@ -45,9 +68,9 @@ class PreciseTransformPanel extends StatelessWidget {
             const SizedBox(height: 4),
             TextFormField(
               key: ValueKey(
-                'transform-$valueKeySuffix-$selectionKey-${value.toStringAsFixed(3)}-$suffix',
+                'transform-$valueKeySuffix-$selectionKey-$value-$suffix',
               ),
-              initialValue: value.toStringAsFixed(1),
+              initialValue: value,
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
                 signed: true,
@@ -192,17 +215,21 @@ class PreciseTransformPanel extends StatelessWidget {
               field(
                 valueKeySuffix: 'x',
                 label: 'X',
-                value: x,
-                suffix: 'px',
-                onChanged: (v) => c.setSelectedAnchorPosition(x: v),
+                value: formatLength(x),
+                suffix: lengthUnit.label,
+                onChanged: (v) => c.setSelectedAnchorPosition(
+                  x: pxFromUnit(v, lengthUnit, dpi: dpi),
+                ),
               ),
               const SizedBox(width: 8),
               field(
                 valueKeySuffix: 'y',
                 label: 'Y',
-                value: y,
-                suffix: 'px',
-                onChanged: (v) => c.setSelectedAnchorPosition(y: v),
+                value: formatLength(y),
+                suffix: lengthUnit.label,
+                onChanged: (v) => c.setSelectedAnchorPosition(
+                  y: pxFromUnit(v, lengthUnit, dpi: dpi),
+                ),
               ),
             ],
           ),
@@ -212,28 +239,32 @@ class PreciseTransformPanel extends StatelessWidget {
               field(
                 valueKeySuffix: 'width',
                 label: 'Width',
-                value: bounds.width,
-                suffix: 'px',
+                value: formatLength(bounds.width),
+                suffix: lengthUnit.label,
                 onChanged: (v) {
                   if (v <= 0) {
                     c.showToast('Width must be greater than 0');
                     return;
                   }
-                  c.setSelectedSize(width: v);
+                  c.setSelectedSize(
+                    width: pxFromUnit(v, lengthUnit, dpi: dpi),
+                  );
                 },
               ),
               const SizedBox(width: 8),
               field(
                 valueKeySuffix: 'height',
                 label: 'Height',
-                value: bounds.height,
-                suffix: 'px',
+                value: formatLength(bounds.height),
+                suffix: lengthUnit.label,
                 onChanged: (v) {
                   if (v <= 0) {
                     c.showToast('Height must be greater than 0');
                     return;
                   }
-                  c.setSelectedSize(height: v);
+                  c.setSelectedSize(
+                    height: pxFromUnit(v, lengthUnit, dpi: dpi),
+                  );
                 },
               ),
             ],
@@ -244,17 +275,19 @@ class PreciseTransformPanel extends StatelessWidget {
               field(
                 valueKeySuffix: 'rotation',
                 label: 'Rotation',
-                value: c.selectedRotation,
-                suffix: '°',
-                onChanged: c.setSelectedRotation,
+                value: formatAngle(c.selectedRotation),
+                suffix: rotationUnit.suffix,
+                onChanged: (v) =>
+                    c.setSelectedRotation(degreesFromAngle(v, rotationUnit)),
               ),
               const SizedBox(width: 8),
               field(
                 valueKeySuffix: 'shear',
                 label: 'Shear',
-                value: c.selectedShear,
-                suffix: '°',
-                onChanged: c.setSelectedShear,
+                value: formatAngle(c.selectedShear),
+                suffix: rotationUnit.suffix,
+                onChanged: (v) =>
+                    c.setSelectedShear(degreesFromAngle(v, rotationUnit)),
               ),
             ],
           ),

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:kromia_studio/core/color_palette.dart';
 import 'package:kromia_studio/core/image_trace.dart';
 import 'package:kromia_studio/core/brush_engine.dart';
 import 'package:kromia_studio/core/file_service.dart';
@@ -13,6 +14,7 @@ import 'package:kromia_studio/core/project_store.dart';
 import 'package:kromia_studio/core/sample_document.dart';
 import 'package:kromia_studio/core/svg_export.dart';
 import 'package:kromia_studio/core/text_layout.dart';
+import 'package:kromia_studio/core/units.dart';
 import 'package:kromia_studio/models/vector.dart';
 import 'package:kromia_studio/state/studio_controller.dart';
 import 'package:kromia_studio/ui/spiral_icon.dart';
@@ -403,6 +405,71 @@ void main() {
     expect(controller.selectedObjectIds, [group.id]);
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 2));
+  });
+
+  test('palette generator supports all harmony presets and custom palettes',
+      () {
+    expect(PalettePreset.values.map((preset) => preset.label).toList(), [
+      'analogous',
+      'complementary',
+      'split complementary',
+      'triad',
+      'square',
+      'compound',
+      'shades',
+      'monochromatic',
+      'custom',
+    ]);
+    const base = '#4F7DF3';
+    for (final preset in PalettePreset.values) {
+      if (preset == PalettePreset.custom) continue;
+      final colors = generateColorPalette(base, preset);
+      expect(colors, isNotEmpty);
+      expect(colors, contains(base));
+      expect(colors.every((hex) => RegExp(r'^#[0-9A-F]{6}$').hasMatch(hex)),
+          isTrue);
+      expect(colors.toSet().length, colors.length);
+    }
+    expect(generateColorPalette(base, PalettePreset.analogous).length, 5);
+    expect(generateColorPalette(base, PalettePreset.complementary).length, 2);
+    expect(generateColorPalette(base, PalettePreset.splitComplementary).length,
+        3);
+    expect(generateColorPalette(base, PalettePreset.triad).length, 3);
+    expect(generateColorPalette(base, PalettePreset.square).length, 4);
+    expect(generateColorPalette(base, PalettePreset.compound).length, 4);
+    expect(generateColorPalette(base, PalettePreset.shades).length, 5);
+    expect(generateColorPalette(base, PalettePreset.monochromatic).length, 5);
+
+    expect(generateColorPalette(base, PalettePreset.custom), [base]);
+    expect(
+      generateColorPalette(
+        base,
+        PalettePreset.custom,
+        customColors: const ['#ff0000', '#00ff00', '#FF0000'],
+      ),
+      ['#FF0000', '#00FF00'],
+    );
+  });
+
+  test('document palettes round-trip through JSON', () {
+    final base = createBlankDocument(400, 300);
+    final palette = ColorPalette(
+      id: 'pal-test',
+      name: 'Ocean Triad',
+      preset: PalettePreset.triad.name,
+      baseColor: '#4F7DF3',
+      colors: generateColorPalette('#4F7DF3', PalettePreset.triad),
+    );
+    final doc = base.copyWith(palettes: [palette]);
+    final restored = VectorDocument.fromJson(doc.toJson());
+    expect(restored.palettes.length, 1);
+    expect(restored.palettes.single.id, 'pal-test');
+    expect(restored.palettes.single.name, 'Ocean Triad');
+    expect(restored.palettes.single.preset, 'triad');
+    expect(restored.palettes.single.baseColor, '#4F7DF3');
+    expect(restored.palettes.single.colors, palette.colors);
+    final legacy = VectorDocument.fromJson(base.toJson());
+    expect(legacy.palettes, isEmpty);
   });
 
   test('HTML export produces CSS-styled standalone document', () {
@@ -1071,6 +1138,123 @@ void main() {
     );
     await tester.pump();
     expect(controller.transformAnchor, TransformAnchor.topLeft);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('precise transform displays and accepts document units',
+      (tester) async {
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Unit Transform Test',
+      width: 1200,
+      height: 800,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+      unit: LengthUnit.cm,
+      dpi: 300,
+      rotationUnit: RotationUnit.rad,
+    );
+    controller.addObject(
+      RectObject(
+        id: 'unit-transform-rect',
+        name: 'Unit Transform Rect',
+        layerId: controller.activeLayerId,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(fillColor: '#4F7DF3'),
+        x: 300,
+        y: 300,
+        width: 300,
+        height: 300,
+      ),
+    );
+    controller.selectObjects(['unit-transform-rect']);
+    controller.setTransformAnchor(TransformAnchor.topLeft);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: PreciseTransformPanel(controller: controller),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final fields = find.byType(TextFormField);
+    expect(fields, findsNWidgets(6));
+    TextField fieldAt(int index) => tester.widget<TextField>(
+          find
+              .descendant(
+                of: fields.at(index),
+                matching: find.byType(TextField),
+              )
+              .first,
+        );
+    for (final index in [0, 1, 2, 3]) {
+      expect(fieldAt(index).decoration?.suffixText, 'cm');
+    }
+    for (final index in [4, 5]) {
+      expect(fieldAt(index).decoration?.suffixText, 'rad');
+    }
+    expect(fieldAt(0).controller?.text, '2.54');
+    expect(fieldAt(2).controller?.text, '2.54');
+
+    await tester.enterText(fields.at(0), '5');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(controller.selectedAnchorX,
+        closeTo(pxFromUnit(5, LengthUnit.cm, dpi: 300), 0.01));
+
+    await tester.enterText(find.byType(TextFormField).at(2), '10');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(
+      controller.selectedBounds!.width,
+      closeTo(pxFromUnit(10, LengthUnit.cm, dpi: 300), 0.01),
+    );
+
+    controller.setSelectedRotation(90);
+    controller.setSelectedShear(45);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: PreciseTransformPanel(controller: controller),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final angleFields = find.byType(TextFormField);
+    TextField angleFieldAt(int index) => tester.widget<TextField>(
+          find
+              .descendant(
+                of: angleFields.at(index),
+                matching: find.byType(TextField),
+              )
+              .first,
+        );
+    expect(angleFieldAt(4).decoration?.suffixText, 'rad');
+    expect(angleFieldAt(5).decoration?.suffixText, 'rad');
+    expect(angleFieldAt(4).controller?.text, '1.5708');
+    expect(angleFieldAt(5).controller?.text, '0.7854');
+
+    await tester.enterText(angleFields.at(4), '0.5');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(controller.selectedRotation,
+        closeTo(degreesFromAngle(0.5, RotationUnit.rad), 0.001));
+
+    await tester.enterText(angleFields.at(5), '0.25');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(controller.selectedShear,
+        closeTo(degreesFromAngle(0.25, RotationUnit.rad), 0.001));
     expect(tester.takeException(), isNull);
   });
 

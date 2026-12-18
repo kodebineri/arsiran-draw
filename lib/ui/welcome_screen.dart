@@ -124,7 +124,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
   List<({String key, String label, String detail, bool selected, VoidCallback onTap})>
       _quickDimensionPresets(double dpi) {
-    if (_customUnit == LengthUnit.px) {
+    if (_customUnit == LengthUnit.px || _customUnit == LengthUnit.dp) {
       return [
         for (final preset in customSizePresets)
           (

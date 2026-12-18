@@ -15,6 +15,7 @@ import '../state/studio_controller.dart';
 import 'boolean_icon.dart';
 import 'font_catalog_dialog.dart';
 import 'image_fill_controls.dart';
+import 'palette_panel.dart';
 import 'rename_dialog.dart';
 import 'spiral_icon.dart';
 import 'text_edit_dialog.dart';
@@ -589,7 +590,11 @@ class _InspectorPanelState extends State<InspectorPanel> {
             color: _panel,
             border: Border(left: BorderSide(color: Color(0x1AFFFFFF))),
           ),
-          child: widget.tab == 'layers' ? _buildLayersTab() : _buildStyleTab(),
+          child: switch (widget.tab) {
+            'layers' => _buildLayersTab(),
+            'palette' => PaletteManagerPanel(controller: c),
+            _ => _buildStyleTab(),
+          },
         ),
         if (_layerPulseLocal != null)
           Positioned(

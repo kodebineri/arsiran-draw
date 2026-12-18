@@ -1996,7 +1996,9 @@ class Layer {
       );
 }
 
-enum LengthUnit { px, cm, mm, inch }
+enum LengthUnit { px, dp, cm, mm, inch }
+
+enum RotationUnit { deg, rad }
 
 class Artboard {
   const Artboard({
@@ -2006,6 +2008,7 @@ class Artboard {
     required this.transparentBackground,
     this.unit = LengthUnit.px,
     this.dpi = 300,
+    this.rotationUnit = RotationUnit.deg,
   });
 
   final double width;
@@ -2014,6 +2017,7 @@ class Artboard {
   final bool transparentBackground;
   final LengthUnit unit;
   final double dpi;
+  final RotationUnit rotationUnit;
 
   Artboard copyWith({
     double? width,
@@ -2022,6 +2026,7 @@ class Artboard {
     bool? transparentBackground,
     LengthUnit? unit,
     double? dpi,
+    RotationUnit? rotationUnit,
   }) =>
       Artboard(
         width: width ?? this.width,
@@ -2031,6 +2036,7 @@ class Artboard {
             transparentBackground ?? this.transparentBackground,
         unit: unit ?? this.unit,
         dpi: dpi ?? this.dpi,
+        rotationUnit: rotationUnit ?? this.rotationUnit,
       );
 
   Map<String, dynamic> toJson() => {
@@ -2043,6 +2049,7 @@ class Artboard {
           _ => unit.name,
         },
         'dpi': dpi,
+        'rotationUnit': rotationUnit.name,
       };
 
   factory Artboard.fromJson(Map<String, dynamic> json) => Artboard(
@@ -2052,11 +2059,14 @@ class Artboard {
         transparentBackground: json['transparentBackground'] as bool? ?? false,
         unit: parseLengthUnit(json['unit'] as String?),
         dpi: (json['dpi'] as num?)?.toDouble() ?? 300,
+        rotationUnit: parseRotationUnit(json['rotationUnit'] as String?),
       );
 }
 
 LengthUnit parseLengthUnit(String? value) {
   switch (value) {
+    case 'dp':
+      return LengthUnit.dp;
     case 'cm':
       return LengthUnit.cm;
     case 'mm':
@@ -2067,6 +2077,20 @@ LengthUnit parseLengthUnit(String? value) {
     case 'px':
     default:
       return LengthUnit.px;
+  }
+}
+
+RotationUnit parseRotationUnit(String? value) {
+  switch (value) {
+    case 'rad':
+    case 'radian':
+    case 'radians':
+      return RotationUnit.rad;
+    case 'deg':
+    case 'degree':
+    case 'degrees':
+    default:
+      return RotationUnit.deg;
   }
 }
 
@@ -2100,6 +2124,55 @@ class Guide {
       );
 }
 
+class ColorPalette {
+  const ColorPalette({
+    required this.id,
+    required this.name,
+    required this.preset,
+    required this.baseColor,
+    required this.colors,
+  });
+
+  final String id;
+  final String name;
+  final String preset;
+  final String baseColor;
+  final List<String> colors;
+
+  ColorPalette copyWith({
+    String? id,
+    String? name,
+    String? preset,
+    String? baseColor,
+    List<String>? colors,
+  }) =>
+      ColorPalette(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        preset: preset ?? this.preset,
+        baseColor: baseColor ?? this.baseColor,
+        colors: colors ?? this.colors,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'preset': preset,
+        'baseColor': baseColor,
+        'colors': colors,
+      };
+
+  factory ColorPalette.fromJson(Map<String, dynamic> json) => ColorPalette(
+        id: json['id'] as String? ?? '',
+        name: json['name'] as String? ?? 'Palette',
+        preset: json['preset'] as String? ?? 'custom',
+        baseColor: json['baseColor'] as String? ?? '#4F7DF3',
+        colors: ((json['colors'] as List?) ?? const [])
+            .whereType<String>()
+            .toList(),
+      );
+}
+
 class VectorDocument {
   const VectorDocument({
     required this.id,
@@ -2108,6 +2181,7 @@ class VectorDocument {
     required this.layers,
     required this.objects,
     this.guides = const [],
+    this.palettes = const [],
   });
 
   final String id;
@@ -2116,6 +2190,7 @@ class VectorDocument {
   final List<Layer> layers;
   final List<VectorObject> objects;
   final List<Guide> guides;
+  final List<ColorPalette> palettes;
 
   VectorDocument copyWith({
     String? id,
@@ -2124,6 +2199,7 @@ class VectorDocument {
     List<Layer>? layers,
     List<VectorObject>? objects,
     List<Guide>? guides,
+    List<ColorPalette>? palettes,
   }) =>
       VectorDocument(
         id: id ?? this.id,
@@ -2132,6 +2208,7 @@ class VectorDocument {
         layers: layers ?? this.layers,
         objects: objects ?? this.objects,
         guides: guides ?? this.guides,
+        palettes: palettes ?? this.palettes,
       );
 
   Map<String, dynamic> toJson() => {
@@ -2142,6 +2219,8 @@ class VectorDocument {
         'objects': objects.map((o) => o.toJson()).toList(),
         if (guides.isNotEmpty)
           'guides': guides.map((g) => g.toJson()).toList(),
+        if (palettes.isNotEmpty)
+          'palettes': palettes.map((p) => p.toJson()).toList(),
       };
 
   factory VectorDocument.fromJson(Map<String, dynamic> json) =>
@@ -2158,6 +2237,9 @@ class VectorDocument {
             .toList(),
         guides: ((json['guides'] as List?) ?? const [])
             .map((g) => Guide.fromJson(Map<String, dynamic>.from(g)))
+            .toList(),
+        palettes: ((json['palettes'] as List?) ?? const [])
+            .map((p) => ColorPalette.fromJson(Map<String, dynamic>.from(p)))
             .toList(),
       );
 }

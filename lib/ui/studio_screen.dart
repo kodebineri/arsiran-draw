@@ -71,6 +71,7 @@ class _StudioScreenState extends State<StudioScreen> {
           transparentBackground: result.transparent,
           unit: result.unit,
           dpi: result.dpi,
+          rotationUnit: result.rotationUnit,
         ),
       ),
     );
@@ -165,8 +166,9 @@ class _StudioScreenState extends State<StudioScreen> {
                   if (!mounted || nextName == null || nextName == obj.name) {
                     return;
                   }
-                  final current =
-                      c.doc.objects.where((o) => o.id == obj.id).firstOrNull;
+                  final current = c.doc.objects
+                      .where((o) => o.id == obj.id)
+                      .firstOrNull;
                   if (current != null) {
                     c.commitObjectChange(current.copyBase(name: nextName));
                   }
@@ -226,7 +228,7 @@ class _StudioScreenState extends State<StudioScreen> {
                     children: [
                       _HeaderTextButton(
                         icon: LucideIcons.home,
-                        label: showLabels ? 'Projects' : null,
+                        label: null,
                         onTap: c.returnToWelcome,
                         tooltip: 'Saved Projects & New Project',
                       ),
@@ -266,7 +268,7 @@ class _StudioScreenState extends State<StudioScreen> {
                       const SizedBox(width: 6),
                       _HeaderTextButton(
                         icon: LucideIcons.download,
-                        label: showBrand ? 'Export' : null,
+                        label: null,
                         onTap: _openExportDialog,
                         tooltip: 'Export artwork',
                         maxWidth: 110,
@@ -320,7 +322,9 @@ class _StudioScreenState extends State<StudioScreen> {
                         onTap: () {
                           final next = !c.snapEnabled;
                           c.setSnapEnabled(next);
-                          c.showToast(next ? 'Smart Snap On' : 'Smart Snap Off');
+                          c.showToast(
+                            next ? 'Smart Snap On' : 'Smart Snap Off',
+                          );
                         },
                       ),
                       _HeaderIconButton(
@@ -370,6 +374,7 @@ class _StudioScreenState extends State<StudioScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     _PanelToggle(
+                      key: const ValueKey('panel-toggle-style'),
                       icon: LucideIcons.slidersHorizontal,
                       label: showLabels ? 'Style' : null,
                       active: _rightTab == 'style',
@@ -377,10 +382,19 @@ class _StudioScreenState extends State<StudioScreen> {
                     ),
                     const SizedBox(width: 6),
                     _PanelToggle(
+                      key: const ValueKey('panel-toggle-layers'),
                       icon: LucideIcons.layers,
                       label: showLabels ? 'Layers' : null,
                       active: _rightTab == 'layers',
                       onTap: () => _toggleRightTab('layers'),
+                    ),
+                    const SizedBox(width: 6),
+                    _PanelToggle(
+                      key: const ValueKey('panel-toggle-palette'),
+                      icon: LucideIcons.palette,
+                      label: showLabels ? 'Palette' : null,
+                      active: _rightTab == 'palette',
+                      onTap: () => _toggleRightTab('palette'),
                     ),
                   ],
                 ),
@@ -402,6 +416,7 @@ class _DocumentSettingsResult {
     required this.transparent,
     required this.unit,
     required this.dpi,
+    required this.rotationUnit,
   });
 
   final String name;
@@ -411,6 +426,7 @@ class _DocumentSettingsResult {
   final bool transparent;
   final LengthUnit unit;
   final double dpi;
+  final RotationUnit rotationUnit;
 }
 
 class _DocumentSettingsDialog extends StatefulWidget {
@@ -419,7 +435,8 @@ class _DocumentSettingsDialog extends StatefulWidget {
   final StudioController controller;
 
   @override
-  State<_DocumentSettingsDialog> createState() => _DocumentSettingsDialogState();
+  State<_DocumentSettingsDialog> createState() =>
+      _DocumentSettingsDialogState();
 }
 
 class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
@@ -430,6 +447,7 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
   late final TextEditingController _dpiController;
   late bool _transparent;
   late LengthUnit _unit;
+  late RotationUnit _rotationUnit;
 
   @override
   void initState() {
@@ -437,19 +455,29 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
     final doc = widget.controller.doc;
     final artboard = doc.artboard;
     _unit = artboard.unit;
+    _rotationUnit = artboard.rotationUnit;
     _nameController = TextEditingController(text: doc.name);
     _widthController = TextEditingController(
       text: formatDimensionValue(
-        unitValueFromPxForDisplay(artboard.width, artboard.unit, dpi: artboard.dpi),
+        unitValueFromPxForDisplay(
+          artboard.width,
+          artboard.unit,
+          dpi: artboard.dpi,
+        ),
       ),
     );
     _heightController = TextEditingController(
       text: formatDimensionValue(
-        unitValueFromPxForDisplay(artboard.height, artboard.unit, dpi: artboard.dpi),
+        unitValueFromPxForDisplay(
+          artboard.height,
+          artboard.unit,
+          dpi: artboard.dpi,
+        ),
       ),
     );
-    _bgController =
-        TextEditingController(text: artboard.backgroundColor.toUpperCase());
+    _bgController = TextEditingController(
+      text: artboard.backgroundColor.toUpperCase(),
+    );
     _dpiController = TextEditingController(
       text: formatDimensionValue(sanitizeDpi(artboard.dpi)),
     );
@@ -558,16 +586,22 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
   void _apply() {
     final doc = widget.controller.doc;
     final dpi = _currentDpi();
-    final widthRaw = double.tryParse(_widthController.text.trim()) ??
+    final widthRaw =
+        double.tryParse(_widthController.text.trim()) ??
         unitFromPx(doc.artboard.width, _unit, dpi: dpi);
-    final heightRaw = double.tryParse(_heightController.text.trim()) ??
+    final heightRaw =
+        double.tryParse(_heightController.text.trim()) ??
         unitFromPx(doc.artboard.height, _unit, dpi: dpi);
-    final widthPx = pxDimensionFromUnit(widthRaw, _unit, dpi: dpi)
-        .clamp(120, 16384)
-        .toDouble();
-    final heightPx = pxDimensionFromUnit(heightRaw, _unit, dpi: dpi)
-        .clamp(120, 16384)
-        .toDouble();
+    final widthPx = pxDimensionFromUnit(
+      widthRaw,
+      _unit,
+      dpi: dpi,
+    ).clamp(120, 16384).toDouble();
+    final heightPx = pxDimensionFromUnit(
+      heightRaw,
+      _unit,
+      dpi: dpi,
+    ).clamp(120, 16384).toDouble();
     final bg = _bgController.text.trim();
     Navigator.of(context).pop(
       _DocumentSettingsResult(
@@ -580,6 +614,7 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
         transparent: _transparent,
         unit: _unit,
         dpi: dpi,
+        rotationUnit: _rotationUnit,
       ),
     );
   }
@@ -664,7 +699,7 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
                               Expanded(
                                 child: _DocumentUnitButton(
                                   key: ValueKey('document-unit-${unit.name}'),
-                                  unit: unit,
+                                  label: unit.label,
                                   selected: _unit == unit,
                                   onTap: () => _selectUnit(unit),
                                 ),
@@ -700,6 +735,39 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
                 ),
               ),
               const SizedBox(height: 14),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Rotation Unit',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFFCBD5E1),
+                      fontFamily: 'Plus Jakarta Sans',
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      for (final unit in RotationUnit.values) ...[
+                        Expanded(
+                          child: _DocumentUnitButton(
+                            key: ValueKey(
+                              'document-rotation-unit-${unit.name}',
+                            ),
+                            label: unit.label,
+                            selected: _rotationUnit == unit,
+                            onTap: () => setState(() => _rotationUnit = unit),
+                          ),
+                        ),
+                        if (unit != RotationUnit.rad) const SizedBox(width: 6),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
               _field('Background Hex', _bgController),
               const SizedBox(height: 8),
               Row(
@@ -720,8 +788,9 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
                     activeTrackColor: _accent,
                     inactiveThumbColor: const Color(0xFFCBD5E1),
                     inactiveTrackColor: const Color(0x33FFFFFF),
-                    trackOutlineColor:
-                        const WidgetStatePropertyAll(Colors.transparent),
+                    trackOutlineColor: const WidgetStatePropertyAll(
+                      Colors.transparent,
+                    ),
                     onChanged: (v) => setState(() => _transparent = v),
                   ),
                 ],
@@ -761,12 +830,12 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
 class _DocumentUnitButton extends StatelessWidget {
   const _DocumentUnitButton({
     super.key,
-    required this.unit,
+    required this.label,
     required this.selected,
     required this.onTap,
   });
 
-  final LengthUnit unit;
+  final String label;
   final bool selected;
   final VoidCallback onTap;
 
@@ -786,7 +855,7 @@ class _DocumentUnitButton extends StatelessWidget {
           ),
         ),
         child: Text(
-          unit.label,
+          label,
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
@@ -798,6 +867,7 @@ class _DocumentUnitButton extends StatelessWidget {
     );
   }
 }
+
 class _HeaderTextButton extends StatelessWidget {
   const _HeaderTextButton({
     required this.icon,
@@ -907,6 +977,7 @@ class _HeaderIconButton extends StatelessWidget {
 
 class _PanelToggle extends StatelessWidget {
   const _PanelToggle({
+    super.key,
     required this.icon,
     required this.label,
     required this.active,
@@ -1071,8 +1142,10 @@ class _FillFloatingPanel extends StatelessWidget {
                 key: const ValueKey('fill-panel-color'),
                 borderRadius: BorderRadius.circular(10),
                 onTap: () async {
-                  final picked =
-                      await showColorPickerDialog(context, style.fillColor);
+                  final picked = await showColorPickerDialog(
+                    context,
+                    style.fillColor,
+                  );
                   if (picked != null && picked.isNotEmpty) {
                     c.updateActiveStyle(fillColor: picked);
                   }
@@ -1118,9 +1191,7 @@ class _FillFloatingPanel extends StatelessWidget {
               for (var i = 0; i < _fillStyles.length; i++) ...[
                 Expanded(
                   child: _FillStyleChip(
-                    key: ValueKey(
-                      'fill-panel-style-${_fillStyles[i].$1.name}',
-                    ),
+                    key: ValueKey('fill-panel-style-${_fillStyles[i].$1.name}'),
                     label: _fillStyles[i].$2,
                     active: fillType == _fillStyles[i].$1,
                     onTap: () {
@@ -1195,8 +1266,7 @@ class _FillFloatingPanel extends StatelessWidget {
                 value: transparency,
                 min: 0,
                 max: 1,
-                onChanged: (v) =>
-                    c.updateActiveStyle(fillOpacity: 1 - v),
+                onChanged: (v) => c.updateActiveStyle(fillOpacity: 1 - v),
               ),
             ),
           ),
@@ -1229,9 +1299,7 @@ class _FillStyleChip extends StatelessWidget {
         decoration: BoxDecoration(
           color: active ? _accent : const Color(0x14FFFFFF),
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: active ? _accent : const Color(0x1FFFFFFF),
-          ),
+          border: Border.all(color: active ? _accent : const Color(0x1FFFFFFF)),
         ),
         child: Text(
           label,
@@ -1278,7 +1346,12 @@ class _ToolRail extends StatelessWidget {
     (ToolId.pan, LucideIcons.hand, 'Pan'),
   ];
 
-  Widget _toolButton(ToolId tool, IconData icon, String label, {VoidCallback? onTap}) {
+  Widget _toolButton(
+    ToolId tool,
+    IconData icon,
+    String label, {
+    VoidCallback? onTap,
+  }) {
     final active = onTap == null && controller.activeTool == tool;
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
@@ -1444,7 +1517,8 @@ class _ToolListScrollerState extends State<_ToolListScroller> {
     if (!mounted || !_scrollController.hasClients) return;
     final position = _scrollController.position;
     final up = position.pixels > 4;
-    final down = position.maxScrollExtent > 4 &&
+    final down =
+        position.maxScrollExtent > 4 &&
         position.pixels < position.maxScrollExtent - 4;
     if (up != _canScrollUp || down != _canScrollDown) {
       setState(() {
@@ -1500,7 +1574,9 @@ class _ToolListScrollerState extends State<_ToolListScroller> {
       children: [
         NotificationListener<ScrollNotification>(
           onNotification: (_) {
-            WidgetsBinding.instance.addPostFrameCallback((_) => _syncScrollHints());
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => _syncScrollHints(),
+            );
             return false;
           },
           child: SingleChildScrollView(
@@ -1612,8 +1688,8 @@ class _FloatingPill extends StatelessWidget {
           color: accentBorder
               ? const Color(0x994F7DF3)
               : groupBorder
-                  ? const Color(0x80A78BFA)
-                  : const Color(0x1FFFFFFF),
+              ? const Color(0x80A78BFA)
+              : const Color(0x1FFFFFFF),
         ),
         boxShadow: const [
           BoxShadow(
@@ -1732,7 +1808,9 @@ class _ContextBar extends StatelessWidget {
     if (pen != null && tool == ToolId.pen && pen.nodes.isNotEmpty) {
       return _FloatingPill(
         children: [
-          _monoText('${pen.nodes.length} pt${pen.nodes.length == 1 ? '' : 's'}'),
+          _monoText(
+            '${pen.nodes.length} pt${pen.nodes.length == 1 ? '' : 's'}',
+          ),
           if (pen.nodes.length >= 2)
             _BarButton(
               label: 'Close Path',
@@ -1880,8 +1958,9 @@ class _ContextBar extends StatelessWidget {
         );
       }
       final pathObj = selectedObj;
-      final node =
-          pathObj.nodes.where((n) => n.id == c.selectedNodeId).firstOrNull;
+      final node = pathObj.nodes
+          .where((n) => n.id == c.selectedNodeId)
+          .firstOrNull;
       return _FloatingPill(
         children: [
           if (node != null) ...[
@@ -1984,8 +2063,9 @@ class _ContextBar extends StatelessWidget {
       }
       final single = c.selectedObject;
       if (single != null && !single.locked) {
-        final keepRatio =
-            single is ImageObject ? single.aspectLocked : c.keepAspectRatio;
+        final keepRatio = single is ImageObject
+            ? single.aspectLocked
+            : c.keepAspectRatio;
         return _FloatingPill(
           groupBorder: single is GroupObject,
           children: [
@@ -2158,23 +2238,21 @@ class _MultiSelectBar extends StatelessWidget {
                 .toSet();
             c.selectObjects(
               c.doc.objects
-                  .where((o) =>
-                      o.visible &&
-                      !o.locked &&
-                      visibleLayerIds.contains(o.layerId) &&
-                      o.groupParentId == null &&
-                      o.clipParentId == null)
+                  .where(
+                    (o) =>
+                        o.visible &&
+                        !o.locked &&
+                        visibleLayerIds.contains(o.layerId) &&
+                        o.groupParentId == null &&
+                        o.clipParentId == null,
+                  )
                   .map((o) => o.id)
                   .toList(),
             );
           },
         ),
         _BarButton(label: 'Clear', onTap: c.clearSelection),
-        _BarButton(
-          label: 'Done',
-          primary: true,
-          onTap: c.toggleMultiSelect,
-        ),
+        _BarButton(label: 'Done', primary: true, onTap: c.toggleMultiSelect),
       ],
     );
   }

@@ -6,7 +6,7 @@ Tablet-first vector illustration studio built with Flutter for Android tablets a
 
 - Font library with 15 bundled families, a searchable download-on-demand Google Fonts catalog cached on-device, and custom TTF/OTF font import
 - Saved projects and starter templates with live vector previews
-- Custom artboards with presets, length units (px/cm/mm/in), DPI, background color, and transparency
+- Custom artboards with presets, length units (px/dp/cm/mm/in), rotation units (deg/rad), DPI, background color, and transparency
 - Separate Document Settings and Export dialogs
 - SVG, PDF, PNG, JPG, and `.kromia.json` export, plus project/image import
 - Vector tools: select, node editing, pen, pencil, shapes, lines, text, fill, eyedropper, and pan
