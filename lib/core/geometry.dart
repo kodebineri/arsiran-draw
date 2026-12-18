@@ -24,6 +24,64 @@ Point rotatePoint(Point p, Point center, double angleDeg) {
   );
 }
 
+Point applyObjectTransform(
+  Point p,
+  Point center, {
+  double rotation = 0,
+  double shear = 0,
+  bool flipX = false,
+  bool flipY = false,
+}) {
+  var lx = p.x - center.x;
+  var ly = p.y - center.y;
+  if (flipX) lx = -lx;
+  if (flipY) ly = -ly;
+  if (shear != 0) {
+    lx = lx + math.tan(shear * math.pi / 180) * ly;
+  }
+  if (rotation != 0) {
+    final rad = rotation * math.pi / 180;
+    final cosValue = math.cos(rad);
+    final sinValue = math.sin(rad);
+    final rx = lx * cosValue - ly * sinValue;
+    final ry = lx * sinValue + ly * cosValue;
+    return Point(center.x + rx, center.y + ry);
+  }
+  return Point(center.x + lx, center.y + ly);
+}
+
+Point inverseObjectTransform(
+  Point p,
+  Point center, {
+  double rotation = 0,
+  double shear = 0,
+  bool flipX = false,
+  bool flipY = false,
+}) {
+  var lx = p.x - center.x;
+  var ly = p.y - center.y;
+  if (rotation != 0) {
+    final rad = -rotation * math.pi / 180;
+    final cosValue = math.cos(rad);
+    final sinValue = math.sin(rad);
+    final rx = lx * cosValue - ly * sinValue;
+    final ry = lx * sinValue + ly * cosValue;
+    lx = rx;
+    ly = ry;
+  }
+  if (shear != 0) {
+    lx = lx - math.tan(shear * math.pi / 180) * ly;
+  }
+  if (flipX) lx = -lx;
+  if (flipY) ly = -ly;
+  return Point(center.x + lx, center.y + ly);
+}
+
+Point applyShearDelta(Point p, Point anchor, double shearFactor) => Point(
+      anchor.x + (p.x - anchor.x) + shearFactor * (p.y - anchor.y),
+      p.y,
+    );
+
 Point rotateVector(Point v, double angleDeg) {
   if (angleDeg == 0) return Point(v.x, v.y);
   final rad = angleDeg * math.pi / 180;
@@ -368,14 +426,146 @@ List<AnchorNode> fitFreehandStroke(
   });
 }
 
+List<AnchorNode> buildSpiralNodes({
+  required Point center,
+  required double radius,
+  required double innerRatio,
+  required double turns,
+  required double startAngle,
+  bool clockwise = true,
+  int stepsPerTurn = 24,
+}) {
+  final safeTurns = turns.clamp(0.25, 24.0).toDouble();
+  final totalSteps = math.max(12, (safeTurns * stepsPerTurn).round());
+  final innerR = radius * innerRatio.clamp(0.0, 0.95).toDouble();
+  final direction = clockwise ? 1.0 : -1.0;
+  final points = <Point>[];
+  for (var i = 0; i <= totalSteps; i++) {
+    final t = i / totalSteps;
+    final r = innerR + (radius - innerR) * t;
+    final angle = startAngle + direction * 2 * math.pi * safeTurns * t;
+    points.add(Point(
+      center.x + math.cos(angle) * r,
+      center.y + math.sin(angle) * r,
+    ));
+  }
+  final nodes = <AnchorNode>[];
+  for (var i = 0; i < points.length; i++) {
+    final cur = points[i];
+    if (i == 0) {
+      final next = points[i + 1];
+      final dx = next.x - cur.x;
+      final dy = next.y - cur.y;
+      final len = math.sqrt(dx * dx + dy * dy);
+      final handle = len / 3;
+      nodes.add(AnchorNode(
+        id: uid('n'),
+        x: cur.x,
+        y: cur.y,
+        outHandle: len > 1e-6
+            ? Point(dx / len * handle, dy / len * handle)
+            : null,
+        mode: NodeHandleMode.smooth,
+      ));
+      continue;
+    }
+    if (i == points.length - 1) {
+      final prev = points[i - 1];
+      final dx = cur.x - prev.x;
+      final dy = cur.y - prev.y;
+      final len = math.sqrt(dx * dx + dy * dy);
+      final handle = len / 3;
+      nodes.add(AnchorNode(
+        id: uid('n'),
+        x: cur.x,
+        y: cur.y,
+        inHandle: len > 1e-6
+            ? Point(-dx / len * handle, -dy / len * handle)
+            : null,
+        mode: NodeHandleMode.smooth,
+      ));
+      continue;
+    }
+    final prev = points[i - 1];
+    final next = points[i + 1];
+    final dx = next.x - prev.x;
+    final dy = next.y - prev.y;
+    final len = math.sqrt(dx * dx + dy * dy);
+    final ux = len > 1e-6 ? dx / len : 1.0;
+    final uy = len > 1e-6 ? dy / len : 0.0;
+    final inLen = dist(prev, cur) / 3;
+    final outLen = dist(cur, next) / 3;
+    nodes.add(AnchorNode(
+      id: uid('n'),
+      x: cur.x,
+      y: cur.y,
+      inHandle: Point(-ux * inLen, -uy * inLen),
+      outHandle: Point(ux * outLen, uy * outLen),
+      mode: NodeHandleMode.smooth,
+    ));
+  }
+  return nodes;
+}
+
+({List<AnchorNode> nodes, List<SubPath> subpaths, int layerCount})
+    buildSpiralPathData({
+  required Point center,
+  required double radius,
+  required int layers,
+  required double layerDistance,
+  required double innerRatio,
+  required double turns,
+  required double startAngle,
+  required bool clockwise,
+}) {
+  final safeLayers = layers.clamp(1, 8);
+  final layerCount = math.min(safeLayers, math.max(1, radius ~/ 3));
+  List<AnchorNode>? mainNodes;
+  final extraContours = <SubPath>[];
+  for (var layer = 0; layer < layerCount; layer++) {
+    final layerRadius =
+        radius - (layerCount - 1 - layer) * layerDistance;
+    if (layerRadius <= 2 && mainNodes != null) continue;
+    final nodes = buildSpiralNodes(
+      center: center,
+      radius: math.max(2.0, layerRadius),
+      innerRatio: innerRatio,
+      turns: turns,
+      startAngle: startAngle,
+      clockwise: clockwise,
+    );
+    if (mainNodes == null) {
+      mainNodes = nodes;
+    } else {
+      extraContours.add(SubPath(nodes: nodes, closed: false));
+    }
+  }
+  return (
+    nodes: mainNodes ?? const <AnchorNode>[],
+    subpaths: extraContours,
+    layerCount: layerCount,
+  );
+}
+
 List<Point> getPolygonVertices(PolygonObject obj) {
   final pts = <Point>[];
   final totalPoints = obj.isStar ? obj.sides * 2 : obj.sides;
-  final startAngle = -math.pi / 2 + obj.rotation * math.pi / 180;
+  final baseAngle = -math.pi / 2;
+  final rotationRad = obj.rotation * math.pi / 180;
+  final cosR = math.cos(rotationRad);
+  final sinR = math.sin(rotationRad);
+  final shearTan = math.tan(obj.shear * math.pi / 180);
   for (var i = 0; i < totalPoints; i++) {
     final r = obj.isStar && i.isOdd ? obj.innerRadius : obj.radius;
-    final angle = startAngle + i * math.pi * 2 / totalPoints;
-    pts.add(Point(obj.cx + math.cos(angle) * r, obj.cy + math.sin(angle) * r));
+    final angle = baseAngle + i * math.pi * 2 / totalPoints;
+    var lx = math.cos(angle) * r;
+    var ly = math.sin(angle) * r;
+    if (obj.flipX) lx = -lx;
+    if (obj.flipY) ly = -ly;
+    if (shearTan != 0) lx = lx + shearTan * ly;
+    final rx = lx * cosR - ly * sinR;
+    final ry = lx * sinR + ly * cosR;
+    pts.add(Point(obj.cx + rx, obj.cy + ry));
   }
   return pts;
 }
@@ -582,60 +772,96 @@ BoundingBox getObjectBounds(VectorObject obj) {
   if (obj is RectObject) {
     final cx = obj.x + obj.width / 2;
     final cy = obj.y + obj.height / 2;
-    if (obj.rotation == 0) {
+    if (obj.rotation == 0 && obj.shear == 0) {
       return BoundingBox(obj.x, obj.y, obj.width, obj.height);
     }
+    final center = Point(cx, cy);
     return boxFromCorners([
       Point(obj.x, obj.y),
       Point(obj.x + obj.width, obj.y),
       Point(obj.x + obj.width, obj.y + obj.height),
       Point(obj.x, obj.y + obj.height),
-    ].map((c) => rotatePoint(c, Point(cx, cy), obj.rotation)).toList());
+    ]
+        .map((c) => applyObjectTransform(
+              c,
+              center,
+              rotation: obj.rotation,
+              shear: obj.shear,
+              flipX: obj.flipX,
+              flipY: obj.flipY,
+            ))
+        .toList());
   }
 
   if (obj is ImageObject) {
     final cx = obj.x + obj.width / 2;
     final cy = obj.y + obj.height / 2;
-    if (obj.rotation == 0) {
+    if (obj.rotation == 0 && obj.shear == 0) {
       return BoundingBox(obj.x, obj.y, obj.width, obj.height);
     }
+    final center = Point(cx, cy);
     return boxFromCorners([
       Point(obj.x, obj.y),
       Point(obj.x + obj.width, obj.y),
       Point(obj.x + obj.width, obj.y + obj.height),
       Point(obj.x, obj.y + obj.height),
-    ].map((c) => rotatePoint(c, Point(cx, cy), obj.rotation)).toList());
+    ]
+        .map((c) => applyObjectTransform(
+              c,
+              center,
+              rotation: obj.rotation,
+              shear: obj.shear,
+              flipX: obj.flipX,
+              flipY: obj.flipY,
+            ))
+        .toList());
   }
 
   if (obj is TextObject) {
     final layout = layoutTextObject(obj);
     final cx = obj.x + layout.boxWidth / 2;
     final cy = obj.y + layout.boxHeight / 2;
-    if (obj.rotation == 0) {
+    if (obj.rotation == 0 && obj.shear == 0) {
       return BoundingBox(obj.x, obj.y, layout.boxWidth, layout.boxHeight);
     }
+    final center = Point(cx, cy);
     return boxFromCorners([
       Point(obj.x, obj.y),
       Point(obj.x + layout.boxWidth, obj.y),
       Point(obj.x + layout.boxWidth, obj.y + layout.boxHeight),
       Point(obj.x, obj.y + layout.boxHeight),
-    ].map((c) => rotatePoint(c, Point(cx, cy), obj.rotation)).toList());
+    ]
+        .map((c) => applyObjectTransform(
+              c,
+              center,
+              rotation: obj.rotation,
+              shear: obj.shear,
+              flipX: obj.flipX,
+              flipY: obj.flipY,
+            ))
+        .toList());
   }
 
   if (obj is EllipseObject) {
-    if (obj.rotation == 0) {
-      return BoundingBox(obj.cx - obj.rx, obj.cy - obj.ry, obj.rx * 2, obj.ry * 2);
+    if (obj.rotation == 0 && obj.shear == 0) {
+      return BoundingBox(
+          obj.cx - obj.rx, obj.cy - obj.ry, obj.rx * 2, obj.ry * 2);
     }
-    final rad = obj.rotation * math.pi / 180;
-    final cosValue = math.cos(rad);
-    final sinValue = math.sin(rad);
-    final ux = obj.rx * cosValue;
-    final uy = obj.rx * sinValue;
-    final vx = obj.ry * -sinValue;
-    final vy = obj.ry * cosValue;
-    final halfW = math.sqrt(ux * ux + vx * vx);
-    final halfH = math.sqrt(uy * uy + vy * vy);
-    return BoundingBox(obj.cx - halfW, obj.cy - halfH, halfW * 2, halfH * 2);
+    final center = Point(obj.cx, obj.cy);
+    final pts = <Point>[];
+    for (var i = 0; i < 32; i++) {
+      final angle = i * math.pi * 2 / 32;
+      pts.add(applyObjectTransform(
+        Point(obj.cx + math.cos(angle) * obj.rx,
+            obj.cy + math.sin(angle) * obj.ry),
+        center,
+        rotation: obj.rotation,
+        shear: obj.shear,
+        flipX: obj.flipX,
+        flipY: obj.flipY,
+      ));
+    }
+    return boxFromCorners(pts);
   }
 
   if (obj is PolygonObject) {
@@ -712,6 +938,14 @@ VectorObject translateObject(VectorObject obj, double dx, double dy) {
   }
   if (obj is GroupObject) return obj;
   final path = obj as PathObject;
+  final spiral = path.spiral;
+  SpiralMeta? shiftedSpiral;
+  if (spiral != null) {
+    shiftedSpiral = spiral.copyWith(
+      centerX: spiral.centerX + dx,
+      centerY: spiral.centerY + dy,
+    );
+  }
   List<AnchorNode> shift(List<AnchorNode> nodes) => nodes
       .map((n) => n.copyWith(x: n.x + dx, y: n.y + dy))
       .toList();
@@ -720,6 +954,8 @@ VectorObject translateObject(VectorObject obj, double dx, double dy) {
     subpaths: path.subpaths
         .map((sp) => sp.copyWith(nodes: shift(sp.nodes)))
         .toList(),
+    spiral: shiftedSpiral,
+    clearSpiral: spiral == null,
   );
 }
 
@@ -843,11 +1079,25 @@ VectorObject scaleObjectInBounds(
               : Point(n.outHandle!.x * sx, n.outHandle!.y * sy),
         );
       }).toList();
+  final spiral = path.spiral;
+  final spiralScale = (sx + sy) / 2;
+  SpiralMeta? mappedSpiral;
+  if (spiral != null) {
+    final mappedCenter = mapPt(Point(spiral.centerX, spiral.centerY));
+    mappedSpiral = spiral.copyWith(
+      centerX: mappedCenter.x,
+      centerY: mappedCenter.y,
+      radius: math.max(2.0, spiral.radius * spiralScale),
+      layerDistance: math.max(1.0, spiral.layerDistance * spiralScale),
+    );
+  }
   return path.copyWith(
     nodes: scaleNodes(path.nodes),
     subpaths: path.subpaths
         .map((sp) => sp.copyWith(nodes: scaleNodes(sp.nodes)))
         .toList(),
+    spiral: mappedSpiral,
+    clearSpiral: spiral == null,
   );
 }
 
@@ -877,11 +1127,27 @@ VectorObject flipObject(VectorObject obj, {required bool horizontal, Point? cent
                     horizontal ? n.outHandle!.y : -n.outHandle!.y),
           );
         }).toList();
+    final spiral = obj.spiral;
+    SpiralMeta? flippedSpiral;
+    if (spiral != null) {
+      final nCenter = flipPt(Point(spiral.centerX, spiral.centerY));
+      final nextAngle = horizontal
+          ? math.pi - spiral.startAngle
+          : -spiral.startAngle;
+      flippedSpiral = spiral.copyWith(
+        centerX: nCenter.x,
+        centerY: nCenter.y,
+        startAngle: nextAngle,
+        clockwise: !spiral.clockwise,
+      );
+    }
     return obj.copyWith(
       nodes: flipNodes(obj.nodes),
       subpaths: obj.subpaths
           .map((sp) => sp.copyWith(nodes: flipNodes(sp.nodes)))
           .toList(),
+      spiral: flippedSpiral,
+      clearSpiral: spiral == null,
     );
   }
   if (obj is LineObject) {
@@ -895,34 +1161,45 @@ VectorObject flipObject(VectorObject obj, {required bool horizontal, Point? cent
       x: nCenter.x - obj.width / 2,
       y: nCenter.y - obj.height / 2,
       rotation: -obj.rotation,
+      shear: -obj.shear,
+      flipX: horizontal ? !obj.flipX : obj.flipX,
+      flipY: horizontal ? obj.flipY : !obj.flipY,
     );
   }
   if (obj is EllipseObject) {
     final nCenter = flipPt(Point(obj.cx, obj.cy));
-    return obj.copyWith(cx: nCenter.x, cy: nCenter.y, rotation: -obj.rotation);
+    return obj.copyWith(
+      cx: nCenter.x,
+      cy: nCenter.y,
+      rotation: -obj.rotation,
+      shear: -obj.shear,
+      flipX: horizontal ? !obj.flipX : obj.flipX,
+      flipY: horizontal ? obj.flipY : !obj.flipY,
+    );
   }
   if (obj is PolygonObject) {
     final nCenter = flipPt(Point(obj.cx, obj.cy));
-    return obj.copyWith(cx: nCenter.x, cy: nCenter.y, rotation: -obj.rotation);
+    return obj.copyWith(
+      cx: nCenter.x,
+      cy: nCenter.y,
+      rotation: -obj.rotation,
+      shear: -obj.shear,
+      flipX: horizontal ? !obj.flipX : obj.flipX,
+      flipY: horizontal ? obj.flipY : !obj.flipY,
+    );
   }
   if (obj is TextObject) {
     final layout = layoutTextObject(obj);
     final nCenter = flipPt(
       Point(obj.x + layout.boxWidth / 2, obj.y + layout.boxHeight / 2),
     );
-    var nextAlign = obj.textAlign;
-    if (horizontal) {
-      nextAlign = obj.textAlign == TextAlignType.left
-          ? TextAlignType.right
-          : obj.textAlign == TextAlignType.right
-              ? TextAlignType.left
-              : TextAlignType.center;
-    }
     return obj.copyWith(
       x: nCenter.x - layout.boxWidth / 2,
       y: nCenter.y - layout.boxHeight / 2,
-      textAlign: nextAlign,
       rotation: -obj.rotation,
+      shear: -obj.shear,
+      flipX: horizontal ? !obj.flipX : obj.flipX,
+      flipY: horizontal ? obj.flipY : !obj.flipY,
     );
   }
   if (obj is ImageObject) {
@@ -930,9 +1207,10 @@ VectorObject flipObject(VectorObject obj, {required bool horizontal, Point? cent
     return obj.copyWith(
       x: nCenter.x - obj.width / 2,
       y: nCenter.y - obj.height / 2,
+      rotation: -obj.rotation,
+      shear: -obj.shear,
       flipX: horizontal ? !obj.flipX : obj.flipX,
       flipY: horizontal ? obj.flipY : !obj.flipY,
-      rotation: -obj.rotation,
     );
   }
   return obj;
@@ -998,11 +1276,24 @@ VectorObject rotateObjectBy(VectorObject obj, Point center, double deltaDeg) {
               : rotateVector(n.outHandle!, deltaDeg),
         );
       }).toList();
+  final spiral = path.spiral;
+  SpiralMeta? rotatedSpiral;
+  if (spiral != null) {
+    final centerPoint = Point(spiral.centerX, spiral.centerY);
+    final movedCenter = rotatePoint(centerPoint, center, deltaDeg);
+    rotatedSpiral = spiral.copyWith(
+      centerX: movedCenter.x,
+      centerY: movedCenter.y,
+      startAngle: spiral.startAngle + deltaDeg * math.pi / 180,
+    );
+  }
   return path.copyWith(
     nodes: rotateNodes(path.nodes),
     subpaths: path.subpaths
         .map((sp) => sp.copyWith(nodes: rotateNodes(sp.nodes)))
         .toList(),
+    spiral: rotatedSpiral,
+    clearSpiral: spiral == null,
   );
 }
 
@@ -1029,6 +1320,92 @@ double _distanceToSegment(Point p, Point a, Point b) {
   return dist(p, Point(a.x + t * dx, a.y + t * dy));
 }
 
+List<Point> _sampleContourPolygon(List<AnchorNode> nodes, bool closed) {
+  final poly = <Point>[];
+  if (nodes.length < 2) return poly;
+  final segCount = closed ? nodes.length : nodes.length - 1;
+  for (var i = 0; i < segCount; i++) {
+    final pts = getSegmentControlPoints(
+      nodes[i],
+      nodes[(i + 1) % nodes.length],
+    );
+    for (var s = 0; s < 10; s++) {
+      poly.add(evaluateCubic(pts[0], pts[1], pts[2], pts[3], s / 10));
+    }
+  }
+  if (poly.isEmpty) return poly;
+  // Ensure the implicit closing edge is represented for open contours too.
+  poly.add(nodes[(segCount) % nodes.length].point);
+  return poly;
+}
+
+/// Returns true when [pt] falls inside the area that a fill would paint for
+/// [obj], even if the object is currently unfilled or its path is open.
+bool hitTestFillRegion(
+  VectorObject obj,
+  Point pt, {
+  double hitTolerance = 10,
+}) {
+  if (obj is GroupObject || obj is ImageObject) return false;
+  if (hitTestObject(obj, pt, hitTolerance: hitTolerance)) return true;
+
+  if (obj is RectObject) {
+    final cx = obj.x + obj.width / 2;
+    final cy = obj.y + obj.height / 2;
+    final local = inverseObjectTransform(
+      pt,
+      Point(cx, cy),
+      rotation: obj.rotation,
+      shear: obj.shear,
+      flipX: obj.flipX,
+      flipY: obj.flipY,
+    );
+    return local.x >= obj.x &&
+        local.x <= obj.x + obj.width &&
+        local.y >= obj.y &&
+        local.y <= obj.y + obj.height;
+  }
+  if (obj is EllipseObject) {
+    final center = Point(obj.cx, obj.cy);
+    final local = inverseObjectTransform(
+      pt,
+      center,
+      rotation: obj.rotation,
+      shear: obj.shear,
+      flipX: obj.flipX,
+      flipY: obj.flipY,
+    );
+    final rx = math.max(1.0, obj.rx);
+    final ry = math.max(1.0, obj.ry);
+    final norm = math.sqrt(
+      math.pow((local.x - obj.cx) / rx, 2) +
+          math.pow((local.y - obj.cy) / ry, 2),
+    );
+    return norm <= 1.0;
+  }
+  if (obj is PolygonObject) {
+    return _pointInPolygon(pt, getPolygonVertices(obj));
+  }
+  if (obj is PathObject) {
+    final contours = [
+      (nodes: obj.nodes, closed: obj.closed),
+      ...obj.subpaths.map((s) => (nodes: s.nodes, closed: s.closed)),
+    ];
+    var insideCount = 0;
+    for (final contour in contours) {
+      if (contour.nodes.length < 2) continue;
+      final poly = _sampleContourPolygon(contour.nodes, contour.closed);
+      if (poly.length >= 3 && _pointInPolygon(pt, poly)) insideCount += 1;
+    }
+    if (insideCount == 0) return false;
+    if (obj.fillRule == 'evenodd') return insideCount.isOdd;
+    return true;
+  }
+  // Text is already hit-tested by its bounding box above. Lines and other
+  // objects without an enclosed region keep the stroke-only hit behavior.
+  return false;
+}
+
 bool hitTestObject(VectorObject obj, Point pt, {double hitTolerance = 10}) {
   if (obj is GroupObject) return false;
   final style = obj.style;
@@ -1040,7 +1417,15 @@ bool hitTestObject(VectorObject obj, Point pt, {double hitTolerance = 10}) {
   if (obj is RectObject) {
     final cx = obj.x + obj.width / 2;
     final cy = obj.y + obj.height / 2;
-    final local = rotatePoint(pt, Point(cx, cy), -obj.rotation);
+    final center = Point(cx, cy);
+    final local = inverseObjectTransform(
+      pt,
+      center,
+      rotation: obj.rotation,
+      shear: obj.shear,
+      flipX: obj.flipX,
+      flipY: obj.flipY,
+    );
     final inX = local.x >= obj.x - strokeTol && local.x <= obj.x + obj.width + strokeTol;
     final inY = local.y >= obj.y - strokeTol && local.y <= obj.y + obj.height + strokeTol;
     if (!inX || !inY) return false;
@@ -1053,7 +1438,15 @@ bool hitTestObject(VectorObject obj, Point pt, {double hitTolerance = 10}) {
   }
 
   if (obj is EllipseObject) {
-    final local = rotatePoint(pt, Point(obj.cx, obj.cy), -obj.rotation);
+    final center = Point(obj.cx, obj.cy);
+    final local = inverseObjectTransform(
+      pt,
+      center,
+      rotation: obj.rotation,
+      shear: obj.shear,
+      flipX: obj.flipX,
+      flipY: obj.flipY,
+    );
     final rx = math.max(1.0, obj.rx);
     final ry = math.max(1.0, obj.ry);
     final norm = math.sqrt(
@@ -1086,7 +1479,14 @@ bool hitTestObject(VectorObject obj, Point pt, {double hitTolerance = 10}) {
     final layout = layoutTextObject(obj);
     final cx = obj.x + layout.boxWidth / 2;
     final cy = obj.y + layout.boxHeight / 2;
-    final local = rotatePoint(pt, Point(cx, cy), -obj.rotation);
+    final local = inverseObjectTransform(
+      pt,
+      Point(cx, cy),
+      rotation: obj.rotation,
+      shear: obj.shear,
+      flipX: obj.flipX,
+      flipY: obj.flipY,
+    );
     return local.x >= obj.x - hitTolerance &&
         local.x <= obj.x + layout.boxWidth + hitTolerance &&
         local.y >= obj.y - hitTolerance &&
@@ -1096,7 +1496,14 @@ bool hitTestObject(VectorObject obj, Point pt, {double hitTolerance = 10}) {
   if (obj is ImageObject) {
     final cx = obj.x + obj.width / 2;
     final cy = obj.y + obj.height / 2;
-    final local = rotatePoint(pt, Point(cx, cy), -obj.rotation);
+    final local = inverseObjectTransform(
+      pt,
+      Point(cx, cy),
+      rotation: obj.rotation,
+      shear: obj.shear,
+      flipX: obj.flipX,
+      flipY: obj.flipY,
+    );
     return local.x >= obj.x - strokeTol &&
         local.x <= obj.x + obj.width + strokeTol &&
         local.y >= obj.y - strokeTol &&
@@ -1121,18 +1528,9 @@ bool hitTestObject(VectorObject obj, Point pt, {double hitTolerance = 10}) {
   if (style.fillEnabled) {
     var insideCount = 0;
     for (final contour in contours) {
-      if (!contour.closed || contour.nodes.length < 2) continue;
-      final poly = <Point>[];
-      for (var i = 0; i < contour.nodes.length; i++) {
-        final pts = getSegmentControlPoints(
-          contour.nodes[i],
-          contour.nodes[(i + 1) % contour.nodes.length],
-        );
-        for (var s = 0; s < 10; s++) {
-          poly.add(evaluateCubic(pts[0], pts[1], pts[2], pts[3], s / 10));
-        }
-      }
-      if (_pointInPolygon(pt, poly)) insideCount += 1;
+      if (contour.nodes.length < 2) continue;
+      final poly = _sampleContourPolygon(contour.nodes, contour.closed);
+      if (poly.length >= 3 && _pointInPolygon(pt, poly)) insideCount += 1;
     }
     if (path.fillRule == 'evenodd') return insideCount.isOdd;
     return insideCount > 0;

@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/boolean_ops.dart';
+import '../core/brush_engine.dart';
 import '../core/font_manager.dart';
 import '../core/group_mask.dart';
 import '../core/renderer.dart' show resolvedGradient, parseColor;
@@ -13,9 +14,13 @@ import '../models/vector.dart';
 import '../state/studio_controller.dart';
 import 'boolean_icon.dart';
 import 'font_catalog_dialog.dart';
+import 'image_fill_controls.dart';
 import 'rename_dialog.dart';
+import 'spiral_icon.dart';
 import 'text_edit_dialog.dart';
 import 'touch_pulse.dart';
+import 'trace_image_dialog.dart';
+import 'transform_panel.dart';
 
 const _panel = Color(0xFF191C23);
 const _accent = Color(0xFF4F7DF3);
@@ -743,9 +748,12 @@ class _InspectorPanelState extends State<InspectorPanel> {
         if (c.activeTool == ToolId.text && single is! TextObject)
           _buildTextToolDefaults(),
         if (c.activeTool == ToolId.pencil) _buildPencilOptions(),
+        if (c.activeTool == ToolId.brush) _buildBrushOptions(),
         if ((c.activeTool == ToolId.polygon || c.activeTool == ToolId.star) &&
             single == null)
           _buildPolygonToolDefaults(),
+        if (c.activeTool == ToolId.spiral && single == null)
+          _buildSpiralToolDefaults(),
         if (single is ImageObject) _buildImageProperties(single),
         if (single is RectObject) _buildRectProperties(single),
         if (single is PolygonObject) _buildPolygonProperties(single),
@@ -832,13 +840,22 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 if (style.fillEnabled) ...[
                   const SizedBox(height: 12),
                   _SegmentedGrid(
-                    columns: 4,
+                    columns: 5,
                     selectedLabelStyle: true,
                     items: [
                       (
                         'Solid',
                         fillType == FillType.solid,
                         () => c.updateActiveStyle(fillType: FillType.solid),
+                      ),
+                      (
+                        'Image',
+                        fillType == FillType.image,
+                        () => c.updateActiveStyle(
+                          fillType: FillType.image,
+                          fillEnabled: true,
+                          clearGradient: true,
+                        ),
                       ),
                       (
                         'Linear',
@@ -887,6 +904,12 @@ class _InspectorPanelState extends State<InspectorPanel> {
                         ),
                       ],
                     )
+                  else if (fillType == FillType.image)
+                    ImageFillControls(
+                      key: const ValueKey('inspector-image-fill-controls'),
+                      controller: c,
+                      showUseSelected: true,
+                    )
                   else ...[
                     _GradientStrip(
                       stops: sortedStops,
@@ -896,15 +919,19 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        Text(
-                          'Stops (${sortedStops.length})',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: _slate400,
-                            fontFamily: 'Plus Jakarta Sans',
+                        Expanded(
+                          child: Text(
+                            'Stops (${sortedStops.length})',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: _slate400,
+                              fontFamily: 'Plus Jakarta Sans',
+                            ),
                           ),
                         ),
-                        const Spacer(),
+                        const SizedBox(width: 5),
                         _SmallPillButton(
                           icon: LucideIcons.plus,
                           label: 'Add',
@@ -1350,8 +1377,316 @@ class _InspectorPanelState extends State<InspectorPanel> {
           ),
         ),
 
+        _buildEffectsSection(style),
+
+        if (single != null && single is! GroupObject)
+          _DividedSection(
+            child: _SectionActionButton(
+              key: const ValueKey('stroke-to-curve'),
+              icon: LucideIcons.spline,
+              label: 'Stroke to Curve',
+              disabled: !single.style.strokeEnabled ||
+                  single.style.strokeWidth <= 0,
+              onTap: c.expandSelectedStrokeToCurve,
+            ),
+          ),
+
         if (single != null) _buildArrangeSection(single),
       ],
+    );
+  }
+
+  String _effectLabel(EffectKind kind) => switch (kind) {
+        EffectKind.glowOuter => 'Outer Glow',
+        EffectKind.glowInner => 'Inner Glow',
+        EffectKind.shadowOuter => 'Outer Shadow',
+        EffectKind.shadowInner => 'Inner Shadow',
+        EffectKind.blurGaussian => 'Gaussian Blur',
+        EffectKind.blurMotion => 'Motion Blur',
+      };
+
+  Widget _buildEffectsSection(ObjectStyle style) {
+    void updateEffect(
+      int index,
+      ObjectEffect Function(ObjectEffect current) updater,
+    ) {
+      final next = [...style.effects];
+      next[index] = updater(next[index]);
+      c.updateActiveStyle(effects: next);
+    }
+
+    void addEffect(EffectKind kind) {
+      final isGlow = kind == EffectKind.glowOuter ||
+          kind == EffectKind.glowInner;
+      final isShadow = kind == EffectKind.shadowOuter ||
+          kind == EffectKind.shadowInner;
+      final isBlur =
+          kind == EffectKind.blurGaussian || kind == EffectKind.blurMotion;
+      final effect = ObjectEffect(
+        id: 'fx_${DateTime.now().microsecondsSinceEpoch}',
+        kind: kind,
+        color: isGlow
+            ? '#7DA2FF'
+            : isShadow
+                ? '#000000'
+                : '#FFFFFF',
+        opacity: isBlur
+            ? 0.8
+            : isGlow
+                ? 0.65
+                : 0.45,
+        radius: isBlur ? 8 : 14,
+        offsetX: isShadow ? 4 : 0,
+        offsetY: isShadow ? 6 : 0,
+        angle: 0,
+      );
+      c.updateActiveStyle(effects: [...style.effects, effect]);
+    }
+
+    final addRows = <List<EffectKind>>[
+      [EffectKind.glowOuter, EffectKind.glowInner],
+      [EffectKind.shadowOuter, EffectKind.shadowInner],
+      [EffectKind.blurGaussian, EffectKind.blurMotion],
+    ];
+
+    return _DividedSection(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Row(
+            children: [
+              Icon(LucideIcons.sparkles, size: 15, color: _accentSoft),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Effects',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: _slate300,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (var r = 0; r < addRows.length; r++) ...[
+            Row(
+              children: [
+                for (var i = 0; i < addRows[r].length; i++) ...[
+                  Expanded(
+                    child: InkWell(
+                      key: ValueKey(
+                        'effect-add-${addRows[r][i].name}',
+                      ),
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => addEffect(addRows[r][i]),
+                      child: Container(
+                        height: 34,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: const Color(0x14FFFFFF),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0x1AFFFFFF)),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(
+                              LucideIcons.plus,
+                              size: 12,
+                              color: _accentSoft,
+                            ),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                _effectLabel(addRows[r][i]),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: _slate300,
+                                  fontFamily: 'Plus Jakarta Sans',
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (i < addRows[r].length - 1) const SizedBox(width: 6),
+                ],
+              ],
+            ),
+            if (r < addRows.length - 1) const SizedBox(height: 6),
+          ],
+          if (style.effects.isEmpty) ...[
+            const SizedBox(height: 10),
+            const Text(
+              'Add glow, inner/outer shadow, or blur effects to this object.',
+              style: TextStyle(
+                fontSize: 10.5,
+                color: _slate400,
+                fontFamily: 'Plus Jakarta Sans',
+              ),
+            ),
+          ] else ...[
+            const SizedBox(height: 10),
+            for (var index = 0; index < style.effects.length; index++) ...[
+              Builder(
+                builder: (context) {
+                  final effect = style.effects[index];
+                  final showOffset = !effect.isBlur;
+                  return Container(
+                    padding: const EdgeInsets.all(9),
+                    margin: const EdgeInsets.only(bottom: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0x33000000),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0x14FFFFFF)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _effectLabel(effect.kind),
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: _slate300,
+                                  fontFamily: 'Plus Jakarta Sans',
+                                ),
+                              ),
+                            ),
+                            _ObjectRowButton(
+                              key: ValueKey('effect-remove-${effect.id}'),
+                              icon: LucideIcons.x,
+                              color: _slate400,
+                              tooltip: 'Remove effect',
+                              onTap: () {
+                                final next = [...style.effects]
+                                  ..removeAt(index);
+                                c.updateActiveStyle(effects: next);
+                              },
+                            ),
+                          ],
+                        ),
+                        if (!effect.isBlur) ...[
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              _ColorPreviewSquare(
+                                color: effect.color,
+                                opacity: effect.opacity,
+                                size: 32,
+                                onChanged: (hex) => updateEffect(
+                                  index,
+                                  (e) => e.copyWith(color: hex),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _SwatchGrid(
+                                  colors: _swatches,
+                                  selected: effect.color.toUpperCase(),
+                                  itemHeight: 26,
+                                  onTap: (hex) => updateEffect(
+                                    index,
+                                    (e) => e.copyWith(color: hex),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                        const SizedBox(height: 6),
+                        _ValueSlider(
+                          label:
+                              effect.isBlur ? 'Blur Amount' : 'Effect Radius',
+                          small: true,
+                          value: effect.radius.clamp(0, 64),
+                          min: 0,
+                          max: 64,
+                          display: '${effect.radius.round()}px',
+                          onChanged: (v) => updateEffect(
+                            index,
+                            (e) => e.copyWith(radius: v),
+                          ),
+                        ),
+                        _ValueSlider(
+                          label: 'Effect Opacity',
+                          small: true,
+                          value: effect.opacity.clamp(0, 1),
+                          min: 0,
+                          max: 1,
+                          display: '${(effect.opacity * 100).round()}%',
+                          onChanged: (v) => updateEffect(
+                            index,
+                            (e) => e.copyWith(opacity: v),
+                          ),
+                        ),
+                        if (showOffset)
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _ValueSlider(
+                                  label: 'Offset X',
+                                  small: true,
+                                  value: effect.offsetX.clamp(-64, 64),
+                                  min: -64,
+                                  max: 64,
+                                  display: '${effect.offsetX.round()}px',
+                                  onChanged: (v) => updateEffect(
+                                    index,
+                                    (e) => e.copyWith(offsetX: v),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: _ValueSlider(
+                                  label: 'Offset Y',
+                                  small: true,
+                                  value: effect.offsetY.clamp(-64, 64),
+                                  min: -64,
+                                  max: 64,
+                                  display: '${effect.offsetY.round()}px',
+                                  onChanged: (v) => updateEffect(
+                                    index,
+                                    (e) => e.copyWith(offsetY: v),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        if (effect.kind == EffectKind.blurMotion)
+                          _ValueSlider(
+                            label: 'Motion Angle',
+                            small: true,
+                            value: effect.angle.clamp(0, 360),
+                            min: 0,
+                            max: 360,
+                            display: '${effect.angle.round()}°',
+                            onChanged: (v) => updateEffect(
+                              index,
+                              (e) => e.copyWith(angle: v),
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ],
+          ],
+        ],
+      ),
     );
   }
 
@@ -1410,6 +1745,15 @@ class _InspectorPanelState extends State<InspectorPanel> {
               ],
             ],
           ),
+          if (c.canCreateTextOnPath) ...[
+            const SizedBox(height: 8),
+            _SectionActionButton(
+              key: const ValueKey('text-follow-shape'),
+              icon: LucideIcons.type,
+              label: 'Text Follow Shape Path',
+              onTap: c.createTextOnPath,
+            ),
+          ],
           if (!canGroup) ...[
             const SizedBox(height: 8),
             const Text(
@@ -1505,6 +1849,94 @@ class _InspectorPanelState extends State<InspectorPanel> {
     );
   }
 
+  Widget _buildSpiralToolDefaults() {
+    return _DividedSection(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Row(
+            children: [
+              SpiralIcon(size: 15, color: _accentSoft),
+              SizedBox(width: 8),
+              Text(
+                'Spiral Options',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: _slate300,
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          _ValueSlider(
+            label: 'Turns',
+            value: c.spiralTurns.clamp(0.25, 24),
+            min: 0.25,
+            max: 24,
+            display: c.spiralTurns.toStringAsFixed(
+              c.spiralTurns % 1 == 0 ? 0 : 1,
+            ),
+            emphasized: true,
+            onChanged: c.setSpiralTurns,
+          ),
+          _ValueSlider(
+            label: 'Inner Radius',
+            value: c.spiralInnerRatio.clamp(0, 0.95),
+            min: 0,
+            max: 0.95,
+            display: '${(c.spiralInnerRatio * 100).round()}%',
+            onChanged: c.setSpiralInnerRatio,
+          ),
+          _ValueSlider(
+            label: 'Number of Spiral Layers',
+            value: c.spiralLayers.toDouble().clamp(1, 8),
+            min: 1,
+            max: 8,
+            display: '${c.spiralLayers}',
+            emphasized: true,
+            onChanged: (v) => c.setSpiralLayers(v.round()),
+          ),
+          _ValueSlider(
+            label: 'Distance Between Layers',
+            value: c.spiralLayerDistance.clamp(1, 80),
+            min: 1,
+            max: 80,
+            display: '${c.spiralLayerDistance.round()}px',
+            onChanged: c.setSpiralLayerDistance,
+          ),
+          const SizedBox(height: 4),
+          _SegmentedGrid(
+            columns: 2,
+            selectedLabelStyle: true,
+            items: [
+              (
+                'Clockwise',
+                c.spiralClockwise,
+                () => c.setSpiralClockwise(true),
+              ),
+              (
+                'Counter-clockwise',
+                !c.spiralClockwise,
+                () => c.setSpiralClockwise(false),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Drag on canvas from center outward to draw the spiral.',
+            style: TextStyle(
+              fontSize: 10.5,
+              color: _slate400,
+              fontFamily: 'Plus Jakarta Sans',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildPencilOptions() {
     return _DividedSection(
       child: _ValueSlider(
@@ -1515,6 +1947,236 @@ class _InspectorPanelState extends State<InspectorPanel> {
         display: '${c.pencilSmoothing.toStringAsFixed(c.pencilSmoothing % 1 == 0 ? 0 : 1)}px',
         emphasized: true,
         onChanged: c.setPencilSmoothing,
+      ),
+    );
+  }
+
+  Widget _buildBrushOptions() {
+    const icons = <BrushType, IconData>{
+      BrushType.ink: LucideIcons.penLine,
+      BrushType.marker: LucideIcons.paintbrush,
+      BrushType.highlighter: LucideIcons.highlighter,
+      BrushType.calligraphy: LucideIcons.feather,
+      BrushType.taper: LucideIcons.penTool,
+      BrushType.chalk: LucideIcons.pencil,
+      BrushType.watercolor: LucideIcons.droplets,
+      BrushType.dotted: LucideIcons.ellipsis,
+      BrushType.custom: LucideIcons.image,
+    };
+    final style = c.activeStyle;
+    return _DividedSection(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(LucideIcons.brush, size: 15, color: _accentSoft),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Brush Library',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: _slate300,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ),
+              Text(
+                c.activeBrush == BrushType.custom
+                    ? c.customBrushName
+                    : brushTypeLabel(c.activeBrush),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: _slate400,
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          GridView.count(
+            crossAxisCount: 4,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 6,
+            crossAxisSpacing: 6,
+            childAspectRatio: 0.92,
+            children: [
+              for (final type in BrushType.values.where(
+                (t) => t != BrushType.custom || c.customBrushSrc != null,
+              ))
+                InkWell(
+                  key: ValueKey('brush-option-${type.name}'),
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () {
+                    c.setActiveBrush(type);
+                    c.showToast('${brushTypeLabel(type)} brush');
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: c.activeBrush == type
+                          ? const Color(0x334F7DF3)
+                          : const Color(0x0DFFFFFF),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: c.activeBrush == type
+                            ? const Color(0xFF7DA2FF)
+                            : const Color(0x14FFFFFF),
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          icons[type] ?? LucideIcons.brush,
+                          size: 18,
+                          color: c.activeBrush == type
+                              ? Colors.white
+                              : _slate300,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          brushTypeLabel(type),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: c.activeBrush == type
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                            color: c.activeBrush == type
+                                ? Colors.white
+                                : _slate400,
+                            fontFamily: 'Plus Jakarta Sans',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _SectionActionButton(
+                  key: const ValueKey('brush-import-image'),
+                  icon: LucideIcons.imagePlus,
+                  label: c.customBrushSrc == null
+                      ? 'Import Image Brush'
+                      : 'Replace Brush Image',
+                  onTap: c.createCustomBrushFromImage,
+                ),
+              ),
+              if (c.selectedObject is ImageObject) ...[
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _SectionActionButton(
+                    key: const ValueKey('brush-use-selected-image'),
+                    icon: LucideIcons.image,
+                    label: 'Use Selected Image',
+                    onTap: c.createCustomBrushFromSelectedImage,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          if (c.activeBrush == BrushType.custom &&
+              c.customBrushSrc != null) ...[
+            const SizedBox(height: 10),
+            _ValueSlider(
+              label: 'Brush Spacing',
+              small: true,
+              value: c.customBrushSpacing.clamp(0.05, 1.5),
+              min: 0.05,
+              max: 1.5,
+              display: '${(c.customBrushSpacing * 100).round()}%',
+              onChanged: c.setCustomBrushSpacing,
+            ),
+            const SizedBox(height: 4),
+            _SegmentedGrid(
+              columns: 2,
+              items: [
+                (
+                  'Rotate with Stroke',
+                  c.customBrushFollowStroke,
+                  () => c.setCustomBrushFollowStroke(true),
+                ),
+                (
+                  'Fixed Angle',
+                  !c.customBrushFollowStroke,
+                  () => c.setCustomBrushFollowStroke(false),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '${c.customBrushName} uses its original image colors',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 10.5,
+                color: _slate400,
+                fontFamily: 'Plus Jakarta Sans',
+              ),
+            ),
+          ],
+          if (c.activeBrush != BrushType.custom ||
+              c.customBrushSrc == null) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                _ColorPreviewSquare(
+                  color: style.strokeColor,
+                  opacity: style.strokeOpacity,
+                  onChanged: (hex) => c.updateActiveStyle(strokeColor: hex),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _SwatchGrid(
+                    colors: _swatches,
+                    selected: style.strokeColor.toUpperCase(),
+                    itemHeight: 28,
+                    onTap: (hex) => c.updateActiveStyle(strokeColor: hex),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 10),
+          _ValueSlider(
+            label: 'Brush Size',
+            value: style.strokeWidth.clamp(1, 64),
+            min: 1,
+            max: 64,
+            display: '${style.strokeWidth.toStringAsFixed(style.strokeWidth < 10 ? 1 : 0)}px',
+            emphasized: true,
+            onChanged: (v) => c.updateActiveStyle(strokeWidth: v),
+          ),
+          _ValueSlider(
+            label: 'Brush Opacity',
+            value: style.strokeOpacity.clamp(0, 1),
+            min: 0,
+            max: 1,
+            display: '${(style.strokeOpacity * 100).round()}%',
+            onChanged: (v) => c.updateActiveStyle(strokeOpacity: v),
+          ),
+          _ValueSlider(
+            label: 'Brush Smoothing',
+            value: c.brushSmoothing.clamp(1, 14),
+            min: 1,
+            max: 14,
+            display:
+                '${c.brushSmoothing.toStringAsFixed(c.brushSmoothing % 1 == 0 ? 0 : 1)}px',
+            onChanged: c.setBrushSmoothing,
+          ),
+        ],
       ),
     );
   }
@@ -1610,6 +2272,17 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 10),
+          _SectionActionButton(
+            key: const ValueKey('trace-image'),
+            icon: LucideIcons.spline,
+            label: 'Trace Image to Vector',
+            onTap: () async {
+              final settings = await showTraceImageDialog(context);
+              if (settings == null) return;
+              await c.traceSelectedImage(settings);
+            },
           ),
           const SizedBox(height: 10),
           const Text(
@@ -1713,28 +2386,125 @@ class _InspectorPanelState extends State<InspectorPanel> {
   }
 
   Widget _buildPathProperties(PathObject obj) {
-    return Container(
-      padding: const EdgeInsets.only(bottom: 16),
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: Color(0x1AFFFFFF))),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              'Path (${obj.nodes.length} nodes)',
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: _slate300,
-                fontFamily: 'Plus Jakarta Sans',
-              ),
-            ),
+    final spiral = obj.spiral;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.only(bottom: 16),
+          margin: const EdgeInsets.only(bottom: 16),
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: Color(0x1AFFFFFF))),
           ),
-          _SmallPillButton(
-            label: obj.closed ? 'Open Path' : 'Close Path',
-            onTap: () => c.commitObjectChange(obj.copyWith(closed: !obj.closed)),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  spiral != null
+                      ? 'Spiral (${obj.nodes.length} nodes, ${obj.subpaths.length + 1} layers)'
+                      : 'Path (${obj.nodes.length} nodes)',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: _slate300,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ),
+              _SmallPillButton(
+                label: obj.closed ? 'Open Path' : 'Close Path',
+                onTap: () =>
+                    c.commitObjectChange(obj.copyWith(closed: !obj.closed)),
+              ),
+            ],
+          ),
+        ),
+        if (spiral != null) _buildSpiralEditSection(spiral),
+      ],
+    );
+  }
+
+  Widget _buildSpiralEditSection(SpiralMeta spiral) {
+    return _DividedSection(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Row(
+            children: [
+              SpiralIcon(size: 15, color: _accentSoft),
+              SizedBox(width: 8),
+              Text(
+                'Edit Spiral',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: _slate300,
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          _ValueSlider(
+            label: 'Turns',
+            value: spiral.turns.clamp(0.25, 24),
+            min: 0.25,
+            max: 24,
+            display: spiral.turns.toStringAsFixed(
+              spiral.turns % 1 == 0 ? 0 : 1,
+            ),
+            emphasized: true,
+            onChanged: (v) => c.updateSelectedSpiral(turns: v),
+          ),
+          _ValueSlider(
+            label: 'Inner Radius',
+            value: spiral.innerRatio.clamp(0, 0.95),
+            min: 0,
+            max: 0.95,
+            display: '${(spiral.innerRatio * 100).round()}%',
+            onChanged: (v) => c.updateSelectedSpiral(innerRatio: v),
+          ),
+          _ValueSlider(
+            label: 'Number of Spiral Layers',
+            value: spiral.layers.toDouble().clamp(1, 8),
+            min: 1,
+            max: 8,
+            display: '${spiral.layers}',
+            emphasized: true,
+            onChanged: (v) => c.updateSelectedSpiral(layers: v.round()),
+          ),
+          _ValueSlider(
+            label: 'Distance Between Layers',
+            value: spiral.layerDistance.clamp(1, 80),
+            min: 1,
+            max: 80,
+            display: '${spiral.layerDistance.round()}px',
+            onChanged: (v) => c.updateSelectedSpiral(layerDistance: v),
+          ),
+          _ValueSlider(
+            label: 'Outer Radius',
+            value: spiral.radius.clamp(4, 2000),
+            min: 4,
+            max: 2000,
+            display: '${spiral.radius.round()}px',
+            onChanged: (v) => c.updateSelectedSpiral(radius: v),
+          ),
+          const SizedBox(height: 4),
+          _SegmentedGrid(
+            columns: 2,
+            selectedLabelStyle: true,
+            items: [
+              (
+                'Clockwise',
+                spiral.clockwise,
+                () => c.updateSelectedSpiral(clockwise: true),
+              ),
+              (
+                'Counter-clockwise',
+                !spiral.clockwise,
+                () => c.updateSelectedSpiral(clockwise: false),
+              ),
+            ],
           ),
         ],
       ),
@@ -1964,6 +2734,50 @@ class _InspectorPanelState extends State<InspectorPanel> {
             ],
           ),
         ),
+        _DividedSection(
+          child: _SectionActionButton(
+            key: const ValueKey('text-to-curve'),
+            icon: LucideIcons.spline,
+            label: 'Convert Text to Curve',
+            onTap: c.convertSelectedTextToCurve,
+          ),
+        ),
+        if (obj.followPathId != null)
+          _DividedSection(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Text Follows Shape Path',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: _slate300,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _ValueSlider(
+                  label: 'Path Offset',
+                  small: true,
+                  value: obj.followPathOffset.clamp(0, 1),
+                  min: 0,
+                  max: 1,
+                  display: '${(obj.followPathOffset.clamp(0, 1) * 100).round()}%',
+                  onChanged: (v) => c.commitObjectChange(
+                    obj.copyWith(followPathOffset: v),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                _SectionActionButton(
+                  key: const ValueKey('detach-text-path'),
+                  icon: LucideIcons.link2Off,
+                  label: 'Detach from Path',
+                  onTap: c.detachTextFromPath,
+                ),
+              ],
+            ),
+          ),
         if (obj.textMode == TextMode.frame)
           _DividedSection(
             child: Column(
@@ -2138,6 +2952,8 @@ class _InspectorPanelState extends State<InspectorPanel> {
           ),
         ),
         const SizedBox(height: 10),
+        PreciseTransformPanel(controller: c),
+        const SizedBox(height: 14),
         const Text(
           'Resize Aspect Ratio',
           style: TextStyle(
@@ -2210,7 +3026,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               children: [
                 Expanded(
                   child: _ArrangeButton(
-                    icon: LucideIcons.flipHorizontal2,
+                    icon: LucideIcons.flipVertical2,
                     label: 'Flip H',
                     onTap: () => c.flipSelected(true),
                   ),
@@ -2218,7 +3034,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 const SizedBox(width: 6),
                 Expanded(
                   child: _ArrangeButton(
-                    icon: LucideIcons.flipVertical2,
+                    icon: LucideIcons.flipHorizontal2,
                     label: 'Flip V',
                     onTap: () => c.flipSelected(false),
                   ),
@@ -3504,6 +4320,7 @@ class _VioletAction extends StatelessWidget {
 
 class _SectionActionButton extends StatelessWidget {
   const _SectionActionButton({
+    super.key,
     required this.icon,
     required this.label,
     required this.onTap,
@@ -3608,13 +4425,17 @@ class _BooleanSectionButton extends StatelessWidget {
             children: [
               BooleanIcon(op: op, size: 16, color: _accentSoft),
               const SizedBox(width: 8),
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFFE2E8F0),
-                  fontFamily: 'Plus Jakarta Sans',
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFFE2E8F0),
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
                 ),
               ),
             ],

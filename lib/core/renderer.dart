@@ -154,7 +154,9 @@ Shader? buildGradientShader(
   Rect rect, {
   double opacityMultiplier = 1,
 }) {
-  if (style.fillType == FillType.solid) return null;
+  if (style.fillType == FillType.solid || style.fillType == FillType.image) {
+    return null;
+  }
   final grad = resolvedGradient(style);
   final stops = sortedGradientStops(grad.stops);
   if (stops.isEmpty) return null;
@@ -207,6 +209,92 @@ Paint _fillPaint(ObjectStyle style, Rect bounds) {
   return paint;
 }
 
+Paint? _imageFillPaint(ObjectStyle style, Rect bounds) {
+  final src = style.fillImageSrc;
+  if (src == null || src.isEmpty) return null;
+  final image = StudioImageCache.instance.get(src);
+  if (image == null) {
+    StudioImageCache.instance.ensure(src);
+    return null;
+  }
+  final iw = math.max(1.0, image.width.toDouble());
+  final ih = math.max(1.0, image.height.toDouble());
+  final scale = style.fillImageScale.clamp(0.05, 10.0).toDouble();
+  final cx = bounds.center.dx;
+  final cy = bounds.center.dy;
+  final rotationRad = style.fillImageRotation * math.pi / 180;
+  final matrix = Matrix4.identity()
+    ..translateByDouble(cx, cy, 0, 1)
+    ..rotateZ(rotationRad)
+    ..translateByDouble(-cx, -cy, 0, 1);
+  TileMode tileX = TileMode.clamp;
+  TileMode tileY = TileMode.clamp;
+  switch (style.fillImageMode) {
+    case ImageFillMode.tile:
+      tileX = TileMode.repeated;
+      tileY = TileMode.repeated;
+      matrix
+        ..translateByDouble(bounds.left, bounds.top, 0, 1)
+        ..scaleByDouble(scale, scale, 1, 1);
+      break;
+    case ImageFillMode.cover:
+      final cover = math.max(bounds.width / iw, bounds.height / ih) * scale;
+      final dw = iw * cover;
+      final dh = ih * cover;
+      matrix
+        ..translateByDouble(
+          bounds.left + (bounds.width - dw) / 2,
+          bounds.top + (bounds.height - dh) / 2,
+          0,
+          1,
+        )
+        ..scaleByDouble(cover, cover, 1, 1);
+      break;
+    case ImageFillMode.contain:
+      final contain = math.min(bounds.width / iw, bounds.height / ih) * scale;
+      final dw = iw * contain;
+      final dh = ih * contain;
+      matrix
+        ..translateByDouble(
+          bounds.left + (bounds.width - dw) / 2,
+          bounds.top + (bounds.height - dh) / 2,
+          0,
+          1,
+        )
+        ..scaleByDouble(contain, contain, 1, 1);
+      break;
+    case ImageFillMode.stretch:
+      final sx = bounds.width / iw * scale;
+      final sy = bounds.height / ih * scale;
+      final dw = iw * sx;
+      final dh = ih * sy;
+      matrix
+        ..translateByDouble(
+          bounds.left + (bounds.width - dw) / 2,
+          bounds.top + (bounds.height - dh) / 2,
+          0,
+          1,
+        )
+        ..scaleByDouble(sx, sy, 1, 1);
+      break;
+  }
+  final shader = ui.ImageShader(
+    image,
+    tileX,
+    tileY,
+    matrix.storage,
+    filterQuality: ui.FilterQuality.medium,
+  );
+  final paint = Paint()
+    ..style = PaintingStyle.fill
+    ..shader = shader
+    ..colorFilter = ui.ColorFilter.mode(
+      Colors.white.withValues(alpha: style.fillOpacity.clamp(0.0, 1.0)),
+      BlendMode.modulate,
+    );
+  return paint;
+}
+
 Paint _strokePaint(ObjectStyle style) {
   final paint = Paint()
     ..style = PaintingStyle.stroke
@@ -239,6 +327,28 @@ void _drawDashedPath(
   }
 }
 
+Matrix4 _objectMatrix(
+  double cx,
+  double cy, {
+  double rotation = 0,
+  double shear = 0,
+  bool flipX = false,
+  bool flipY = false,
+}) {
+  final m = Matrix4.identity()
+    ..translateByDouble(cx, cy, 0, 1)
+    ..rotateZ(rotation * math.pi / 180);
+  if (shear != 0) {
+    m.multiply(
+      Matrix4.identity()..setEntry(0, 1, math.tan(shear * math.pi / 180)),
+    );
+  }
+  m
+    ..scaleByDouble(flipX ? -1 : 1, flipY ? -1 : 1, 1, 1)
+    ..translateByDouble(-cx, -cy, 0, 1);
+  return m;
+}
+
 Path _rectPath(RectObject obj) {
   final path = Path();
   final rect = Rect.fromLTWH(obj.x, obj.y, obj.width, obj.height);
@@ -248,11 +358,19 @@ Path _rectPath(RectObject obj) {
   } else {
     path.addRect(rect);
   }
-  if (obj.rotation != 0) {
+  if (obj.rotation != 0 || obj.flipX || obj.flipY || obj.shear != 0) {
+    final cx = obj.x + obj.width / 2;
+    final cy = obj.y + obj.height / 2;
     final m = Matrix4.identity()
-      ..translateByDouble(obj.x + obj.width / 2, obj.y + obj.height / 2, 0, 1)
-      ..rotateZ(obj.rotation * math.pi / 180)
-      ..translateByDouble(-(obj.x + obj.width / 2), -(obj.y + obj.height / 2), 0, 1);
+      ..translateByDouble(cx, cy, 0, 1)
+      ..rotateZ(obj.rotation * math.pi / 180);
+    if (obj.shear != 0) {
+      m.multiply(Matrix4.identity()
+        ..setEntry(0, 1, math.tan(obj.shear * math.pi / 180)));
+    }
+    m
+      ..scaleByDouble(obj.flipX ? -1 : 1, obj.flipY ? -1 : 1, 1, 1)
+      ..translateByDouble(-cx, -cy, 0, 1);
     return path.transform(m.storage);
   }
   return path;
@@ -265,10 +383,16 @@ Path _ellipsePath(EllipseObject obj) {
       width: obj.rx * 2,
       height: obj.ry * 2,
     ));
-  if (obj.rotation != 0) {
+  if (obj.rotation != 0 || obj.flipX || obj.flipY || obj.shear != 0) {
     final m = Matrix4.identity()
       ..translateByDouble(obj.cx, obj.cy, 0, 1)
-      ..rotateZ(obj.rotation * math.pi / 180)
+      ..rotateZ(obj.rotation * math.pi / 180);
+    if (obj.shear != 0) {
+      m.multiply(Matrix4.identity()
+        ..setEntry(0, 1, math.tan(obj.shear * math.pi / 180)));
+    }
+    m
+      ..scaleByDouble(obj.flipX ? -1 : 1, obj.flipY ? -1 : 1, 1, 1)
       ..translateByDouble(-obj.cx, -obj.cy, 0, 1);
     return path.transform(m.storage);
   }
@@ -345,11 +469,15 @@ Path buildObjectClipPath(VectorObject obj) {
         Rect.fromLTWH(obj.x, obj.y, layout.boxWidth, layout.boxHeight),
         Radius.circular(obj.frameRadius),
       ));
-    if (obj.rotation != 0) {
-      final m = Matrix4.identity()
-        ..translateByDouble(obj.x + layout.boxWidth / 2, obj.y + layout.boxHeight / 2, 0, 1)
-        ..rotateZ(obj.rotation * math.pi / 180)
-        ..translateByDouble(-(obj.x + layout.boxWidth / 2), -(obj.y + layout.boxHeight / 2), 0, 1);
+    if (obj.rotation != 0 || obj.flipX || obj.flipY || obj.shear != 0) {
+      final m = _objectMatrix(
+        obj.x + layout.boxWidth / 2,
+        obj.y + layout.boxHeight / 2,
+        rotation: obj.rotation,
+        shear: obj.shear,
+        flipX: obj.flipX,
+        flipY: obj.flipY,
+      );
       return path.transform(m.storage);
     }
     return path;
@@ -357,16 +485,154 @@ Path buildObjectClipPath(VectorObject obj) {
   return Path();
 }
 
-void _paintTextObject(Canvas canvas, TextObject obj) {
+Path _textFollowPath(VectorObject target) {
+  if (target is LineObject) return _linePath(target);
+  if (target is RectObject ||
+      target is EllipseObject ||
+      target is PolygonObject ||
+      target is PathObject) {
+    return buildObjectClipPath(target);
+  }
+  return Path();
+}
+
+bool _paintTextAlongPath(Canvas canvas, TextObject obj, Path path) {
+  final metrics = path.computeMetrics().toList();
+  if (metrics.isEmpty) return false;
+  final metric = metrics.first;
+  if (metric.length <= 0.5) return false;
+  final text = obj.content.replaceAll(RegExp(r'\r?\n'), ' ');
+  if (text.trim().isEmpty) return false;
+  final style = obj.style;
+  final pathRect = path.getBounds();
+  Paint? fillPaint;
+  if (style.fillEnabled) {
+    if (style.fillType == FillType.image) {
+      fillPaint = _imageFillPaint(style, pathRect) ??
+          (Paint()
+            ..color = colorWithOpacity(
+              parseColor(style.fillColor),
+              style.fillOpacity,
+            ));
+    } else if (style.fillType == FillType.solid) {
+      fillPaint = Paint()
+        ..color =
+            colorWithOpacity(parseColor(style.fillColor), style.fillOpacity);
+    } else {
+      final shader = buildGradientShader(
+        style,
+        pathRect,
+        opacityMultiplier: style.fillOpacity,
+      );
+      fillPaint =
+          shader != null ? (Paint()..shader = shader..color = Colors.white) : (Paint()
+            ..color =
+                colorWithOpacity(parseColor(style.fillColor), style.fillOpacity));
+    }
+  }
+  Paint? strokePaint;
+  if (style.strokeEnabled) {
+    strokePaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = style.strokeWidth
+      ..strokeCap = strokeCapFor(style.strokeCap)
+      ..strokeJoin = strokeJoinFor(style.strokeJoin)
+      ..color = colorWithOpacity(parseColor(style.strokeColor), style.strokeOpacity);
+  }
+  if (fillPaint == null && strokePaint == null) return true;
+
+  TextStyle styleFor(Paint paint) => TextStyle(
+        fontFamily: cleanFontFamily(obj.fontFamily),
+        fontSize: obj.fontSize,
+        fontWeight: resolveFontWeight(obj.fontWeight),
+        fontStyle: resolveFontStyle(obj.fontStyle),
+        letterSpacing: obj.letterSpacing,
+        foreground: paint,
+      );
+
+  double advance = metric.length * obj.followPathOffset.clamp(0.0, 1.0);
+  for (final rune in text.runes) {
+    final ch = String.fromCharCode(rune);
+    final probePaint = fillPaint ?? strokePaint!;
+    final measure = TextPainter(
+      text: TextSpan(text: ch, style: styleFor(probePaint)),
+      textDirection: TextDirection.ltr,
+      textScaler: TextScaler.noScaling,
+      maxLines: 1,
+    )..layout();
+    final width = measure.width;
+    measure.dispose();
+    if (width <= 0 && ch.trim().isEmpty) {
+      advance += obj.fontSize * 0.3 + obj.letterSpacing;
+      continue;
+    }
+    final center = advance + width / 2;
+    final double offset;
+    if (metric.isClosed) {
+      offset = center % metric.length;
+    } else {
+      if (center > metric.length) break;
+      offset = center;
+    }
+    final tangent = metric.getTangentForOffset(offset);
+    if (tangent == null) {
+      advance += width + obj.letterSpacing;
+      continue;
+    }
+    final angle = math.atan2(tangent.vector.dy, tangent.vector.dx);
+
+    void drawGlyph(Paint paint) {
+      final painter = TextPainter(
+        text: TextSpan(text: ch, style: styleFor(paint)),
+        textDirection: TextDirection.ltr,
+        textScaler: TextScaler.noScaling,
+        maxLines: 1,
+      )..layout();
+      final baseline =
+          painter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+      canvas.save();
+      canvas.translate(tangent.position.dx, tangent.position.dy);
+      canvas.rotate(angle);
+      painter.paint(canvas, Offset(-painter.width / 2, -baseline));
+      canvas.restore();
+      painter.dispose();
+    }
+
+    if (fillPaint != null) drawGlyph(fillPaint);
+    if (strokePaint != null) drawGlyph(strokePaint);
+    advance += width + obj.letterSpacing;
+  }
+  return true;
+}
+
+void _paintTextObject(
+  Canvas canvas,
+  TextObject obj, {
+  List<VectorObject>? allObjects,
+}) {
+  if (obj.followPathId != null && allObjects != null) {
+    final target =
+        allObjects.where((o) => o.id == obj.followPathId).firstOrNull;
+    if (target != null) {
+      final followPath = _textFollowPath(target);
+      if (_paintTextAlongPath(canvas, obj, followPath)) return;
+    }
+  }
   final layout = layoutTextObject(obj);
   final cx = obj.x + layout.boxWidth / 2;
   final cy = obj.y + layout.boxHeight / 2;
 
   canvas.save();
-  if (obj.rotation != 0) {
-    canvas.translate(cx, cy);
-    canvas.rotate(obj.rotation * math.pi / 180);
-    canvas.translate(-cx, -cy);
+  if (obj.rotation != 0 || obj.flipX || obj.flipY || obj.shear != 0) {
+    final matrix = _objectMatrix(
+      cx,
+      cy,
+      rotation: obj.rotation,
+      shear: obj.shear,
+      flipX: obj.flipX,
+      flipY: obj.flipY,
+    );
+    canvas.transform(matrix.storage);
   }
 
   final frameRect = RRect.fromRectAndRadius(
@@ -408,7 +674,14 @@ void _paintTextObject(Canvas canvas, TextObject obj) {
   if (obj.content.isEmpty) {
     fillPaint = Paint()..color = const Color(0xA694A3B8);
   } else if (style.fillEnabled) {
-    if (style.fillType == FillType.solid) {
+    if (style.fillType == FillType.image) {
+      fillPaint = _imageFillPaint(style, textBounds) ??
+          (Paint()
+            ..color = colorWithOpacity(
+              parseColor(style.fillColor),
+              style.fillOpacity,
+            ));
+    } else if (style.fillType == FillType.solid) {
       fillPaint = Paint()
         ..color = colorWithOpacity(
           parseColor(style.fillColor),
@@ -547,15 +820,16 @@ void _paintImageObject(Canvas canvas, ImageObject obj) {
   }
 
   canvas.save();
-  if (obj.rotation != 0) {
-    canvas.translate(cx, cy);
-    canvas.rotate(obj.rotation * math.pi / 180);
-    canvas.translate(-cx, -cy);
-  }
-  if (obj.flipX || obj.flipY) {
-    canvas.translate(cx, cy);
-    canvas.scale(obj.flipX ? -1 : 1, obj.flipY ? -1 : 1);
-    canvas.translate(-cx, -cy);
+  if (obj.rotation != 0 || obj.flipX || obj.flipY || obj.shear != 0) {
+    final matrix = _objectMatrix(
+      cx,
+      cy,
+      rotation: obj.rotation,
+      shear: obj.shear,
+      flipX: obj.flipX,
+      flipY: obj.flipY,
+    );
+    canvas.transform(matrix.storage);
   }
 
   final destRect = Rect.fromLTWH(obj.x, obj.y, obj.width, obj.height);
@@ -609,10 +883,16 @@ void _paintImageObject(Canvas canvas, ImageObject obj) {
 
   if (obj.style.strokeEnabled) {
     canvas.save();
-    if (obj.rotation != 0) {
-      canvas.translate(cx, cy);
-      canvas.rotate(obj.rotation * math.pi / 180);
-      canvas.translate(-cx, -cy);
+    if (obj.rotation != 0 || obj.flipX || obj.flipY || obj.shear != 0) {
+      final matrix = _objectMatrix(
+        cx,
+        cy,
+        rotation: obj.rotation,
+        shear: obj.shear,
+        flipX: obj.flipX,
+        flipY: obj.flipY,
+      );
+      canvas.transform(matrix.storage);
     }
     final rect = RRect.fromRectAndRadius(destRect, Radius.circular(obj.cornerRadius));
     canvas.drawRRect(rect, _strokePaint(obj.style));
@@ -620,22 +900,99 @@ void _paintImageObject(Canvas canvas, ImageObject obj) {
   }
 }
 
-void paintVectorObject(Canvas canvas, VectorObject obj) {
-  if (!obj.visible || obj is GroupObject) return;
-  final style = obj.style;
-
-  canvas.saveLayer(
-    null,
-    Paint()
-      ..color = colorWithOpacity(Colors.white, style.opacity.clamp(0, 1))
-      ..blendMode = blendModeFor(style.blendMode),
+void _paintOuterEffect(
+  Canvas canvas,
+  VectorObject obj,
+  ObjectStyle style,
+  Rect bounds,
+  ObjectEffect effect,
+  List<VectorObject>? allObjects,
+) {
+  final blur = effect.radius.abs();
+  final alpha = (effect.opacity * style.opacity).clamp(0.0, 1.0);
+  if (alpha <= 0) return;
+  final effectColor = parseColor(effect.color).withValues(alpha: alpha);
+  final paint = Paint()
+    ..colorFilter = ui.ColorFilter.mode(effectColor, BlendMode.srcIn);
+  if (blur > 0.05) {
+    final sigma = blur / 2;
+    paint.imageFilter = ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma);
+  }
+  canvas.save();
+  canvas.translate(effect.offsetX, effect.offsetY);
+  final margin = blur * 2 +
+      effect.offsetX.abs() +
+      effect.offsetY.abs() +
+      8;
+  canvas.saveLayer(bounds.inflate(margin), paint);
+  final effectObj = obj.copyBase(
+    style: style.copyWith(
+      opacity: 1,
+      blendMode: BlendModeType.normal,
+      effects: const [],
+    ),
   );
+  paintVectorObject(
+    canvas,
+    effectObj,
+    drawEffects: false,
+    allObjects: allObjects,
+  );
+  canvas.restore();
+  canvas.restore();
+}
 
-  final bounds = getObjectBounds(obj);
-  final rect = Rect.fromLTWH(bounds.x, bounds.y, bounds.width, bounds.height);
+Path _innerEffectClipPath(VectorObject obj) {
+  final path = buildObjectClipPath(obj);
+  if (path.getBounds().isEmpty && obj is ImageObject) {
+    final rect = Rect.fromLTWH(obj.x, obj.y, obj.width, obj.height);
+    return Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(rect, Radius.circular(obj.cornerRadius)),
+      );
+  }
+  return path;
+}
 
+void _paintInnerEffect(
+  Canvas canvas,
+  VectorObject obj,
+  ObjectStyle style,
+  Rect bounds,
+  ObjectEffect effect,
+) {
+  final clip = _innerEffectClipPath(obj);
+  if (clip.getBounds().isEmpty) return;
+  final alpha = (effect.opacity * style.opacity).clamp(0.0, 1.0);
+  if (alpha <= 0) return;
+  final color = parseColor(effect.color).withValues(alpha: alpha);
+  final radius = math.max(0.5, effect.radius.abs());
+  canvas.save();
+  canvas.clipPath(clip, doAntiAlias: true);
+  canvas.translate(effect.offsetX, effect.offsetY);
+  final paint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = math.max(1.0, radius)
+    ..strokeJoin = StrokeJoin.round
+    ..strokeCap = StrokeCap.round
+    ..color = color
+    ..maskFilter = ui.MaskFilter.blur(
+      ui.BlurStyle.normal,
+      math.max(0.1, radius / 2),
+    );
+  canvas.drawPath(clip, paint);
+  canvas.restore();
+}
+
+void _paintObjectCore(
+  Canvas canvas,
+  VectorObject obj,
+  ObjectStyle style,
+  Rect rect,
+  List<VectorObject>? allObjects,
+) {
   if (obj is TextObject) {
-    _paintTextObject(canvas, obj);
+    _paintTextObject(canvas, obj, allObjects: allObjects);
   } else if (obj is ImageObject) {
     _paintImageObject(canvas, obj);
   } else if (obj is LineObject) {
@@ -658,11 +1015,15 @@ void paintVectorObject(Canvas canvas, VectorObject obj) {
 
     if (path != null) {
       if (style.fillEnabled) {
-        final fill = _fillPaint(style, rect);
-        if (obj is PathObject && obj.fillRule == 'evenodd') {
-          fill.isAntiAlias = true;
+        final fill = style.fillType == FillType.image
+            ? _imageFillPaint(style, rect)
+            : _fillPaint(style, rect);
+        if (fill != null) {
+          if (obj is PathObject && obj.fillRule == 'evenodd') {
+            fill.isAntiAlias = true;
+          }
+          canvas.drawPath(path, fill);
         }
-        canvas.drawPath(path, fill);
       }
       if (style.strokeEnabled) {
         final paint = _strokePaint(style);
@@ -675,13 +1036,109 @@ void paintVectorObject(Canvas canvas, VectorObject obj) {
       }
     }
   }
-  canvas.restore();
+}
+
+void paintVectorObject(
+  Canvas canvas,
+  VectorObject obj, {
+  bool drawEffects = true,
+  List<VectorObject>? allObjects,
+}) {
+  if (!obj.visible || obj is GroupObject) return;
+  final style = obj.style;
+  final bounds = getObjectBounds(obj);
+  final rect = Rect.fromLTWH(bounds.x, bounds.y, bounds.width, bounds.height);
+  final effects = style.effects;
+
+  final needsLayer =
+      style.opacity < 0.999 || style.blendMode != BlendModeType.normal;
+  if (needsLayer) {
+    var pad = math.max(16.0, style.strokeWidth + 8.0);
+    for (final effect in effects) {
+      final effectPad = effect.radius.abs() * 2 +
+          effect.offsetX.abs() +
+          effect.offsetY.abs() +
+          8;
+      if (effectPad > pad) pad = effectPad;
+    }
+    canvas.saveLayer(
+      rect.inflate(pad),
+      Paint()
+        ..color = colorWithOpacity(Colors.white, style.opacity.clamp(0, 1))
+        ..blendMode = blendModeFor(style.blendMode),
+    );
+  }
+
+  if (drawEffects) {
+    for (final effect in effects) {
+      if (effect.isOuter) {
+        _paintOuterEffect(canvas, obj, style, rect, effect, allObjects);
+      }
+    }
+  }
+
+  final gaussianEffects = drawEffects
+      ? effects.where((e) => e.kind == EffectKind.blurGaussian).toList()
+      : const <ObjectEffect>[];
+  final motionEffects = drawEffects
+      ? effects
+          .where((e) => e.kind == EffectKind.blurMotion && e.radius > 0.25)
+          .toList()
+      : const <ObjectEffect>[];
+
+  if (motionEffects.isNotEmpty) {
+    final effect = motionEffects.first;
+    final rad = effect.angle * math.pi / 180;
+    final count = 7;
+    for (var i = 0; i < count; i++) {
+      final t = count == 1 ? 0.0 : i / (count - 1) - 0.5;
+      final dx = math.cos(rad) * effect.radius * t;
+      final dy = math.sin(rad) * effect.radius * t;
+      canvas.save();
+      canvas.translate(dx, dy);
+      canvas.saveLayer(
+        rect.inflate(effect.radius + 4).shift(Offset(dx, dy)),
+        Paint()
+          ..color = colorWithOpacity(
+            Colors.white,
+            i == count ~/ 2 ? 0.55 : 0.28,
+          ),
+      );
+      _paintObjectCore(canvas, obj, style, rect, allObjects);
+      canvas.restore();
+      canvas.restore();
+    }
+  } else if (gaussianEffects.isNotEmpty) {
+    final radius = gaussianEffects
+        .map((e) => e.radius.abs())
+        .reduce(math.max);
+    final paint = Paint();
+    if (radius > 0.05) {
+      final sigma = radius / 2;
+      paint.imageFilter = ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma);
+    }
+    canvas.saveLayer(rect.inflate(radius * 2 + 8), paint);
+    _paintObjectCore(canvas, obj, style, rect, allObjects);
+    canvas.restore();
+  } else {
+    _paintObjectCore(canvas, obj, style, rect, allObjects);
+  }
+
+  if (drawEffects) {
+    for (final effect in effects) {
+      if (effect.isInner) {
+        _paintInnerEffect(canvas, obj, style, rect, effect);
+      }
+    }
+  }
+  if (needsLayer) canvas.restore();
 }
 
 void _paintObjectTree(
   Canvas canvas,
   VectorObject obj,
   List<VectorObject> layerObjs,
+  List<VectorObject> allObjects,
 ) {
   if (!obj.visible) return;
   if (obj is GroupObject) {
@@ -692,16 +1149,20 @@ void _paintObjectTree(
             getValidClipParent(layerObjs, c) == null)
         .toList();
     if (members.isEmpty) return;
-    canvas.saveLayer(
-      null,
-      Paint()
-        ..color = colorWithOpacity(Colors.white, obj.style.opacity.clamp(0, 1))
-        ..blendMode = blendModeFor(obj.style.blendMode),
-    );
-    for (final member in members) {
-      _paintObjectTree(canvas, member, layerObjs);
+    final groupNeedsLayer = obj.style.opacity < 0.999 ||
+        obj.style.blendMode != BlendModeType.normal;
+    if (groupNeedsLayer) {
+      canvas.saveLayer(
+        null,
+        Paint()
+          ..color = colorWithOpacity(Colors.white, obj.style.opacity.clamp(0, 1))
+          ..blendMode = blendModeFor(obj.style.blendMode),
+      );
     }
-    canvas.restore();
+    for (final member in members) {
+      _paintObjectTree(canvas, member, layerObjs, allObjects);
+    }
+    if (groupNeedsLayer) canvas.restore();
     return;
   }
 
@@ -709,13 +1170,13 @@ void _paintObjectTree(
       .where((c) =>
           c.visible && getValidClipParent(layerObjs, c)?.id == obj.id)
       .toList();
-  paintVectorObject(canvas, obj);
+  paintVectorObject(canvas, obj, allObjects: allObjects);
   if (children.isNotEmpty) {
     canvas.save();
     final clip = buildObjectClipPath(obj);
     canvas.clipPath(clip, doAntiAlias: true);
     for (final child in children) {
-      _paintObjectTree(canvas, child, layerObjs);
+      _paintObjectTree(canvas, child, layerObjs, allObjects);
     }
     canvas.restore();
   }
@@ -728,16 +1189,20 @@ void drawDocumentContent(Canvas canvas, VectorDocument doc) {
     final topLevel = layerObjs
         .where((o) => getHierarchyParent(layerObjs, o) == null)
         .toList();
-    canvas.saveLayer(
-      null,
-      Paint()
-        ..color = colorWithOpacity(Colors.white, layer.opacity.clamp(0, 1))
-        ..blendMode = blendModeFor(layer.blendMode),
-    );
-    for (final obj in topLevel) {
-      _paintObjectTree(canvas, obj, layerObjs);
+    final layerNeedsLayer = layer.opacity < 0.999 ||
+        layer.blendMode != BlendModeType.normal;
+    if (layerNeedsLayer) {
+      canvas.saveLayer(
+        null,
+        Paint()
+          ..color = colorWithOpacity(Colors.white, layer.opacity.clamp(0, 1))
+          ..blendMode = blendModeFor(layer.blendMode),
+      );
     }
-    canvas.restore();
+    for (final obj in topLevel) {
+      _paintObjectTree(canvas, obj, layerObjs, doc.objects);
+    }
+    if (layerNeedsLayer) canvas.restore();
   }
 }
 

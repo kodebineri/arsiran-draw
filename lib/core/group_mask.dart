@@ -143,6 +143,11 @@ List<VectorObject> getGroupAndClipDescendants(List<VectorObject> objects, String
 }
 
 BoundingBox getEffectiveObjectBounds(VectorObject obj, List<VectorObject> allObjects) {
+  if (obj is TextObject && obj.followPathId != null) {
+    final target =
+        allObjects.where((o) => o.id == obj.followPathId).firstOrNull;
+    if (target != null) return getEffectiveObjectBounds(target, allObjects);
+  }
   if (obj is! GroupObject) return getObjectBounds(obj);
   final descendants = getGroupMembers(allObjects, obj.id)
       .where((d) => d is! GroupObject)
@@ -169,6 +174,12 @@ bool hitTestEffectiveObject(
   Point pt,
   double tol,
 ) {
+  if (obj is TextObject && obj.followPathId != null) {
+    final target =
+        allObjects.where((o) => o.id == obj.followPathId).firstOrNull;
+    if (target == null) return false;
+    return hitTestEffectiveObject(target, allObjects, pt, tol);
+  }
   if (obj is! GroupObject) return hitTestObject(obj, pt, hitTolerance: tol);
   final layerObjs = allObjects.where((o) => o.layerId == obj.layerId).toList();
   final members = getGroupMembers(layerObjs, obj.id);

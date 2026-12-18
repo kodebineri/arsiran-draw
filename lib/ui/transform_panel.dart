@@ -1,0 +1,313 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../models/vector.dart';
+import '../state/studio_controller.dart';
+
+const _transformAccent = Color(0xFF4F7DF3);
+const _transformAccentSoft = Color(0xFF7DA2FF);
+const _transformMuted = Color(0xFF94A3B8);
+const _transformSlate300 = Color(0xFFCBD5E1);
+
+class PreciseTransformPanel extends StatelessWidget {
+  const PreciseTransformPanel({super.key, required this.controller});
+
+  final StudioController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final bounds = c.selectedBounds;
+    if (bounds == null) return const SizedBox.shrink();
+    final selectionKey = c.selectedObjectIds.join(',');
+    final x = c.selectedAnchorX;
+    final y = c.selectedAnchorY;
+
+    Widget field({
+      required String label,
+      required String valueKeySuffix,
+      required double value,
+      required ValueChanged<double> onChanged,
+      String suffix = '',
+    }) {
+      return Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: _transformMuted,
+                fontFamily: 'Plus Jakarta Sans',
+              ),
+            ),
+            const SizedBox(height: 4),
+            TextFormField(
+              key: ValueKey(
+                'transform-$valueKeySuffix-$selectionKey-${value.toStringAsFixed(3)}-$suffix',
+              ),
+              initialValue: value.toStringAsFixed(1),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+                signed: true,
+              ),
+              textInputAction: TextInputAction.done,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: _transformSlate300,
+                fontFamily: 'JetBrains Mono',
+              ),
+              decoration: InputDecoration(
+                isDense: true,
+                filled: true,
+                fillColor: const Color(0x14FFFFFF),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+                suffixText: suffix.isEmpty ? null : suffix,
+                suffixStyle: const TextStyle(
+                  fontSize: 10.5,
+                  color: _transformMuted,
+                  fontFamily: 'JetBrains Mono',
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: Color(0x1FFFFFFF)),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: _transformAccent),
+                ),
+              ),
+              onFieldSubmitted: (text) {
+                final parsed = double.tryParse(text.trim());
+                if (parsed == null) {
+                  c.showToast('Enter a valid number');
+                  return;
+                }
+                onChanged(parsed);
+              },
+            ),
+          ],
+        ),
+      );
+    }
+
+    Widget anchorCell(TransformAnchor anchor) {
+      final active = c.transformAnchor == anchor;
+      final ax = anchorFractionX(anchor);
+      final ay = anchorFractionY(anchor);
+      return Expanded(
+        child: Tooltip(
+          message: anchor.name.replaceAllMapped(
+            RegExp(r'([A-Z])'),
+            (m) => ' ${m.group(1)!.toLowerCase()}',
+          ),
+          child: InkWell(
+            key: ValueKey('transform-anchor-${anchor.name}'),
+            borderRadius: BorderRadius.circular(7),
+            onTap: () => c.setTransformAnchor(anchor),
+            child: Container(
+              height: 32,
+              decoration: BoxDecoration(
+                color: active
+                    ? const Color(0x334F7DF3)
+                    : const Color(0x0DFFFFFF),
+                borderRadius: BorderRadius.circular(7),
+                border: Border.all(
+                  color: active
+                      ? _transformAccentSoft
+                      : const Color(0x1AFFFFFF),
+                ),
+              ),
+              child: Center(
+                child: Container(
+                  width: 18,
+                  height: 14,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(3),
+                    border: Border.all(
+                      color: active
+                          ? _transformAccentSoft
+                          : const Color(0x66FFFFFF),
+                    ),
+                  ),
+                  child: Align(
+                    alignment: Alignment(ax * 2 - 1, ay * 2 - 1),
+                    child: Container(
+                      width: 5,
+                      height: 5,
+                      decoration: BoxDecoration(
+                        color: active ? _transformAccentSoft : Colors.white,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      key: const ValueKey('precise-transform-panel'),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: const Color(0x33000000),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0x14FFFFFF)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Precise Transform',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: _transformSlate300,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ),
+              Text(
+                'Anchor: ${c.transformAnchor.name}',
+                style: const TextStyle(
+                  fontSize: 10,
+                  color: _transformMuted,
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              field(
+                valueKeySuffix: 'x',
+                label: 'X',
+                value: x,
+                suffix: 'px',
+                onChanged: (v) => c.setSelectedAnchorPosition(x: v),
+              ),
+              const SizedBox(width: 8),
+              field(
+                valueKeySuffix: 'y',
+                label: 'Y',
+                value: y,
+                suffix: 'px',
+                onChanged: (v) => c.setSelectedAnchorPosition(y: v),
+              ),
+            ],
+          ),
+          const SizedBox(height: 7),
+          Row(
+            children: [
+              field(
+                valueKeySuffix: 'width',
+                label: 'Width',
+                value: bounds.width,
+                suffix: 'px',
+                onChanged: (v) {
+                  if (v <= 0) {
+                    c.showToast('Width must be greater than 0');
+                    return;
+                  }
+                  c.setSelectedSize(width: v);
+                },
+              ),
+              const SizedBox(width: 8),
+              field(
+                valueKeySuffix: 'height',
+                label: 'Height',
+                value: bounds.height,
+                suffix: 'px',
+                onChanged: (v) {
+                  if (v <= 0) {
+                    c.showToast('Height must be greater than 0');
+                    return;
+                  }
+                  c.setSelectedSize(height: v);
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 7),
+          Row(
+            children: [
+              field(
+                valueKeySuffix: 'rotation',
+                label: 'Rotation',
+                value: c.selectedRotation,
+                suffix: '°',
+                onChanged: c.setSelectedRotation,
+              ),
+              const SizedBox(width: 8),
+              field(
+                valueKeySuffix: 'shear',
+                label: 'Shear',
+                value: c.selectedShear,
+                suffix: '°',
+                onChanged: c.setSelectedShear,
+              ),
+            ],
+          ),
+          const SizedBox(height: 9),
+          const Text(
+            'Anchor Point',
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+              color: _transformMuted,
+              fontFamily: 'Plus Jakarta Sans',
+            ),
+          ),
+          const SizedBox(height: 5),
+          Column(
+            children: [
+              for (final row in const [
+                [
+                  TransformAnchor.topLeft,
+                  TransformAnchor.topCenter,
+                  TransformAnchor.topRight,
+                ],
+                [
+                  TransformAnchor.centerLeft,
+                  TransformAnchor.center,
+                  TransformAnchor.centerRight,
+                ],
+                [
+                  TransformAnchor.bottomLeft,
+                  TransformAnchor.bottomCenter,
+                  TransformAnchor.bottomRight,
+                ],
+              ]) ...[
+                Row(
+                  children: [
+                    anchorCell(row[0]),
+                    const SizedBox(width: 5),
+                    anchorCell(row[1]),
+                    const SizedBox(width: 5),
+                    anchorCell(row[2]),
+                  ],
+                ),
+                if (row != const [
+                  TransformAnchor.bottomLeft,
+                  TransformAnchor.bottomCenter,
+                  TransformAnchor.bottomRight,
+                ])
+                  const SizedBox(height: 5),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

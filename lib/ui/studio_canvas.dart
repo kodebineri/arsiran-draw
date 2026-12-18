@@ -7,9 +7,11 @@ import 'package:flutter/gestures.dart'
         PointerSignalEvent,
         PointerScrollEvent,
         kSecondaryMouseButton;
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../core/brush_engine.dart';
 import '../core/geometry.dart';
 import '../core/group_mask.dart';
 import '../core/ids.dart';
@@ -32,6 +34,8 @@ enum _DragKind {
   drawShape,
   drawText,
   pencil,
+  brush,
+  guide,
   marquee,
 }
 
@@ -84,6 +88,9 @@ class _StudioCanvasState extends State<StudioCanvas> {
   Offset _pinchWorldMid = Offset.zero;
   ViewportState? _pinchStartViewport;
   bool _spacePressed = false;
+  bool _guideVertical = false;
+  double? _guidePreview;
+  String? _draggingGuideId;
   ToolId? _shapeTool;
 
   VectorObject? _shapePreview;
@@ -248,6 +255,27 @@ class _StudioCanvasState extends State<StudioCanvas> {
     return null;
   }
 
+  VectorObject? _findFillTargetAt(Point worldPt) {
+    final doc = c.doc;
+    final tol = math.max(8.0, 14 / c.viewport.zoom);
+    for (var li = doc.layers.length - 1; li >= 0; li--) {
+      final layer = doc.layers[li];
+      if (!layer.visible || layer.locked) continue;
+      final layerObjs =
+          doc.objects.where((o) => o.layerId == layer.id).toList();
+      for (var i = layerObjs.length - 1; i >= 0; i--) {
+        final obj = layerObjs[i];
+        if (!obj.visible || obj.locked) continue;
+        if (obj is GroupObject || obj is ImageObject) continue;
+        if (hitTestFillRegion(obj, worldPt, hitTolerance: tol) &&
+            isPointInsideClipAncestors(layerObjs, obj, worldPt)) {
+          return obj;
+        }
+      }
+    }
+    return null;
+  }
+
   List<VectorObject> _withDescendants(List<VectorObject> roots) {
     final ids = roots.map((o) => o.id).toSet();
     final all = <VectorObject>[];
@@ -307,6 +335,60 @@ class _StudioCanvasState extends State<StudioCanvas> {
     return result.point;
   }
 
+  double _snapGuideAxis(double value, {required bool vertical}) {
+    if (!c.snapEnabled) {
+      _guides = [];
+      return value;
+    }
+    final exclude = <String>{?_draggingGuideId};
+    final targets = buildSnapTargets(c.doc, excludeGuideIds: exclude);
+    final list = vertical ? targets.xTargets : targets.yTargets;
+    final threshold = 10 / c.viewport.zoom;
+    SnapLineTarget? best;
+    var bestDist = double.infinity;
+    for (final target in list) {
+      final d = (value - target.value).abs();
+      if (d <= threshold && d < bestDist) {
+        bestDist = d;
+        best = target;
+      }
+    }
+    if (best != null) {
+      final snapped = best.value;
+      final isPage = best.kind == SnapTargetKind.pageEdge ||
+          best.kind == SnapTargetKind.pageCenter;
+      final double spanStart;
+      final double spanEnd;
+      if (isPage) {
+        spanStart = 0;
+        spanEnd = vertical ? c.doc.artboard.height : c.doc.artboard.width;
+      } else {
+        spanStart = best.spanStart - 14;
+        spanEnd = best.spanEnd + 14;
+      }
+      _guides = [
+        SnapGuide(
+          id: 'guide-snap',
+          axis: vertical ? 'x' : 'y',
+          value: snapped,
+          kind: best.kind,
+          x1: vertical ? snapped : spanStart,
+          y1: vertical ? spanStart : snapped,
+          x2: vertical ? snapped : spanEnd,
+          y2: vertical ? spanEnd : snapped,
+          anchorPoints: const [],
+          label: 'Guide',
+        ),
+      ];
+      return snapped;
+    }
+    _guides = [];
+    if (c.showGrid && c.gridSize > 0) {
+      return (value / c.gridSize).round() * c.gridSize;
+    }
+    return value;
+  }
+
   // Pointer lifecycle ------------------------------------------------------------------
 
   void _onPointerDown(PointerDownEvent e) {
@@ -340,6 +422,74 @@ class _StudioCanvasState extends State<StudioCanvas> {
       _openContextMenuAt(e.localPosition);
       if (mounted) setState(() {});
       return;
+    }
+
+    if (c.showRulers) {
+      const rulerThickness = 22.0;
+      final rulerLocal = e.localPosition;
+      final fromTop = rulerLocal.dy <= rulerThickness &&
+          rulerLocal.dx > rulerThickness;
+      final fromLeft = rulerLocal.dx <= rulerThickness &&
+          rulerLocal.dy > rulerThickness;
+      if (fromTop || fromLeft) {
+        _clearLongPress();
+        _activePointer = e.pointer;
+        _startScreen = rulerLocal;
+        _startWorld = _screenToWorld(rulerLocal);
+        _startViewport = c.viewport;
+        _moved = false;
+        _dragLongPressMenu = false;
+        _dragKind = _DragKind.guide;
+        _guideVertical = fromLeft;
+        _guidePreview =
+            fromLeft ? _startWorld.x : _startWorld.y;
+        setState(() {});
+        return;
+      }
+    }
+
+    if (c.doc.guides.isNotEmpty) {
+      final local = e.localPosition;
+      final vp = c.viewport;
+      String? hitGuideId;
+      var hitVertical = false;
+      var bestDist = 7.0;
+      for (final guide in c.doc.guides) {
+        if (guide.vertical) {
+          final x = vp.panX + guide.position * vp.zoom;
+          final d = (local.dx - x).abs();
+          if (d <= bestDist) {
+            bestDist = d;
+            hitGuideId = guide.id;
+            hitVertical = true;
+          }
+        } else {
+          final y = vp.panY + guide.position * vp.zoom;
+          final d = (local.dy - y).abs();
+          if (d <= bestDist) {
+            bestDist = d;
+            hitGuideId = guide.id;
+            hitVertical = false;
+          }
+        }
+      }
+      if (hitGuideId != null) {
+        final guide = c.doc.guides.firstWhere((g) => g.id == hitGuideId);
+        _clearLongPress();
+        _activePointer = e.pointer;
+        _startScreen = local;
+        _startWorld = _screenToWorld(local);
+        _startViewport = vp;
+        _moved = false;
+        _dragLongPressMenu = false;
+        _dragKind = _DragKind.guide;
+        _draggingGuideId = guide.id;
+        _guideVertical = hitVertical;
+        _guidePreview = guide.position;
+        _guides = [];
+        setState(() {});
+        return;
+      }
     }
 
     _clearLongPress();
@@ -523,9 +673,9 @@ class _StudioCanvasState extends State<StudioCanvas> {
       return;
     }
 
-    if (tool == ToolId.pencil) {
+    if (tool == ToolId.pencil || tool == ToolId.brush) {
       _pencilPoints = [world];
-      _dragKind = _DragKind.pencil;
+      _dragKind = tool == ToolId.brush ? _DragKind.brush : _DragKind.pencil;
       setState(() {});
       return;
     }
@@ -534,6 +684,7 @@ class _StudioCanvasState extends State<StudioCanvas> {
         tool == ToolId.ellipse ||
         tool == ToolId.polygon ||
         tool == ToolId.star ||
+        tool == ToolId.spiral ||
         tool == ToolId.line) {
       _shapeTool = tool;
       final snapped = _snapPoint(world);
@@ -552,8 +703,12 @@ class _StudioCanvasState extends State<StudioCanvas> {
     }
 
     if (tool == ToolId.fill) {
-      final hit = _findObjectAt(world);
-      if (hit != null) c.applyFillToObject(hit.id);
+      final hit = _findFillTargetAt(world);
+      if (hit != null) {
+        c.applyFillToObject(hit.id);
+      } else {
+        c.showToast('No enclosed area to fill');
+      }
       _dragKind = _DragKind.none;
       return;
     }
@@ -614,6 +769,8 @@ class _StudioCanvasState extends State<StudioCanvas> {
     _activePointer = null;
     _activeObjId = null;
     _activeNodeId = null;
+    _guidePreview = null;
+    _draggingGuideId = null;
     if (mounted) setState(() {});
   }
 
@@ -666,6 +823,14 @@ class _StudioCanvasState extends State<StudioCanvas> {
     final local = e.localPosition;
     final world = _screenToWorld(local);
     if (_dragKind == _DragKind.none) return;
+
+    if (_dragKind == _DragKind.guide) {
+      final raw = _guideVertical ? world.x : world.y;
+      _guidePreview = _snapGuideAxis(raw, vertical: _guideVertical);
+      _moved = true;
+      setState(() {});
+      return;
+    }
 
     if (_dragKind == _DragKind.pan) {
       final delta = local - _startScreen;
@@ -905,7 +1070,7 @@ class _StudioCanvasState extends State<StudioCanvas> {
       return;
     }
 
-    if (_dragKind == _DragKind.pencil) {
+    if (_dragKind == _DragKind.pencil || _dragKind == _DragKind.brush) {
       if (_pencilPoints.isEmpty ||
           dist(_pencilPoints.last, world) * c.viewport.zoom > 2) {
         setState(() => _pencilPoints = [..._pencilPoints, world]);
@@ -946,7 +1111,21 @@ class _StudioCanvasState extends State<StudioCanvas> {
     _dragKind = _DragKind.none;
     _activePointer = null;
 
-    if (drag == _DragKind.move || drag == _DragKind.transform) {
+    if (drag == _DragKind.guide) {
+      final position = _guidePreview;
+      final vertical = _guideVertical;
+      final guideId = _draggingGuideId;
+      _guidePreview = null;
+      _guideVertical = false;
+      _draggingGuideId = null;
+      if (position != null) {
+        if (guideId != null) {
+          c.updateGuide(guideId, position: position);
+        } else {
+          c.addGuide(vertical: vertical, position: position);
+        }
+      }
+    } else if (drag == _DragKind.move || drag == _DragKind.transform) {
       if (moved) c.finishHistoryBatch();
     } else if (drag == _DragKind.node || drag == _DragKind.handle) {
       if (moved) c.finishHistoryBatch();
@@ -980,6 +1159,12 @@ class _StudioCanvasState extends State<StudioCanvas> {
           fillOpacity: c.activeStyle.fillOpacity,
           fillType: c.activeStyle.fillType,
           fillGradient: c.activeStyle.fillGradient,
+          fillImageSrc: c.activeStyle.fillImageSrc,
+          fillImageNaturalWidth: c.activeStyle.fillImageNaturalWidth,
+          fillImageNaturalHeight: c.activeStyle.fillImageNaturalHeight,
+          fillImageScale: c.activeStyle.fillImageScale,
+          fillImageRotation: c.activeStyle.fillImageRotation,
+          fillImageMode: c.activeStyle.fillImageMode,
           opacity: c.activeStyle.opacity,
           blendMode: c.activeStyle.blendMode,
         );
@@ -995,6 +1180,12 @@ class _StudioCanvasState extends State<StudioCanvas> {
           fillOpacity: c.activeStyle.fillOpacity,
           fillType: c.activeStyle.fillType,
           fillGradient: c.activeStyle.fillGradient,
+          fillImageSrc: c.activeStyle.fillImageSrc,
+          fillImageNaturalWidth: c.activeStyle.fillImageNaturalWidth,
+          fillImageNaturalHeight: c.activeStyle.fillImageNaturalHeight,
+          fillImageScale: c.activeStyle.fillImageScale,
+          fillImageRotation: c.activeStyle.fillImageRotation,
+          fillImageMode: c.activeStyle.fillImageMode,
           opacity: c.activeStyle.opacity,
           blendMode: c.activeStyle.blendMode,
         );
@@ -1002,29 +1193,50 @@ class _StudioCanvasState extends State<StudioCanvas> {
       final synced = syncTextObjectDimensions(textObj);
       c.addObject(synced);
       _openTextEditor(synced);
-    } else if (drag == _DragKind.pencil) {
+    } else if (drag == _DragKind.pencil || drag == _DragKind.brush) {
       final points = _pencilPoints;
       _pencilPoints = [];
       if (points.length >= 2) {
-        final nodes = fitFreehandStroke(points, c.pencilSmoothing, false);
-        if (nodes.length >= 2) {
-          final path = PathObject(
-            id: uid('path'),
-            name: 'Pencil Stroke',
+        if (drag == _DragKind.brush) {
+          final objects = buildBrushStroke(
+            points: points,
+            brush: c.activeBrush,
+            smoothing: c.brushSmoothing,
+            style: c.activeStyle,
             layerId: c.activeLayerId,
-            visible: true,
-            locked: false,
-            nodes: nodes,
-            closed: false,
-            style: c.activeStyle.copyWith(
-              fillEnabled: false,
-              strokeEnabled: true,
-              fillGradient: c.activeStyle.fillGradient == null
-                  ? null
-                  : cloneGradient(c.activeStyle.fillGradient!),
-            ),
+            customImageSrc: c.customBrushSrc,
+            customImageWidth: c.customBrushNaturalWidth,
+            customImageHeight: c.customBrushNaturalHeight,
+            customSpacing: c.customBrushSpacing,
+            customFollowStroke: c.customBrushFollowStroke,
           );
-          c.addObject(path);
+          if (objects.isNotEmpty) {
+            c.addObjects(
+              objects,
+              groupName: '${brushTypeLabel(c.activeBrush)} Brush Stroke',
+            );
+          }
+        } else {
+          final nodes = fitFreehandStroke(points, c.pencilSmoothing, false);
+          if (nodes.length >= 2) {
+            final path = PathObject(
+              id: uid('path'),
+              name: 'Pencil Stroke',
+              layerId: c.activeLayerId,
+              visible: true,
+              locked: false,
+              nodes: nodes,
+              closed: false,
+              style: c.activeStyle.copyWith(
+                fillEnabled: false,
+                strokeEnabled: true,
+                fillGradient: c.activeStyle.fillGradient == null
+                    ? null
+                    : cloneGradient(c.activeStyle.fillGradient!),
+              ),
+            );
+            c.addObject(path);
+          }
         }
       }
     } else if (drag == _DragKind.marquee) {
@@ -1107,6 +1319,55 @@ class _StudioCanvasState extends State<StudioCanvas> {
     }
   }
 
+  List<Widget> _guideRemoveButtons(Size size) {
+    final widgets = <Widget>[];
+    final vp = c.viewport;
+    final ruler = c.showRulers ? 22.0 : 0.0;
+    for (final guide in c.doc.guides) {
+      if (guide.id == _draggingGuideId) continue;
+      final raw = guide.vertical
+          ? vp.panX + guide.position * vp.zoom
+          : vp.panY + guide.position * vp.zoom;
+      if (!raw.isFinite) continue;
+      if (guide.vertical) {
+        if (raw < -12 || raw > size.width + 12) continue;
+        final left = (raw - 14)
+            .clamp(2.0, math.max(2.0, size.width - 30))
+            .toDouble();
+        final top = (ruler + 4)
+            .clamp(2.0, math.max(2.0, size.height - 28))
+            .toDouble();
+        widgets.add(Positioned(
+          left: left,
+          top: top,
+          child: _GuideDeleteButton(
+            key: ValueKey('remove-guide-${guide.id}'),
+            tooltip: 'Remove vertical guide',
+            onTap: () => c.removeGuide(guide.id),
+          ),
+        ));
+      } else {
+        if (raw < -12 || raw > size.height + 12) continue;
+        final left = (ruler + 4)
+            .clamp(2.0, math.max(2.0, size.width - 30))
+            .toDouble();
+        final top = (raw - 14)
+            .clamp(2.0, math.max(2.0, size.height - 28))
+            .toDouble();
+        widgets.add(Positioned(
+          left: left,
+          top: top,
+          child: _GuideDeleteButton(
+            key: ValueKey('remove-guide-${guide.id}'),
+            tooltip: 'Remove horizontal guide',
+            onTap: () => c.removeGuide(guide.id),
+          ),
+        ));
+      }
+    }
+    return widgets;
+  }
+
   Future<void> _openTextEditor(TextObject obj) =>
       editTextObjectDialog(context, c, obj);
 
@@ -1164,6 +1425,52 @@ class _StudioCanvasState extends State<StudioCanvas> {
         y1: start.y,
         x2: current.x,
         y2: current.y,
+      );
+    }
+    if (tool == ToolId.spiral) {
+      final radius = math.max(dist(start, current), 2.0);
+      final startAngle =
+          math.atan2(current.y - start.y, current.x - start.x);
+      final data = buildSpiralPathData(
+        center: start,
+        radius: radius,
+        layers: c.spiralLayers.clamp(1, 8),
+        layerDistance: c.spiralLayerDistance,
+        innerRatio: c.spiralInnerRatio,
+        turns: c.spiralTurns,
+        startAngle: startAngle,
+        clockwise: c.spiralClockwise,
+      );
+      final meta = SpiralMeta(
+        centerX: start.x,
+        centerY: start.y,
+        radius: radius,
+        startAngle: startAngle,
+        turns: c.spiralTurns.clamp(0.25, 24.0),
+        innerRatio: c.spiralInnerRatio.clamp(0.0, 0.95),
+        layers: data.layerCount,
+        layerDistance: c.spiralLayerDistance.clamp(1.0, 80.0),
+        clockwise: c.spiralClockwise,
+      );
+      return PathObject(
+        id: id,
+        name: data.layerCount > 1
+            ? 'Spiral (${data.layerCount} layers)'
+            : 'Spiral',
+        layerId: c.activeLayerId,
+        visible: true,
+        locked: false,
+        nodes: data.nodes,
+        closed: false,
+        subpaths: data.subpaths,
+        spiral: meta,
+        style: style.copyWith(
+          fillEnabled: false,
+          strokeEnabled: true,
+          strokeCap: StrokeCapType.round,
+          strokeJoin: StrokeJoinType.round,
+          clearGradient: true,
+        ),
       );
     }
     final isStar = tool == ToolId.star;
@@ -1312,9 +1619,11 @@ class _StudioCanvasState extends State<StudioCanvas> {
         'a': ToolId.node,
         'p': ToolId.pen,
         'n': ToolId.pencil,
+        'b': ToolId.brush,
         'r': ToolId.rect,
         'o': ToolId.ellipse,
         's': ToolId.star,
+        'q': ToolId.spiral,
         'l': ToolId.line,
         't': ToolId.text,
         'g': ToolId.fill,
@@ -1377,6 +1686,30 @@ class _StudioCanvasState extends State<StudioCanvas> {
                       pencilPoints: _pencilPoints,
                     ),
                   ),
+                  if (c.showRulers ||
+                      c.doc.guides.isNotEmpty ||
+                      _guidePreview != null)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: CustomPaint(
+                          key: const ValueKey('ruler-guides-overlay'),
+                          painter: _RulerGuidesPainter(
+                            controller: c,
+                            guideVertical: _guideVertical,
+                            guidePreview: _guidePreview,
+                            draggingGuideId: _draggingGuideId,
+                          ),
+                        ),
+                      ),
+                    ),
+                  Positioned.fill(
+                    child: ValueListenableBuilder<int>(
+                      valueListenable: c.canvasRepaint,
+                      builder: (context, _, _) => Stack(
+                        children: _guideRemoveButtons(size),
+                      ),
+                    ),
+                  ),
                   if (_pulseLocal != null)
                     Positioned(
                       left: _pulseLocal!.dx - kTouchPulseDiameter / 2,
@@ -1400,7 +1733,7 @@ class _CanvasPainter extends CustomPainter {
     required this.guides,
     required this.marquee,
     required this.pencilPoints,
-  }) : super(repaint: controller);
+  }) : super(repaint: Listenable.merge([controller, controller.canvasRepaint]));
 
   final StudioController controller;
   final VectorObject? shapePreview;
@@ -1551,14 +1884,29 @@ class _CanvasPainter extends CustomPainter {
       for (final p in pencilPoints.skip(1)) {
         path.lineTo(p.x, p.y);
       }
+      final isBrush = controller.activeTool == ToolId.brush;
+      final spec = brushPreviewSpec(controller.activeBrush);
+      final style = controller.activeStyle;
+      final cap = switch (spec.cap) {
+        StrokeCapType.round => StrokeCap.round,
+        StrokeCapType.square => StrokeCap.square,
+        StrokeCapType.butt => StrokeCap.butt,
+      };
       canvas.drawPath(
         path,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeCap = StrokeCap.round
+          ..strokeCap = cap
           ..strokeJoin = StrokeJoin.round
-          ..strokeWidth = math.max(2.0, controller.activeStyle.strokeWidth) * invZ
-          ..color = parseColor(controller.activeStyle.strokeColor),
+          ..strokeWidth = math.max(
+                2.0,
+                style.strokeWidth * (isBrush ? spec.widthFactor : 1.0),
+              ) *
+              invZ
+          ..color = parseColor(style.strokeColor).withValues(
+            alpha: (style.strokeOpacity * (isBrush ? spec.opacityFactor : 1.0))
+                .clamp(0.0, 1.0),
+          ),
       );
     }
 
@@ -1714,4 +2062,187 @@ class _CanvasPainter extends CustomPainter {
       oldDelegate.marquee != marquee ||
       oldDelegate.pencilPoints != pencilPoints ||
       oldDelegate.controller != controller;
+}
+
+class _RulerGuidesPainter extends CustomPainter {
+  _RulerGuidesPainter({
+    required this.controller,
+    required this.guideVertical,
+    required this.guidePreview,
+    this.draggingGuideId,
+  }) : super(repaint: Listenable.merge([controller, controller.canvasRepaint]));
+
+  final StudioController controller;
+  final bool guideVertical;
+  final double? guidePreview;
+  final String? draggingGuideId;
+
+  static const double rulerThickness = 22;
+
+  double _niceStep(double zoom) {
+    const steps = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
+    for (final step in steps) {
+      if (step * zoom >= 52) return step.toDouble();
+    }
+    return 10000;
+  }
+
+  void _drawLabel(Canvas canvas, String text, Offset pos, {double? maxWidth}) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: const TextStyle(
+          fontSize: 8,
+          color: Color(0xFFCBD5E1),
+          fontFamily: 'JetBrains Mono',
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout(maxWidth: maxWidth ?? 60);
+    painter.paint(canvas, pos);
+    painter.dispose();
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = controller;
+    final vp = c.viewport;
+    const t = rulerThickness;
+
+    if (c.showRulers) {
+      final panelPaint = Paint()..color = const Color(0xF2191C23);
+      canvas.drawRect(Rect.fromLTWH(0, 0, size.width, t), panelPaint);
+      canvas.drawRect(Rect.fromLTWH(0, 0, t, size.height), panelPaint);
+      final borderPaint = Paint()
+        ..color = const Color(0x33FFFFFF)
+        ..strokeWidth = 1;
+      canvas.drawLine(Offset(t, 0), Offset(t, size.height), borderPaint);
+      canvas.drawLine(Offset(0, t), Offset(size.width, t), borderPaint);
+
+      final step = _niceStep(vp.zoom);
+      final tickPaint = Paint()
+        ..color = const Color(0x66FFFFFF)
+        ..strokeWidth = 1;
+      final startXWorld =
+          ((0 - vp.panX) / vp.zoom / step).floor() * step;
+      for (var wx = startXWorld; ; wx += step) {
+        final x = vp.panX + wx * vp.zoom;
+        if (x > size.width) break;
+        if (x < t) continue;
+        canvas.drawLine(Offset(x, t - 7), Offset(x, t), tickPaint);
+        _drawLabel(canvas, wx.round().toString(), Offset(x + 2, 2));
+      }
+      final startYWorld =
+          ((0 - vp.panY) / vp.zoom / step).floor() * step;
+      for (var wy = startYWorld; ; wy += step) {
+        final y = vp.panY + wy * vp.zoom;
+        if (y > size.height) break;
+        if (y < t) continue;
+        canvas.drawLine(Offset(t - 7, y), Offset(t, y), tickPaint);
+        _drawLabel(canvas, wy.round().toString(), Offset(2, y + 2),
+            maxWidth: t - 4);
+      }
+      canvas.drawRect(
+        Rect.fromLTWH(0, 0, t, t),
+        Paint()..color = const Color(0xFF4F7DF3),
+      );
+    }
+
+    final guidePaint = Paint()
+      ..color = const Color(0xFF22D3EE)
+      ..strokeWidth = 1.2;
+    for (final guide in c.doc.guides) {
+      if (guide.id == draggingGuideId) continue;
+      if (guide.vertical) {
+        final x = vp.panX + guide.position * vp.zoom;
+        final top = c.showRulers ? t : 0.0;
+        if (x >= 0 && x <= size.width) {
+          canvas.drawLine(Offset(x, top), Offset(x, size.height), guidePaint);
+        }
+      } else {
+        final y = vp.panY + guide.position * vp.zoom;
+        final left = c.showRulers ? t : 0.0;
+        if (y >= 0 && y <= size.height) {
+          canvas.drawLine(Offset(left, y), Offset(size.width, y), guidePaint);
+        }
+      }
+    }
+    if (guidePreview != null) {
+      final previewPaint = Paint()
+        ..color = const Color(0xFF7DA2FF)
+        ..strokeWidth = 1.5;
+      if (guideVertical) {
+        final x = vp.panX + guidePreview! * vp.zoom;
+        canvas.drawLine(
+          Offset(x, c.showRulers ? t : 0),
+          Offset(x, size.height),
+          previewPaint,
+        );
+      } else {
+        final y = vp.panY + guidePreview! * vp.zoom;
+        canvas.drawLine(
+          Offset(c.showRulers ? t : 0, y),
+          Offset(size.width, y),
+          previewPaint,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RulerGuidesPainter oldDelegate) =>
+      oldDelegate.guidePreview != guidePreview ||
+      oldDelegate.guideVertical != guideVertical ||
+      oldDelegate.draggingGuideId != draggingGuideId ||
+      oldDelegate.controller != controller;
+}
+
+class _GuideDeleteButton extends StatelessWidget {
+  const _GuideDeleteButton({
+    super.key,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          width: 28,
+          height: 28,
+          child: Center(
+            child: Container(
+              width: 20,
+              height: 20,
+              decoration: BoxDecoration(
+                color: const Color(0xF2191C23),
+                shape: BoxShape.circle,
+                border: Border.all(color: const Color(0xFF22D3EE), width: 1.2),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x66000000),
+                    blurRadius: 6,
+                    offset: Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Icon(
+                LucideIcons.x,
+                size: 12,
+                color: const Color(0xFF67E8F9),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

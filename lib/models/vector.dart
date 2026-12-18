@@ -134,7 +134,64 @@ enum StrokeJoinType { miter, round, bevel }
 
 enum StrokeDashType { solid, dashed, dotted }
 
-enum FillType { solid, linear, radial, reflect }
+enum FillType { solid, linear, radial, reflect, image }
+
+enum ImageFillMode { tile, cover, contain, stretch }
+
+enum TransformAnchor {
+  topLeft,
+  topCenter,
+  topRight,
+  centerLeft,
+  center,
+  centerRight,
+  bottomLeft,
+  bottomCenter,
+  bottomRight,
+}
+
+double anchorFractionX(TransformAnchor anchor) => switch (anchor) {
+      TransformAnchor.topLeft ||
+      TransformAnchor.centerLeft ||
+      TransformAnchor.bottomLeft =>
+        0,
+      TransformAnchor.topCenter ||
+      TransformAnchor.center ||
+      TransformAnchor.bottomCenter =>
+        0.5,
+      TransformAnchor.topRight ||
+      TransformAnchor.centerRight ||
+      TransformAnchor.bottomRight =>
+        1,
+    };
+
+double anchorFractionY(TransformAnchor anchor) => switch (anchor) {
+      TransformAnchor.topLeft ||
+      TransformAnchor.topCenter ||
+      TransformAnchor.topRight =>
+        0,
+      TransformAnchor.centerLeft ||
+      TransformAnchor.center ||
+      TransformAnchor.centerRight =>
+        0.5,
+      TransformAnchor.bottomLeft ||
+      TransformAnchor.bottomCenter ||
+      TransformAnchor.bottomRight =>
+        1,
+    };
+
+const imageFillModeNames = {
+  ImageFillMode.tile: 'tile',
+  ImageFillMode.cover: 'cover',
+  ImageFillMode.contain: 'contain',
+  ImageFillMode.stretch: 'stretch',
+};
+
+ImageFillMode parseImageFillMode(String? value) =>
+    ImageFillMode.values.firstWhere(
+      (m) => imageFillModeNames[m] == value,
+      orElse: () => ImageFillMode.tile,
+    );
 
 enum BooleanOpType { union, subtract, intersect, exclude }
 
@@ -146,15 +203,29 @@ enum TextFontStyle { normal, italic }
 
 enum ImageFitMode { cover, contain, fill }
 
+enum BrushType {
+  ink,
+  marker,
+  highlighter,
+  calligraphy,
+  taper,
+  chalk,
+  watercolor,
+  dotted,
+  custom,
+}
+
 enum ToolId {
   select,
   node,
   pen,
   pencil,
+  brush,
   rect,
   ellipse,
   polygon,
   star,
+  spiral,
   line,
   text,
   fill,
@@ -248,6 +319,103 @@ class GradientConfig {
       );
 }
 
+enum EffectKind {
+  glowOuter,
+  glowInner,
+  shadowOuter,
+  shadowInner,
+  blurGaussian,
+  blurMotion,
+}
+
+const effectKindNames = {
+  EffectKind.glowOuter: 'glowOuter',
+  EffectKind.glowInner: 'glowInner',
+  EffectKind.shadowOuter: 'shadowOuter',
+  EffectKind.shadowInner: 'shadowInner',
+  EffectKind.blurGaussian: 'blurGaussian',
+  EffectKind.blurMotion: 'blurMotion',
+};
+
+EffectKind parseEffectKind(String? value) => EffectKind.values.firstWhere(
+      (k) => effectKindNames[k] == value,
+      orElse: () => EffectKind.glowOuter,
+    );
+
+class ObjectEffect {
+  const ObjectEffect({
+    required this.id,
+    required this.kind,
+    this.color = '#FFFFFF',
+    this.opacity = 0.6,
+    this.radius = 12,
+    this.offsetX = 0,
+    this.offsetY = 0,
+    this.angle = 0,
+  });
+
+  final String id;
+  final EffectKind kind;
+  final String color;
+  final double opacity;
+  final double radius;
+  final double offsetX;
+  final double offsetY;
+  final double angle;
+
+  bool get isOuter =>
+      kind == EffectKind.glowOuter || kind == EffectKind.shadowOuter;
+  bool get isInner =>
+      kind == EffectKind.glowInner || kind == EffectKind.shadowInner;
+  bool get isBlur =>
+      kind == EffectKind.blurGaussian || kind == EffectKind.blurMotion;
+  bool get isGlow =>
+      kind == EffectKind.glowOuter || kind == EffectKind.glowInner;
+
+  ObjectEffect copyWith({
+    String? id,
+    EffectKind? kind,
+    String? color,
+    double? opacity,
+    double? radius,
+    double? offsetX,
+    double? offsetY,
+    double? angle,
+  }) =>
+      ObjectEffect(
+        id: id ?? this.id,
+        kind: kind ?? this.kind,
+        color: color ?? this.color,
+        opacity: opacity ?? this.opacity,
+        radius: radius ?? this.radius,
+        offsetX: offsetX ?? this.offsetX,
+        offsetY: offsetY ?? this.offsetY,
+        angle: angle ?? this.angle,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'kind': effectKindNames[kind],
+        'color': color,
+        'opacity': opacity,
+        'radius': radius,
+        'offsetX': offsetX,
+        'offsetY': offsetY,
+        'angle': angle,
+      };
+
+  factory ObjectEffect.fromJson(Map<String, dynamic> json) => ObjectEffect(
+        id: json['id'] as String? ?? '',
+        kind: parseEffectKind(json['kind'] as String?),
+        color: json['color'] as String? ?? '#FFFFFF',
+        opacity: (json['opacity'] as num?)?.toDouble() ?? 0.6,
+        radius: (json['radius'] as num?)?.toDouble() ?? 12,
+        offsetX: (json['offsetX'] as num?)?.toDouble() ?? 0,
+        offsetY: (json['offsetY'] as num?)?.toDouble() ?? 0,
+        angle: (json['angle'] as num?)?.toDouble() ?? 0,
+      );
+}
+
 class ObjectStyle {
   const ObjectStyle({
     this.fillEnabled = true,
@@ -255,6 +423,12 @@ class ObjectStyle {
     this.fillColor = '#4F7DF3',
     this.fillOpacity = 0.9,
     this.fillGradient,
+    this.fillImageSrc,
+    this.fillImageNaturalWidth = 100,
+    this.fillImageNaturalHeight = 100,
+    this.fillImageScale = 1,
+    this.fillImageRotation = 0,
+    this.fillImageMode = ImageFillMode.tile,
     this.strokeEnabled = true,
     this.strokeColor = '#0F172A',
     this.strokeWidth = 3,
@@ -264,6 +438,13 @@ class ObjectStyle {
     this.strokeDash = StrokeDashType.solid,
     this.opacity = 1,
     this.blendMode = BlendModeType.normal,
+    this.shadowEnabled = false,
+    this.shadowColor = '#000000',
+    this.shadowOpacity = 0.35,
+    this.shadowBlur = 12,
+    this.shadowOffsetX = 4,
+    this.shadowOffsetY = 6,
+    this.effects = const [],
   });
 
   final bool fillEnabled;
@@ -271,6 +452,12 @@ class ObjectStyle {
   final String fillColor;
   final double fillOpacity;
   final GradientConfig? fillGradient;
+  final String? fillImageSrc;
+  final double fillImageNaturalWidth;
+  final double fillImageNaturalHeight;
+  final double fillImageScale;
+  final double fillImageRotation;
+  final ImageFillMode fillImageMode;
   final bool strokeEnabled;
   final String strokeColor;
   final double strokeWidth;
@@ -280,6 +467,13 @@ class ObjectStyle {
   final StrokeDashType strokeDash;
   final double opacity;
   final BlendModeType blendMode;
+  final bool shadowEnabled;
+  final String shadowColor;
+  final double shadowOpacity;
+  final double shadowBlur;
+  final double shadowOffsetX;
+  final double shadowOffsetY;
+  final List<ObjectEffect> effects;
 
   ObjectStyle copyWith({
     bool? fillEnabled,
@@ -288,6 +482,13 @@ class ObjectStyle {
     double? fillOpacity,
     GradientConfig? fillGradient,
     bool clearGradient = false,
+    String? fillImageSrc,
+    double? fillImageNaturalWidth,
+    double? fillImageNaturalHeight,
+    double? fillImageScale,
+    double? fillImageRotation,
+    ImageFillMode? fillImageMode,
+    bool clearFillImage = false,
     bool? strokeEnabled,
     String? strokeColor,
     double? strokeWidth,
@@ -297,6 +498,13 @@ class ObjectStyle {
     StrokeDashType? strokeDash,
     double? opacity,
     BlendModeType? blendMode,
+    bool? shadowEnabled,
+    String? shadowColor,
+    double? shadowOpacity,
+    double? shadowBlur,
+    double? shadowOffsetX,
+    double? shadowOffsetY,
+    List<ObjectEffect>? effects,
   }) =>
       ObjectStyle(
         fillEnabled: fillEnabled ?? this.fillEnabled,
@@ -305,6 +513,15 @@ class ObjectStyle {
         fillOpacity: fillOpacity ?? this.fillOpacity,
         fillGradient:
             clearGradient ? null : (fillGradient ?? this.fillGradient),
+        fillImageSrc:
+            clearFillImage ? null : (fillImageSrc ?? this.fillImageSrc),
+        fillImageNaturalWidth:
+            fillImageNaturalWidth ?? this.fillImageNaturalWidth,
+        fillImageNaturalHeight:
+            fillImageNaturalHeight ?? this.fillImageNaturalHeight,
+        fillImageScale: fillImageScale ?? this.fillImageScale,
+        fillImageRotation: fillImageRotation ?? this.fillImageRotation,
+        fillImageMode: fillImageMode ?? this.fillImageMode,
         strokeEnabled: strokeEnabled ?? this.strokeEnabled,
         strokeColor: strokeColor ?? this.strokeColor,
         strokeWidth: strokeWidth ?? this.strokeWidth,
@@ -314,6 +531,13 @@ class ObjectStyle {
         strokeDash: strokeDash ?? this.strokeDash,
         opacity: opacity ?? this.opacity,
         blendMode: blendMode ?? this.blendMode,
+        shadowEnabled: shadowEnabled ?? this.shadowEnabled,
+        shadowColor: shadowColor ?? this.shadowColor,
+        shadowOpacity: shadowOpacity ?? this.shadowOpacity,
+        shadowBlur: shadowBlur ?? this.shadowBlur,
+        shadowOffsetX: shadowOffsetX ?? this.shadowOffsetX,
+        shadowOffsetY: shadowOffsetY ?? this.shadowOffsetY,
+        effects: effects ?? this.effects,
       );
 
   Map<String, dynamic> toJson() => {
@@ -322,6 +546,14 @@ class ObjectStyle {
         'fillColor': fillColor,
         'fillOpacity': fillOpacity,
         if (fillGradient != null) 'fillGradient': fillGradient!.toJson(),
+        if (fillImageSrc != null) ...{
+          'fillImageSrc': fillImageSrc,
+          'fillImageNaturalWidth': fillImageNaturalWidth,
+          'fillImageNaturalHeight': fillImageNaturalHeight,
+          'fillImageScale': fillImageScale,
+          'fillImageRotation': fillImageRotation,
+          'fillImageMode': imageFillModeNames[fillImageMode],
+        },
         'strokeEnabled': strokeEnabled,
         'strokeColor': strokeColor,
         'strokeWidth': strokeWidth,
@@ -331,9 +563,33 @@ class ObjectStyle {
         'strokeDash': strokeDash.name,
         'opacity': opacity,
         'blendMode': blendModeNames[blendMode],
+        'shadowEnabled': shadowEnabled,
+        'shadowColor': shadowColor,
+        'shadowOpacity': shadowOpacity,
+        'shadowBlur': shadowBlur,
+        'shadowOffsetX': shadowOffsetX,
+        'shadowOffsetY': shadowOffsetY,
+        if (effects.isNotEmpty)
+          'effects': effects.map((e) => e.toJson()).toList(),
       };
 
-  factory ObjectStyle.fromJson(Map<String, dynamic> json) => ObjectStyle(
+  factory ObjectStyle.fromJson(Map<String, dynamic> json) {
+    final parsedEffects = ((json['effects'] as List?) ?? const [])
+        .map((e) => ObjectEffect.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+    final legacyShadowEnabled = json['shadowEnabled'] as bool? ?? false;
+    if (parsedEffects.isEmpty && legacyShadowEnabled) {
+      parsedEffects.add(ObjectEffect(
+        id: 'legacy_shadow',
+        kind: EffectKind.shadowOuter,
+        color: json['shadowColor'] as String? ?? '#000000',
+        opacity: (json['shadowOpacity'] as num?)?.toDouble() ?? 0.35,
+        radius: (json['shadowBlur'] as num?)?.toDouble() ?? 12,
+        offsetX: (json['shadowOffsetX'] as num?)?.toDouble() ?? 4,
+        offsetY: (json['shadowOffsetY'] as num?)?.toDouble() ?? 6,
+      ));
+    }
+    return ObjectStyle(
         fillEnabled: json['fillEnabled'] as bool? ?? true,
         fillType: FillType.values.firstWhere(
           (f) => f.name == json['fillType'],
@@ -345,6 +601,15 @@ class ObjectStyle {
             ? null
             : GradientConfig.fromJson(
                 Map<String, dynamic>.from(json['fillGradient'])),
+        fillImageSrc: json['fillImageSrc'] as String?,
+        fillImageNaturalWidth:
+            (json['fillImageNaturalWidth'] as num?)?.toDouble() ?? 100,
+        fillImageNaturalHeight:
+            (json['fillImageNaturalHeight'] as num?)?.toDouble() ?? 100,
+        fillImageScale: (json['fillImageScale'] as num?)?.toDouble() ?? 1,
+        fillImageRotation:
+            (json['fillImageRotation'] as num?)?.toDouble() ?? 0,
+        fillImageMode: parseImageFillMode(json['fillImageMode'] as String?),
         strokeEnabled: json['strokeEnabled'] as bool? ?? true,
         strokeColor: json['strokeColor'] as String? ?? '#0F172A',
         strokeWidth: (json['strokeWidth'] as num?)?.toDouble() ?? 3,
@@ -363,7 +628,15 @@ class ObjectStyle {
         ),
         opacity: (json['opacity'] as num?)?.toDouble() ?? 1,
         blendMode: parseBlendMode(json['blendMode'] as String?),
+        shadowEnabled: json['shadowEnabled'] as bool? ?? false,
+        shadowColor: json['shadowColor'] as String? ?? '#000000',
+        shadowOpacity: (json['shadowOpacity'] as num?)?.toDouble() ?? 0.35,
+        shadowBlur: (json['shadowBlur'] as num?)?.toDouble() ?? 12,
+        shadowOffsetX: (json['shadowOffsetX'] as num?)?.toDouble() ?? 4,
+        shadowOffsetY: (json['shadowOffsetY'] as num?)?.toDouble() ?? 6,
+        effects: parsedEffects,
       );
+  }
 }
 
 abstract class VectorObject {
@@ -461,6 +734,77 @@ class SubPath {
       );
 }
 
+class SpiralMeta {
+  const SpiralMeta({
+    required this.centerX,
+    required this.centerY,
+    required this.radius,
+    required this.startAngle,
+    required this.turns,
+    required this.innerRatio,
+    required this.layers,
+    required this.layerDistance,
+    required this.clockwise,
+  });
+
+  final double centerX;
+  final double centerY;
+  final double radius;
+  final double startAngle;
+  final double turns;
+  final double innerRatio;
+  final int layers;
+  final double layerDistance;
+  final bool clockwise;
+
+  SpiralMeta copyWith({
+    double? centerX,
+    double? centerY,
+    double? radius,
+    double? startAngle,
+    double? turns,
+    double? innerRatio,
+    int? layers,
+    double? layerDistance,
+    bool? clockwise,
+  }) =>
+      SpiralMeta(
+        centerX: centerX ?? this.centerX,
+        centerY: centerY ?? this.centerY,
+        radius: radius ?? this.radius,
+        startAngle: startAngle ?? this.startAngle,
+        turns: turns ?? this.turns,
+        innerRatio: innerRatio ?? this.innerRatio,
+        layers: layers ?? this.layers,
+        layerDistance: layerDistance ?? this.layerDistance,
+        clockwise: clockwise ?? this.clockwise,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'centerX': centerX,
+        'centerY': centerY,
+        'radius': radius,
+        'startAngle': startAngle,
+        'turns': turns,
+        'innerRatio': innerRatio,
+        'layers': layers,
+        'layerDistance': layerDistance,
+        'clockwise': clockwise,
+      };
+
+  factory SpiralMeta.fromJson(Map<String, dynamic> json) => SpiralMeta(
+        centerX: (json['centerX'] as num?)?.toDouble() ?? 0,
+        centerY: (json['centerY'] as num?)?.toDouble() ?? 0,
+        radius: (json['radius'] as num?)?.toDouble() ?? 2,
+        startAngle: (json['startAngle'] as num?)?.toDouble() ?? 0,
+        turns: (json['turns'] as num?)?.toDouble() ?? 3,
+        innerRatio: (json['innerRatio'] as num?)?.toDouble() ?? 0.08,
+        layers: (json['layers'] as num?)?.toInt() ?? 1,
+        layerDistance: (json['layerDistance'] as num?)?.toDouble() ?? 12,
+        clockwise: json['clockwise'] as bool? ?? true,
+      );
+}
+
 class PathObject extends VectorObject {
   const PathObject({
     required super.id,
@@ -475,12 +819,14 @@ class PathObject extends VectorObject {
     required this.closed,
     this.subpaths = const [],
     this.fillRule,
+    this.spiral,
   });
 
   final List<AnchorNode> nodes;
   final bool closed;
   final List<SubPath> subpaths;
   final String? fillRule;
+  final SpiralMeta? spiral;
 
   @override
   String get type => 'path';
@@ -527,6 +873,8 @@ class PathObject extends VectorObject {
     List<SubPath>? subpaths,
     String? fillRule,
     bool clearFillRule = false,
+    SpiralMeta? spiral,
+    bool clearSpiral = false,
   }) =>
       PathObject(
         id: id ?? this.id,
@@ -543,6 +891,7 @@ class PathObject extends VectorObject {
         closed: closed ?? this.closed,
         subpaths: subpaths ?? this.subpaths,
         fillRule: clearFillRule ? null : (fillRule ?? this.fillRule),
+        spiral: clearSpiral ? null : (spiral ?? this.spiral),
       );
 
   @override
@@ -553,6 +902,7 @@ class PathObject extends VectorObject {
         if (subpaths.isNotEmpty)
           'subpaths': subpaths.map((s) => s.toJson()).toList(),
         if (fillRule != null) 'fillRule': fillRule,
+        if (spiral != null) 'spiral': spiral!.toJson(),
       };
 
   factory PathObject.fromJson(Map<String, dynamic> json) => PathObject(
@@ -573,6 +923,10 @@ class PathObject extends VectorObject {
             .map((s) => SubPath.fromJson(Map<String, dynamic>.from(s)))
             .toList(),
         fillRule: json['fillRule'] as String?,
+        spiral: json['spiral'] == null
+            ? null
+            : SpiralMeta.fromJson(
+                Map<String, dynamic>.from(json['spiral'])),
       );
 }
 
@@ -592,6 +946,9 @@ class RectObject extends VectorObject {
     required this.height,
     this.rx = 0,
     this.rotation = 0,
+    this.shear = 0,
+    this.flipX = false,
+    this.flipY = false,
   });
 
   final double x;
@@ -600,6 +957,9 @@ class RectObject extends VectorObject {
   final double height;
   final double rx;
   final double rotation;
+  final double shear;
+  final bool flipX;
+  final bool flipY;
 
   @override
   String get type => 'rect';
@@ -647,6 +1007,9 @@ class RectObject extends VectorObject {
     double? height,
     double? rx,
     double? rotation,
+    double? shear,
+    bool? flipX,
+    bool? flipY,
   }) =>
       RectObject(
         id: id ?? this.id,
@@ -665,6 +1028,9 @@ class RectObject extends VectorObject {
         height: height ?? this.height,
         rx: rx ?? this.rx,
         rotation: rotation ?? this.rotation,
+        shear: shear ?? this.shear,
+        flipX: flipX ?? this.flipX,
+        flipY: flipY ?? this.flipY,
       );
 
   @override
@@ -676,6 +1042,9 @@ class RectObject extends VectorObject {
         'height': height,
         'rx': rx,
         'rotation': rotation,
+        'shear': shear,
+        if (flipX) 'flipX': flipX,
+        if (flipY) 'flipY': flipY,
       };
 
   factory RectObject.fromJson(Map<String, dynamic> json) => RectObject(
@@ -694,6 +1063,9 @@ class RectObject extends VectorObject {
         height: (json['height'] as num?)?.toDouble() ?? 100,
         rx: (json['rx'] as num?)?.toDouble() ?? 0,
         rotation: (json['rotation'] as num?)?.toDouble() ?? 0,
+        shear: (json['shear'] as num?)?.toDouble() ?? 0,
+        flipX: json['flipX'] as bool? ?? false,
+        flipY: json['flipY'] as bool? ?? false,
       );
 }
 
@@ -712,6 +1084,9 @@ class EllipseObject extends VectorObject {
     required this.rx,
     required this.ry,
     this.rotation = 0,
+    this.shear = 0,
+    this.flipX = false,
+    this.flipY = false,
   });
 
   final double cx;
@@ -719,6 +1094,9 @@ class EllipseObject extends VectorObject {
   final double rx;
   final double ry;
   final double rotation;
+  final double shear;
+  final bool flipX;
+  final bool flipY;
 
   @override
   String get type => 'ellipse';
@@ -765,6 +1143,9 @@ class EllipseObject extends VectorObject {
     double? rx,
     double? ry,
     double? rotation,
+    double? shear,
+    bool? flipX,
+    bool? flipY,
   }) =>
       EllipseObject(
         id: id ?? this.id,
@@ -782,6 +1163,9 @@ class EllipseObject extends VectorObject {
         rx: rx ?? this.rx,
         ry: ry ?? this.ry,
         rotation: rotation ?? this.rotation,
+        shear: shear ?? this.shear,
+        flipX: flipX ?? this.flipX,
+        flipY: flipY ?? this.flipY,
       );
 
   @override
@@ -792,6 +1176,9 @@ class EllipseObject extends VectorObject {
         'rx': rx,
         'ry': ry,
         'rotation': rotation,
+        'shear': shear,
+        if (flipX) 'flipX': flipX,
+        if (flipY) 'flipY': flipY,
       };
 
   factory EllipseObject.fromJson(Map<String, dynamic> json) =>
@@ -810,6 +1197,9 @@ class EllipseObject extends VectorObject {
         rx: (json['rx'] as num?)?.toDouble() ?? 50,
         ry: (json['ry'] as num?)?.toDouble() ?? 50,
         rotation: (json['rotation'] as num?)?.toDouble() ?? 0,
+        shear: (json['shear'] as num?)?.toDouble() ?? 0,
+        flipX: json['flipX'] as bool? ?? false,
+        flipY: json['flipY'] as bool? ?? false,
       );
 }
 
@@ -830,6 +1220,9 @@ class PolygonObject extends VectorObject {
     required this.sides,
     required this.isStar,
     this.rotation = 0,
+    this.shear = 0,
+    this.flipX = false,
+    this.flipY = false,
   });
 
   final double cx;
@@ -839,6 +1232,9 @@ class PolygonObject extends VectorObject {
   final int sides;
   final bool isStar;
   final double rotation;
+  final double shear;
+  final bool flipX;
+  final bool flipY;
 
   @override
   String get type => 'polygon';
@@ -887,6 +1283,9 @@ class PolygonObject extends VectorObject {
     int? sides,
     bool? isStar,
     double? rotation,
+    double? shear,
+    bool? flipX,
+    bool? flipY,
   }) =>
       PolygonObject(
         id: id ?? this.id,
@@ -906,6 +1305,9 @@ class PolygonObject extends VectorObject {
         sides: sides ?? this.sides,
         isStar: isStar ?? this.isStar,
         rotation: rotation ?? this.rotation,
+        shear: shear ?? this.shear,
+        flipX: flipX ?? this.flipX,
+        flipY: flipY ?? this.flipY,
       );
 
   @override
@@ -918,6 +1320,9 @@ class PolygonObject extends VectorObject {
         'sides': sides,
         'isStar': isStar,
         'rotation': rotation,
+        'shear': shear,
+        if (flipX) 'flipX': flipX,
+        if (flipY) 'flipY': flipY,
       };
 
   factory PolygonObject.fromJson(Map<String, dynamic> json) => PolygonObject(
@@ -937,6 +1342,9 @@ class PolygonObject extends VectorObject {
         sides: (json['sides'] as num?)?.toInt() ?? 5,
         isStar: json['isStar'] as bool? ?? false,
         rotation: (json['rotation'] as num?)?.toDouble() ?? 0,
+        shear: (json['shear'] as num?)?.toDouble() ?? 0,
+        flipX: json['flipX'] as bool? ?? false,
+        flipY: json['flipY'] as bool? ?? false,
       );
 }
 
@@ -1081,6 +1489,11 @@ class TextObject extends VectorObject {
     required this.frameStrokeColor,
     required this.frameStrokeWidth,
     required this.frameRadius,
+    this.shear = 0,
+    this.flipX = false,
+    this.flipY = false,
+    this.followPathId,
+    this.followPathOffset = 0,
   });
 
   final TextMode textMode;
@@ -1089,6 +1502,11 @@ class TextObject extends VectorObject {
   final double width;
   final double height;
   final double rotation;
+  final double shear;
+  final bool flipX;
+  final bool flipY;
+  final String? followPathId;
+  final double followPathOffset;
   final String content;
   final String fontFamily;
   final double fontSize;
@@ -1168,6 +1586,12 @@ class TextObject extends VectorObject {
     String? frameStrokeColor,
     double? frameStrokeWidth,
     double? frameRadius,
+    double? shear,
+    bool? flipX,
+    bool? flipY,
+    String? followPathId,
+    double? followPathOffset,
+    bool clearFollowPath = false,
   }) =>
       TextObject(
         id: id ?? this.id,
@@ -1186,6 +1610,13 @@ class TextObject extends VectorObject {
         width: width ?? this.width,
         height: height ?? this.height,
         rotation: rotation ?? this.rotation,
+        shear: shear ?? this.shear,
+        flipX: flipX ?? this.flipX,
+        flipY: flipY ?? this.flipY,
+        followPathId: clearFollowPath
+            ? null
+            : (followPathId ?? this.followPathId),
+        followPathOffset: followPathOffset ?? this.followPathOffset,
         content: content ?? this.content,
         fontFamily: fontFamily ?? this.fontFamily,
         fontSize: fontSize ?? this.fontSize,
@@ -1229,6 +1660,13 @@ class TextObject extends VectorObject {
         'frameStrokeColor': frameStrokeColor,
         'frameStrokeWidth': frameStrokeWidth,
         'frameRadius': frameRadius,
+        'shear': shear,
+        if (flipX) 'flipX': flipX,
+        if (flipY) 'flipY': flipY,
+        if (followPathId != null) ...{
+          'followPathId': followPathId,
+          'followPathOffset': followPathOffset,
+        },
       };
 
   factory TextObject.fromJson(Map<String, dynamic> json) => TextObject(
@@ -1268,6 +1706,11 @@ class TextObject extends VectorObject {
         frameStrokeColor: json['frameStrokeColor'] as String? ?? '#4F7DF3',
         frameStrokeWidth: (json['frameStrokeWidth'] as num?)?.toDouble() ?? 2,
         frameRadius: (json['frameRadius'] as num?)?.toDouble() ?? 12,
+        shear: (json['shear'] as num?)?.toDouble() ?? 0,
+        flipX: json['flipX'] as bool? ?? false,
+        flipY: json['flipY'] as bool? ?? false,
+        followPathId: json['followPathId'] as String?,
+        followPathOffset: (json['followPathOffset'] as num?)?.toDouble() ?? 0,
       );
 }
 
@@ -1289,6 +1732,7 @@ class ImageObject extends VectorObject {
     required this.width,
     required this.height,
     this.rotation = 0,
+    this.shear = 0,
     this.cornerRadius = 0,
     this.aspectLocked = true,
     this.fitMode = ImageFitMode.contain,
@@ -1304,6 +1748,7 @@ class ImageObject extends VectorObject {
   final double width;
   final double height;
   final double rotation;
+  final double shear;
   final double cornerRadius;
   final bool aspectLocked;
   final ImageFitMode fitMode;
@@ -1358,6 +1803,7 @@ class ImageObject extends VectorObject {
     double? width,
     double? height,
     double? rotation,
+    double? shear,
     double? cornerRadius,
     bool? aspectLocked,
     ImageFitMode? fitMode,
@@ -1383,6 +1829,7 @@ class ImageObject extends VectorObject {
         width: width ?? this.width,
         height: height ?? this.height,
         rotation: rotation ?? this.rotation,
+        shear: shear ?? this.shear,
         cornerRadius: cornerRadius ?? this.cornerRadius,
         aspectLocked: aspectLocked ?? this.aspectLocked,
         fitMode: fitMode ?? this.fitMode,
@@ -1401,6 +1848,7 @@ class ImageObject extends VectorObject {
         'width': width,
         'height': height,
         'rotation': rotation,
+        'shear': shear,
         'cornerRadius': cornerRadius,
         'aspectLocked': aspectLocked,
         'fitMode': fitMode.name,
@@ -1426,6 +1874,7 @@ class ImageObject extends VectorObject {
         width: (json['width'] as num?)?.toDouble() ?? 100,
         height: (json['height'] as num?)?.toDouble() ?? 100,
         rotation: (json['rotation'] as num?)?.toDouble() ?? 0,
+        shear: (json['shear'] as num?)?.toDouble() ?? 0,
         cornerRadius: (json['cornerRadius'] as num?)?.toDouble() ?? 0,
         aspectLocked: json['aspectLocked'] as bool? ?? true,
         fitMode: ImageFitMode.values.firstWhere(
@@ -1621,6 +2070,36 @@ LengthUnit parseLengthUnit(String? value) {
   }
 }
 
+class Guide {
+  const Guide({
+    required this.id,
+    required this.position,
+    required this.vertical,
+  });
+
+  final String id;
+  final double position;
+  final bool vertical;
+
+  Guide copyWith({String? id, double? position, bool? vertical}) => Guide(
+        id: id ?? this.id,
+        position: position ?? this.position,
+        vertical: vertical ?? this.vertical,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'position': position,
+        'vertical': vertical,
+      };
+
+  factory Guide.fromJson(Map<String, dynamic> json) => Guide(
+        id: json['id'] as String? ?? '',
+        position: (json['position'] as num?)?.toDouble() ?? 0,
+        vertical: json['vertical'] as bool? ?? true,
+      );
+}
+
 class VectorDocument {
   const VectorDocument({
     required this.id,
@@ -1628,6 +2107,7 @@ class VectorDocument {
     required this.artboard,
     required this.layers,
     required this.objects,
+    this.guides = const [],
   });
 
   final String id;
@@ -1635,6 +2115,7 @@ class VectorDocument {
   final Artboard artboard;
   final List<Layer> layers;
   final List<VectorObject> objects;
+  final List<Guide> guides;
 
   VectorDocument copyWith({
     String? id,
@@ -1642,6 +2123,7 @@ class VectorDocument {
     Artboard? artboard,
     List<Layer>? layers,
     List<VectorObject>? objects,
+    List<Guide>? guides,
   }) =>
       VectorDocument(
         id: id ?? this.id,
@@ -1649,6 +2131,7 @@ class VectorDocument {
         artboard: artboard ?? this.artboard,
         layers: layers ?? this.layers,
         objects: objects ?? this.objects,
+        guides: guides ?? this.guides,
       );
 
   Map<String, dynamic> toJson() => {
@@ -1657,6 +2140,8 @@ class VectorDocument {
         'artboard': artboard.toJson(),
         'layers': layers.map((l) => l.toJson()).toList(),
         'objects': objects.map((o) => o.toJson()).toList(),
+        if (guides.isNotEmpty)
+          'guides': guides.map((g) => g.toJson()).toList(),
       };
 
   factory VectorDocument.fromJson(Map<String, dynamic> json) =>
@@ -1670,6 +2155,9 @@ class VectorDocument {
             .toList(),
         objects: ((json['objects'] as List?) ?? const [])
             .map((o) => VectorObject.fromJson(Map<String, dynamic>.from(o)))
+            .toList(),
+        guides: ((json['guides'] as List?) ?? const [])
+            .map((g) => Guide.fromJson(Map<String, dynamic>.from(g)))
             .toList(),
       );
 }

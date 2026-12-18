@@ -7,7 +7,11 @@ String renderSvgGradientDef(
   GradientConfig resolved,
 ) {
   final type = style.fillType;
-  if (!style.fillEnabled || type == FillType.solid) return '';
+  if (!style.fillEnabled ||
+      type == FillType.solid ||
+      type == FillType.image) {
+    return '';
+  }
   final stopsMarkup = sortedGradientStops(resolved.stops)
       .map(
         (s) =>

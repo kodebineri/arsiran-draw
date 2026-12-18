@@ -1,16 +1,23 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:ui' show Offset, Size;
 
 import 'package:flutter/foundation.dart';
+import 'package:image/image.dart' as img;
 
 import '../core/boolean_ops.dart';
 import '../core/file_service.dart';
+import '../core/free_assets.dart';
 import '../core/geometry.dart';
 import '../core/group_mask.dart';
 import '../core/ids.dart';
+import '../core/image_trace.dart';
+import '../core/object_trace.dart';
 import '../core/project_store.dart';
 import '../core/renderer.dart' show cloneGradient;
 import '../core/sample_document.dart';
+import '../core/svg_import.dart';
 import '../core/templates.dart';
 import '../core/text_layout.dart';
 import '../core/units.dart';
@@ -56,11 +63,14 @@ class StudioController extends ChangeNotifier {
   StudioController({
     ProjectStore? store,
     ProjectFileService? fileService,
+    FreeAssetService? assetService,
   })  : _store = store ?? ProjectStore(),
-        _files = fileService ?? ProjectFileService();
+        _files = fileService ?? ProjectFileService(),
+        _assets = assetService ?? FreeAssetService();
 
   final ProjectStore _store;
   final ProjectFileService _files;
+  final FreeAssetService _assets;
 
   List<SavedProject> projects = [];
   VectorDocument doc = createBlankDocument();
@@ -81,22 +91,42 @@ class StudioController extends ChangeNotifier {
   ObjectStyle activeStyle = defaultStyle;
   ViewportState viewport = const ViewportState(panX: 40, panY: 40, zoom: 0.75);
   bool showGrid = false;
+  bool showRulers = false;
   bool snapEnabled = true;
   double gridSize = 20;
   bool constrainMode = false;
   bool keepAspectRatio = false;
   bool stylusOnlyDraw = false;
   double pencilSmoothing = 4;
+  double brushSmoothing = 4;
+  BrushType activeBrush = BrushType.ink;
+  String? customBrushSrc;
+  double customBrushNaturalWidth = 1;
+  double customBrushNaturalHeight = 1;
+  double customBrushSpacing = 0.25;
+  bool customBrushFollowStroke = true;
+  String customBrushName = 'Custom Brush';
+  TransformAnchor transformAnchor = TransformAnchor.center;
   int polygonSides = 5;
   double starInnerRatio = 0.42;
+  double spiralTurns = 3.0;
+  double spiralInnerRatio = 0.08;
+  int spiralLayers = 1;
+  double spiralLayerDistance = 12.0;
+  bool spiralClockwise = true;
   TextMode defaultTextMode = TextMode.point;
   String? editingTextId;
   PenDraft? penDraft;
   CanvasContextMenuState? contextMenu;
   Size canvasSize = const Size(1000, 800);
   String? toast;
+  final ValueNotifier<int> canvasRepaint = ValueNotifier<int>(0);
   Timer? _toastTimer;
   Timer? _autosaveTimer;
+
+  void _requestCanvasRepaint() {
+    canvasRepaint.value++;
+  }
 
   List<VectorObject> get selectedObjects =>
       doc.objects.where((o) => selectedObjectIds.contains(o.id)).toList();
@@ -109,6 +139,225 @@ class StudioController extends ChangeNotifier {
     return doc.objects.any((o) =>
         (selectedIds.contains(o.id) && o.clipParentId != null) ||
         (o.clipParentId != null && selectedIds.contains(o.clipParentId)));
+  }
+
+  BoundingBox? get selectedBounds {
+    if (selectedObjects.isEmpty) return null;
+    final bounds = _combinedBounds(selectedObjects);
+    if (!bounds.x.isFinite || !bounds.width.isFinite) return null;
+    return bounds;
+  }
+
+  double get selectedRotation {
+    final obj = selectedObject;
+    if (obj is RectObject) return obj.rotation;
+    if (obj is EllipseObject) return obj.rotation;
+    if (obj is PolygonObject) return obj.rotation;
+    if (obj is TextObject) return obj.rotation;
+    if (obj is ImageObject) return obj.rotation;
+    return 0;
+  }
+
+  double get selectedShear {
+    final obj = selectedObject;
+    if (obj is RectObject) return obj.shear;
+    if (obj is EllipseObject) return obj.shear;
+    if (obj is PolygonObject) return obj.shear;
+    if (obj is TextObject) return obj.shear;
+    if (obj is ImageObject) return obj.shear;
+    return 0;
+  }
+
+  Point anchorPointForBounds(BoundingBox bounds) => Point(
+        bounds.x + bounds.width * anchorFractionX(transformAnchor),
+        bounds.y + bounds.height * anchorFractionY(transformAnchor),
+      );
+
+  double get selectedAnchorX =>
+      selectedBounds == null ? 0 : anchorPointForBounds(selectedBounds!).x;
+
+  double get selectedAnchorY =>
+      selectedBounds == null ? 0 : anchorPointForBounds(selectedBounds!).y;
+
+  void setTransformAnchor(TransformAnchor anchor) {
+    if (transformAnchor == anchor) return;
+    transformAnchor = anchor;
+    notifyListeners();
+  }
+
+  void setSelectedAnchorPosition({double? x, double? y}) {
+    final bounds = selectedBounds;
+    if (bounds == null) return;
+    final anchor = anchorPointForBounds(bounds);
+    final dx = (x ?? anchor.x) - anchor.x;
+    final dy = (y ?? anchor.y) - anchor.y;
+    if (dx.abs() < 1e-6 && dy.abs() < 1e-6) return;
+    final objects = _collectWithDescendants(selectedObjectIds);
+    final byId = <String, VectorObject>{
+      for (final o in objects)
+        if (o is! GroupObject) o.id: translateObject(o, dx, dy),
+    };
+    _setDoc(doc.copyWith(
+      objects: doc.objects.map((o) => byId[o.id] ?? o).toList(),
+    ));
+  }
+
+  void setSelectedSize({double? width, double? height}) {
+    final bounds = selectedBounds;
+    if (bounds == null) return;
+    final nextWidth = (width ?? bounds.width).clamp(1.0, 100000.0);
+    final nextHeight = (height ?? bounds.height).clamp(1.0, 100000.0);
+    if ((nextWidth - bounds.width).abs() < 1e-6 &&
+        (nextHeight - bounds.height).abs() < 1e-6) {
+      return;
+    }
+    final ax = anchorFractionX(transformAnchor);
+    final ay = anchorFractionY(transformAnchor);
+    final anchor = anchorPointForBounds(bounds);
+    final nextBounds = BoundingBox(
+      anchor.x - nextWidth * ax,
+      anchor.y - nextHeight * ay,
+      nextWidth,
+      nextHeight,
+    );
+    final objects = _collectWithDescendants(selectedObjectIds);
+    final byId = <String, VectorObject>{
+      for (final o in objects)
+        if (o is! GroupObject)
+          o.id: scaleObjectInBounds(o, bounds, nextBounds),
+    };
+    _setDoc(doc.copyWith(
+      objects: doc.objects.map((o) => byId[o.id] ?? o).toList(),
+    ));
+  }
+
+  void setSelectedRotation(double degrees) {
+    final bounds = selectedBounds;
+    if (bounds == null) return;
+    final current = selectedRotation;
+    final delta = degrees - current;
+    if (delta.abs() < 1e-6) return;
+    final anchor = anchorPointForBounds(bounds);
+    final objects = _collectWithDescendants(selectedObjectIds);
+    final byId = <String, VectorObject>{
+      for (final o in objects)
+        if (o is! GroupObject) o.id: rotateObjectBy(o, anchor, delta),
+    };
+    _setDoc(doc.copyWith(
+      objects: doc.objects.map((o) => byId[o.id] ?? o).toList(),
+    ));
+  }
+
+  double _shearOfObject(VectorObject obj) {
+    if (obj is RectObject) return obj.shear;
+    if (obj is EllipseObject) return obj.shear;
+    if (obj is PolygonObject) return obj.shear;
+    if (obj is TextObject) return obj.shear;
+    if (obj is ImageObject) return obj.shear;
+    return 0;
+  }
+
+  VectorObject _shearObjectTo(
+    VectorObject obj,
+    double newShear,
+    Point anchor,
+  ) {
+    final oldShear = _shearOfObject(obj);
+    if ((newShear - oldShear).abs() < 1e-6) return obj;
+    final kDelta =
+        math.tan(newShear * math.pi / 180) - math.tan(oldShear * math.pi / 180);
+    if (obj is RectObject) {
+      final center = Point(obj.x + obj.width / 2, obj.y + obj.height / 2);
+      final moved = applyShearDelta(center, anchor, kDelta);
+      return obj.copyWith(
+        shear: newShear,
+        x: moved.x - obj.width / 2,
+        y: moved.y - obj.height / 2,
+      );
+    }
+    if (obj is EllipseObject) {
+      final moved = applyShearDelta(Point(obj.cx, obj.cy), anchor, kDelta);
+      return obj.copyWith(shear: newShear, cx: moved.x, cy: moved.y);
+    }
+    if (obj is PolygonObject) {
+      final moved = applyShearDelta(Point(obj.cx, obj.cy), anchor, kDelta);
+      return obj.copyWith(shear: newShear, cx: moved.x, cy: moved.y);
+    }
+    if (obj is TextObject) {
+      final layout = layoutTextObject(obj);
+      final center =
+          Point(obj.x + layout.boxWidth / 2, obj.y + layout.boxHeight / 2);
+      final moved = applyShearDelta(center, anchor, kDelta);
+      return obj.copyWith(
+        shear: newShear,
+        x: moved.x - layout.boxWidth / 2,
+        y: moved.y - layout.boxHeight / 2,
+      );
+    }
+    if (obj is ImageObject) {
+      final center = Point(obj.x + obj.width / 2, obj.y + obj.height / 2);
+      final moved = applyShearDelta(center, anchor, kDelta);
+      return obj.copyWith(
+        shear: newShear,
+        x: moved.x - obj.width / 2,
+        y: moved.y - obj.height / 2,
+      );
+    }
+    if (obj is LineObject) {
+      final p1 = applyShearDelta(Point(obj.x1, obj.y1), anchor, kDelta);
+      final p2 = applyShearDelta(Point(obj.x2, obj.y2), anchor, kDelta);
+      return obj.copyWith(x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y);
+    }
+    if (obj is PathObject) {
+      Point shearHandle(Point h) => Point(h.x + kDelta * h.y, h.y);
+      List<AnchorNode> mapNodes(List<AnchorNode> nodes) => nodes.map((n) {
+            final p = applyShearDelta(Point(n.x, n.y), anchor, kDelta);
+            return n.copyWith(
+              x: p.x,
+              y: p.y,
+              inHandle: n.inHandle == null ? null : shearHandle(n.inHandle!),
+              outHandle:
+                  n.outHandle == null ? null : shearHandle(n.outHandle!),
+            );
+          }).toList();
+      final spiral = obj.spiral;
+      SpiralMeta? shearedSpiral;
+      if (spiral != null) {
+        final movedCenter = applyShearDelta(
+          Point(spiral.centerX, spiral.centerY),
+          anchor,
+          kDelta,
+        );
+        shearedSpiral = spiral.copyWith(
+          centerX: movedCenter.x,
+          centerY: movedCenter.y,
+        );
+      }
+      return obj.copyWith(
+        nodes: mapNodes(obj.nodes),
+        subpaths: obj.subpaths
+            .map((sp) => sp.copyWith(nodes: mapNodes(sp.nodes)))
+            .toList(),
+        spiral: shearedSpiral,
+        clearSpiral: spiral == null,
+      );
+    }
+    return obj;
+  }
+
+  void setSelectedShear(double degrees) {
+    final bounds = selectedBounds;
+    if (bounds == null) return;
+    if ((degrees - selectedShear).abs() < 1e-6) return;
+    final anchor = anchorPointForBounds(bounds);
+    final objects = _collectWithDescendants(selectedObjectIds);
+    final byId = <String, VectorObject>{
+      for (final o in objects)
+        if (o is! GroupObject) o.id: _shearObjectTo(o, degrees, anchor),
+    };
+    _setDoc(doc.copyWith(
+      objects: doc.objects.map((o) => byId[o.id] ?? o).toList(),
+    ));
   }
 
   int get selectedNodeIndex {
@@ -141,7 +390,6 @@ class StudioController extends ChangeNotifier {
     _autosaveTimer = Timer(const Duration(milliseconds: 220), () {
       projects = upsertSavedProject(projects, doc);
       unawaited(_store.persistSavedProjects(projects));
-      notifyListeners();
     });
   }
 
@@ -183,7 +431,7 @@ class StudioController extends ChangeNotifier {
       objects: doc.objects.map((o) => o.id == updated.id ? updated : o).toList(),
     );
     _scheduleAutosave();
-    notifyListeners();
+    _requestCanvasRepaint();
   }
 
   void previewObjects(List<VectorObject> updatedList) {
@@ -193,7 +441,7 @@ class StudioController extends ChangeNotifier {
       objects: doc.objects.map((o) => byId[o.id] ?? o).toList(),
     );
     _scheduleAutosave();
-    notifyListeners();
+    _requestCanvasRepaint();
   }
 
   void finishHistoryBatch() {
@@ -363,6 +611,73 @@ class StudioController extends ChangeNotifier {
     }
   }
 
+  void insertSvgIcon(String svg, {required String name}) {
+    final size = math.min(doc.artboard.width, doc.artboard.height) * 0.34;
+    final targetSize = size.clamp(48.0, 240.0).toDouble();
+    final center = Point(doc.artboard.width / 2, doc.artboard.height / 2);
+    final objects = svgToVectorObjects(
+      svg,
+      name: name,
+      layerId: activeLayerId,
+      baseStyle: activeStyle,
+      targetSize: targetSize,
+      center: center,
+    );
+    if (objects.isEmpty) {
+      showToast('Could not convert this icon to vector');
+      return;
+    }
+    if (objects.length == 1) {
+      _setDoc(doc.copyWith(objects: [...doc.objects, objects.first]));
+      selectedObjectIds = [objects.first.id];
+      selectedNodeId = null;
+      showToast('Inserted icon');
+      return;
+    }
+    final groupId = uid('grp');
+    final group = GroupObject(
+      id: groupId,
+      name: name,
+      layerId: activeLayerId,
+      visible: true,
+      locked: false,
+      style: defaultStyle.copyWith(
+        fillEnabled: false,
+        strokeEnabled: false,
+        opacity: 1,
+        blendMode: BlendModeType.normal,
+      ),
+    );
+    final grouped = objects
+        .map((o) => o.copyBase(groupParentId: groupId))
+        .toList();
+    _setDoc(doc.copyWith(objects: [...doc.objects, ...grouped, group]));
+    selectedObjectIds = [groupId];
+    selectedNodeId = null;
+    showToast('Inserted icon');
+  }
+
+  Future<bool> insertImageFromUrl(String url, String name) async {
+    try {
+      showToast('Downloading image…');
+      final bytes = await _assets.fetchBytes(url);
+      final asset = await _files.decodeAssetBytes(bytes, name);
+      if (asset == null) {
+        showToast('Could not read the downloaded image');
+        return false;
+      }
+      final imageObj = _createImageObject(asset);
+      _setDoc(doc.copyWith(objects: [...doc.objects, imageObj]));
+      selectedObjectIds = [imageObj.id];
+      selectedNodeId = null;
+      showToast('Inserted ${asset.name}');
+      return true;
+    } catch (_) {
+      showToast('Could not download image. Check your connection.');
+      return false;
+    }
+  }
+
   Future<void> importImages() async {
     final assets = await _files.pickImages();
     if (assets.isEmpty) {
@@ -459,6 +774,14 @@ class StudioController extends ChangeNotifier {
     }
   }
 
+  Future<void> exportHtml({double? dpi}) async {
+    try {
+      await _files.exportDocumentAsHtml(doc, exportDpi: dpi);
+    } catch (_) {
+      showToast('Could not export HTML');
+    }
+  }
+
   Future<void> exportPdf({double? dpi}) async {
     try {
       await _files.exportDocumentAsPdf(doc, exportDpi: dpi);
@@ -484,6 +807,9 @@ class StudioController extends ChangeNotifier {
       case ExportFormat.pdf:
         await exportPdf(dpi: dpi);
         break;
+      case ExportFormat.html:
+        await exportHtml(dpi: dpi);
+        break;
     }
   }
 
@@ -491,7 +817,7 @@ class StudioController extends ChangeNotifier {
 
   void setViewport(ViewportState next) {
     viewport = next;
-    notifyListeners();
+    _requestCanvasRepaint();
   }
 
   void fitToScreen([VectorDocument? target]) {
@@ -508,7 +834,7 @@ class StudioController extends ChangeNotifier {
     final panX = (rect.width - targetDoc.artboard.width * zoom) / 2;
     final panY = (rect.height - targetDoc.artboard.height * zoom) / 2;
     viewport = ViewportState(panX: panX, panY: panY, zoom: zoom);
-    notifyListeners();
+    _requestCanvasRepaint();
   }
 
   void setCanvasSize(Size size) {
@@ -625,6 +951,33 @@ class StudioController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setShowRulers(bool value) {
+    showRulers = value;
+    notifyListeners();
+  }
+
+  void addGuide({required bool vertical, required double position}) {
+    final guide = Guide(id: uid('guide'), position: position, vertical: vertical);
+    _setDoc(doc.copyWith(guides: [...doc.guides, guide]));
+    showToast(vertical ? 'Vertical guide added' : 'Horizontal guide added');
+  }
+
+  void removeGuide(String guideId) {
+    if (!doc.guides.any((g) => g.id == guideId)) return;
+    _setDoc(doc.copyWith(
+      guides: doc.guides.where((g) => g.id != guideId).toList(),
+    ));
+  }
+
+  void updateGuide(String guideId, {required double position}) {
+    if (!doc.guides.any((g) => g.id == guideId)) return;
+    _setDoc(doc.copyWith(
+      guides: doc.guides
+          .map((g) => g.id == guideId ? g.copyWith(position: position) : g)
+          .toList(),
+    ));
+  }
+
   void setSnapEnabled(bool value) {
     snapEnabled = value;
     notifyListeners();
@@ -650,6 +1003,157 @@ class StudioController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setActiveBrush(BrushType brush) {
+    activeBrush = brush;
+    notifyListeners();
+  }
+
+  void setBrushSmoothing(double value) {
+    brushSmoothing = value;
+    notifyListeners();
+  }
+
+  void setCustomBrushSpacing(double value) {
+    customBrushSpacing = value.clamp(0.05, 1.5);
+    notifyListeners();
+  }
+
+  void setCustomBrushFollowStroke(bool value) {
+    customBrushFollowStroke = value;
+    notifyListeners();
+  }
+
+  Future<void> createCustomBrushFromImage() async {
+    try {
+      final assets = await _files.pickImages();
+      if (assets.isEmpty) {
+        showToast('Please select a valid image for the brush');
+        return;
+      }
+      _applyCustomBrush(
+        src: assets.first.src,
+        naturalWidth: assets.first.naturalWidth,
+        naturalHeight: assets.first.naturalHeight,
+        name: assets.first.name,
+      );
+    } catch (_) {
+      showToast('Could not read brush image');
+    }
+  }
+
+  void createCustomBrushFromSelectedImage() {
+    final obj = selectedObject;
+    if (obj is! ImageObject) {
+      showToast('Select an image to use as a brush');
+      return;
+    }
+    _applyCustomBrush(
+      src: obj.src,
+      naturalWidth: obj.naturalWidth,
+      naturalHeight: obj.naturalHeight,
+      name: obj.name,
+    );
+  }
+
+  void _applyCustomBrush({
+    required String src,
+    required double naturalWidth,
+    required double naturalHeight,
+    required String name,
+  }) {
+    customBrushSrc = src;
+    customBrushNaturalWidth = naturalWidth > 0 ? naturalWidth : 1;
+    customBrushNaturalHeight = naturalHeight > 0 ? naturalHeight : 1;
+    customBrushName = name;
+    activeBrush = BrushType.custom;
+    if (activeStyle.strokeWidth < 8) {
+      activeStyle = activeStyle.copyWith(
+        strokeEnabled: true,
+        strokeWidth: 48,
+      );
+    } else {
+      activeStyle = activeStyle.copyWith(strokeEnabled: true);
+    }
+    showToast('Custom brush created from $name');
+    notifyListeners();
+  }
+
+  Future<void> importFillImage() async {
+    try {
+      final assets = await _files.pickImages();
+      if (assets.isEmpty) {
+        showToast('Please select a valid image for the fill');
+        return;
+      }
+      _applyFillImage(
+        src: assets.first.src,
+        naturalWidth: assets.first.naturalWidth,
+        naturalHeight: assets.first.naturalHeight,
+        name: assets.first.name,
+      );
+    } catch (_) {
+      showToast('Could not read fill image');
+    }
+  }
+
+  void useSelectedImageAsFill() {
+    final obj = selectedObject;
+    if (obj is! ImageObject) {
+      showToast('Select an image to use as a fill');
+      return;
+    }
+    _applyFillImage(
+      src: obj.src,
+      naturalWidth: obj.naturalWidth,
+      naturalHeight: obj.naturalHeight,
+      name: obj.name,
+    );
+  }
+
+  void _applyFillImage({
+    required String src,
+    required double naturalWidth,
+    required double naturalHeight,
+    required String name,
+  }) {
+    activeStyle = activeStyle.copyWith(
+      fillEnabled: true,
+      fillType: FillType.image,
+      fillImageSrc: src,
+      fillImageNaturalWidth: naturalWidth > 0 ? naturalWidth : 1,
+      fillImageNaturalHeight: naturalHeight > 0 ? naturalHeight : 1,
+      fillImageScale: 1,
+      fillImageRotation: 0,
+      fillImageMode: ImageFillMode.tile,
+      clearGradient: true,
+    );
+    if (selectedObjectIds.isNotEmpty) {
+      final idSet = selectedObjectIds.toSet();
+      final nextObjects = doc.objects.map((o) {
+        if (!idSet.contains(o.id) || o is GroupObject || o is ImageObject) {
+          return o;
+        }
+        return o.copyBase(
+          style: o.style.copyWith(
+            fillEnabled: true,
+            fillType: FillType.image,
+            fillImageSrc: src,
+            fillImageNaturalWidth: naturalWidth > 0 ? naturalWidth : 1,
+            fillImageNaturalHeight: naturalHeight > 0 ? naturalHeight : 1,
+            fillImageScale: 1,
+            fillImageRotation: 0,
+            fillImageMode: ImageFillMode.tile,
+            clearGradient: true,
+          ),
+        );
+      }).toList();
+      _setDoc(doc.copyWith(objects: nextObjects));
+    } else {
+      notifyListeners();
+    }
+    showToast('Custom fill created from $name');
+  }
+
   void setPolygonSides(int value) {
     polygonSides = value.clamp(3, 12);
     notifyListeners();
@@ -657,6 +1161,31 @@ class StudioController extends ChangeNotifier {
 
   void setStarInnerRatio(double value) {
     starInnerRatio = value.clamp(0.15, 0.9);
+    notifyListeners();
+  }
+
+  void setSpiralTurns(double value) {
+    spiralTurns = value.clamp(0.25, 24.0);
+    notifyListeners();
+  }
+
+  void setSpiralInnerRatio(double value) {
+    spiralInnerRatio = value.clamp(0.0, 0.95);
+    notifyListeners();
+  }
+
+  void setSpiralLayers(int value) {
+    spiralLayers = value.clamp(1, 8);
+    notifyListeners();
+  }
+
+  void setSpiralLayerDistance(double value) {
+    spiralLayerDistance = value.clamp(1.0, 80.0);
+    notifyListeners();
+  }
+
+  void setSpiralClockwise(bool value) {
+    spiralClockwise = value;
     notifyListeners();
   }
 
@@ -685,6 +1214,13 @@ class StudioController extends ChangeNotifier {
             ? null
             : cloneGradient(activeStyle.fillGradient!),
         clearGradient: activeStyle.fillGradient == null,
+        fillImageSrc: activeStyle.fillImageSrc,
+        fillImageNaturalWidth: activeStyle.fillImageNaturalWidth,
+        fillImageNaturalHeight: activeStyle.fillImageNaturalHeight,
+        fillImageScale: activeStyle.fillImageScale,
+        fillImageRotation: activeStyle.fillImageRotation,
+        fillImageMode: activeStyle.fillImageMode,
+        clearFillImage: activeStyle.fillImageSrc == null,
       ),
     );
     commitObjectChange(updated);
@@ -698,6 +1234,13 @@ class StudioController extends ChangeNotifier {
     double? fillOpacity,
     GradientConfig? fillGradient,
     bool clearGradient = false,
+    String? fillImageSrc,
+    double? fillImageNaturalWidth,
+    double? fillImageNaturalHeight,
+    double? fillImageScale,
+    double? fillImageRotation,
+    ImageFillMode? fillImageMode,
+    bool clearFillImage = false,
     bool? strokeEnabled,
     String? strokeColor,
     double? strokeWidth,
@@ -707,6 +1250,13 @@ class StudioController extends ChangeNotifier {
     StrokeDashType? strokeDash,
     double? opacity,
     BlendModeType? blendMode,
+    bool? shadowEnabled,
+    String? shadowColor,
+    double? shadowOpacity,
+    double? shadowBlur,
+    double? shadowOffsetX,
+    double? shadowOffsetY,
+    List<ObjectEffect>? effects,
   }) {
     final patch = activeStyle.copyWith(
       fillEnabled: fillEnabled,
@@ -715,6 +1265,13 @@ class StudioController extends ChangeNotifier {
       fillOpacity: fillOpacity,
       fillGradient: fillGradient == null ? null : cloneGradient(fillGradient),
       clearGradient: clearGradient,
+      fillImageSrc: fillImageSrc,
+      fillImageNaturalWidth: fillImageNaturalWidth,
+      fillImageNaturalHeight: fillImageNaturalHeight,
+      fillImageScale: fillImageScale,
+      fillImageRotation: fillImageRotation,
+      fillImageMode: fillImageMode,
+      clearFillImage: clearFillImage,
       strokeEnabled: strokeEnabled,
       strokeColor: strokeColor,
       strokeWidth: strokeWidth,
@@ -724,6 +1281,13 @@ class StudioController extends ChangeNotifier {
       strokeDash: strokeDash,
       opacity: opacity,
       blendMode: blendMode,
+      shadowEnabled: shadowEnabled,
+      shadowColor: shadowColor,
+      shadowOpacity: shadowOpacity,
+      shadowBlur: shadowBlur,
+      shadowOffsetX: shadowOffsetX,
+      shadowOffsetY: shadowOffsetY,
+      effects: effects,
     );
     activeStyle = patch;
     if (selectedObjectIds.isEmpty) {
@@ -755,6 +1319,13 @@ class StudioController extends ChangeNotifier {
         fillGradient:
             fillGradient == null ? null : cloneGradient(fillGradient),
         clearGradient: clearGradient,
+        fillImageSrc: fillImageSrc,
+        fillImageNaturalWidth: fillImageNaturalWidth,
+        fillImageNaturalHeight: fillImageNaturalHeight,
+        fillImageScale: fillImageScale,
+        fillImageRotation: fillImageRotation,
+        fillImageMode: fillImageMode,
+        clearFillImage: clearFillImage,
         strokeEnabled: strokeEnabled,
         strokeColor: strokeColor,
         strokeWidth: strokeWidth,
@@ -764,6 +1335,13 @@ class StudioController extends ChangeNotifier {
         strokeDash: strokeDash,
         opacity: opacity,
         blendMode: blendMode,
+        shadowEnabled: shadowEnabled,
+        shadowColor: shadowColor,
+        shadowOpacity: shadowOpacity,
+        shadowBlur: shadowBlur,
+        shadowOffsetX: shadowOffsetX,
+        shadowOffsetY: shadowOffsetY,
+        effects: effects,
       );
     }
 
@@ -780,6 +1358,16 @@ class StudioController extends ChangeNotifier {
           fillGradient: fillGradient == null
               ? o.style.fillGradient
               : cloneGradient(fillGradient),
+          fillImageSrc: clearFillImage
+              ? null
+              : (fillImageSrc ?? o.style.fillImageSrc),
+          fillImageNaturalWidth:
+              fillImageNaturalWidth ?? o.style.fillImageNaturalWidth,
+          fillImageNaturalHeight:
+              fillImageNaturalHeight ?? o.style.fillImageNaturalHeight,
+          fillImageScale: fillImageScale ?? o.style.fillImageScale,
+          fillImageRotation: fillImageRotation ?? o.style.fillImageRotation,
+          fillImageMode: fillImageMode ?? o.style.fillImageMode,
           strokeEnabled: strokeEnabled ?? o.style.strokeEnabled,
           strokeColor: strokeColor ?? o.style.strokeColor,
           strokeWidth: strokeWidth ?? o.style.strokeWidth,
@@ -789,6 +1377,13 @@ class StudioController extends ChangeNotifier {
           strokeDash: strokeDash ?? o.style.strokeDash,
           opacity: o.style.opacity,
           blendMode: o.style.blendMode,
+          shadowEnabled: shadowEnabled ?? o.style.shadowEnabled,
+          shadowColor: shadowColor ?? o.style.shadowColor,
+          shadowOpacity: shadowOpacity ?? o.style.shadowOpacity,
+          shadowBlur: shadowBlur ?? o.style.shadowBlur,
+          shadowOffsetX: shadowOffsetX ?? o.style.shadowOffsetX,
+          shadowOffsetY: shadowOffsetY ?? o.style.shadowOffsetY,
+          effects: effects ?? o.style.effects,
         );
         return o.copyBase(style: contentOnly);
       }
@@ -803,6 +1398,37 @@ class StudioController extends ChangeNotifier {
     _setDoc(doc.copyWith(objects: [...doc.objects, obj]));
     if (select) {
       selectedObjectIds = [obj.id];
+      selectedNodeId = null;
+    }
+    notifyListeners();
+  }
+
+  void addObjects(List<VectorObject> objects, {String? groupName, bool select = true}) {
+    if (objects.isEmpty) return;
+    if (objects.length == 1) {
+      addObject(objects.first, select: select);
+      return;
+    }
+    final groupId = uid('grp');
+    final group = GroupObject(
+      id: groupId,
+      name: groupName ?? 'Brush Stroke',
+      layerId: activeLayerId,
+      visible: true,
+      locked: false,
+      style: defaultStyle.copyWith(
+        fillEnabled: false,
+        strokeEnabled: false,
+        opacity: 1,
+        blendMode: BlendModeType.normal,
+      ),
+    );
+    final members = objects
+        .map((o) => o.copyBase(layerId: activeLayerId, groupParentId: groupId))
+        .toList();
+    _setDoc(doc.copyWith(objects: [...doc.objects, ...members, group]));
+    if (select) {
+      selectedObjectIds = [group.id];
       selectedNodeId = null;
     }
     notifyListeners();
@@ -1063,6 +1689,302 @@ class StudioController extends ChangeNotifier {
     commitObjectChange(converted);
     activeTool = ToolId.node;
     notifyListeners();
+  }
+
+  bool get canCreateTextOnPath {
+    final selected = selectedObjects;
+    if (selected.length != 2) return false;
+    final texts = selected.whereType<TextObject>().toList();
+    if (texts.length != 1) return false;
+    final text = texts.single;
+    final target = selected.firstWhere((o) => o.id != text.id);
+    if (text.locked || target.locked) return false;
+    return target is RectObject ||
+        target is EllipseObject ||
+        target is PolygonObject ||
+        target is PathObject ||
+        target is LineObject;
+  }
+
+  void createTextOnPath() {
+    if (!canCreateTextOnPath) {
+      showToast('Select one text and one shape or path');
+      return;
+    }
+    final selected = selectedObjects;
+    final text = selected.whereType<TextObject>().single;
+    final target = selected.firstWhere((o) => o.id != text.id);
+    final updated = text.copyWith(
+      followPathId: target.id,
+      followPathOffset: 0,
+      rotation: 0,
+      shear: 0,
+      flipX: false,
+      flipY: false,
+      frameFillEnabled: false,
+      frameStrokeEnabled: false,
+    );
+    selectedObjectIds = [text.id];
+    selectedNodeId = null;
+    commitObjectChange(updated);
+    showToast('Text follows ${target.name}');
+  }
+
+  void detachTextFromPath() {
+    final obj = selectedObject;
+    if (obj is! TextObject || obj.followPathId == null) return;
+    commitObjectChange(obj.copyWith(clearFollowPath: true));
+    showToast('Text detached from path');
+  }
+
+  void updateSelectedSpiral({
+    double? turns,
+    double? innerRatio,
+    int? layers,
+    double? layerDistance,
+    double? radius,
+    bool? clockwise,
+  }) {
+    final obj = selectedObject;
+    if (obj is! PathObject || obj.spiral == null || obj.locked) return;
+    final current = obj.spiral!;
+    final next = current.copyWith(
+      turns: turns?.clamp(0.25, 24.0),
+      innerRatio: innerRatio?.clamp(0.0, 0.95),
+      layers: layers?.clamp(1, 8),
+      layerDistance: layerDistance?.clamp(1.0, 80.0),
+      radius: radius?.clamp(2.0, 4000.0),
+      clockwise: clockwise,
+    );
+    final data = buildSpiralPathData(
+      center: Point(next.centerX, next.centerY),
+      radius: next.radius,
+      layers: next.layers,
+      layerDistance: next.layerDistance,
+      innerRatio: next.innerRatio,
+      turns: next.turns,
+      startAngle: next.startAngle,
+      clockwise: next.clockwise,
+    );
+    final meta = next.copyWith(layers: data.layerCount);
+    final baseName = obj.name.startsWith('Spiral') ? 'Spiral' : obj.name;
+    final nextName = data.layerCount > 1
+        ? '$baseName (${data.layerCount} layers)'
+        : baseName;
+    selectedNodeId = null;
+    commitObjectChange(obj.copyWith(
+      name: nextName,
+      nodes: data.nodes,
+      closed: false,
+      subpaths: data.subpaths,
+      spiral: meta,
+    ));
+  }
+
+  Future<void> convertSelectedTextToCurve() async {
+    final obj = selectedObject;
+    if (obj is! TextObject || obj.locked) {
+      showToast('Select an unlocked text object');
+      return;
+    }
+    try {
+      showToast('Converting text to curve…');
+      final traced = await traceTextToCurves(obj);
+      if (traced.isEmpty) {
+        showToast('Could not convert text to curve');
+        return;
+      }
+      final first = traced.first;
+      final replacement = PathObject(
+        id: obj.id,
+        name: '${obj.name} (Curve)',
+        layerId: obj.layerId,
+        visible: obj.visible,
+        locked: obj.locked,
+        clipParentId: obj.clipParentId,
+        groupParentId: obj.groupParentId,
+        style: first.style,
+        nodes: first.nodes,
+        closed: first.closed,
+        subpaths: first.subpaths,
+        fillRule: first.fillRule,
+      );
+      _setDoc(doc.copyWith(
+        objects: doc.objects
+            .map((o) => o.id == obj.id ? replacement : o)
+            .toList(),
+      ));
+      selectedObjectIds = [obj.id];
+      selectedNodeId = null;
+      showToast('Text converted to curve');
+    } catch (_) {
+      showToast('Could not convert text to curve');
+    }
+  }
+
+  Future<void> expandSelectedStrokeToCurve() async {
+    final obj = selectedObject;
+    if (obj == null || obj.locked || obj is GroupObject) {
+      showToast('Select an unlocked stroked object');
+      return;
+    }
+    if (!obj.style.strokeEnabled || obj.style.strokeWidth <= 0) {
+      showToast('Enable a stroke before converting');
+      return;
+    }
+    try {
+      showToast('Converting stroke to curve…');
+      final traced = await traceStrokeToCurves(obj);
+      if (traced.isEmpty) {
+        showToast('Could not convert stroke to curve');
+        return;
+      }
+      final first = traced.first;
+      final replacement = PathObject(
+        id: obj.id,
+        name: '${obj.name} (Stroke Curve)',
+        layerId: obj.layerId,
+        visible: obj.visible,
+        locked: obj.locked,
+        clipParentId: obj.clipParentId,
+        groupParentId: obj.groupParentId,
+        style: first.style,
+        nodes: first.nodes,
+        closed: first.closed,
+        subpaths: first.subpaths,
+        fillRule: first.fillRule,
+      );
+      _setDoc(doc.copyWith(
+        objects: doc.objects
+            .map((o) => o.id == obj.id ? replacement : o)
+            .toList(),
+      ));
+      selectedObjectIds = [obj.id];
+      selectedNodeId = null;
+      showToast('Stroke converted to curve');
+    } catch (_) {
+      showToast('Could not convert stroke to curve');
+    }
+  }
+
+  Future<bool> traceSelectedImage(TraceSettings settings) async {
+    final obj = selectedObject;
+    if (obj is! ImageObject || obj.locked) {
+      showToast('Select an unlocked image to trace');
+      return false;
+    }
+    try {
+      final src = obj.src;
+      if (!src.startsWith('data:')) {
+        showToast('Only embedded images can be traced');
+        return false;
+      }
+      final comma = src.indexOf(',');
+      if (comma < 0) {
+        showToast('Could not read image data');
+        return false;
+      }
+      final meta = src.substring(0, comma);
+      final data = src.substring(comma + 1);
+      final bytes = meta.contains(';base64')
+          ? base64Decode(data)
+          : Uint8List.fromList(utf8.encode(Uri.decodeComponent(data)));
+      final decoded = img.decodeImage(bytes);
+      if (decoded == null) {
+        showToast('Could not decode image');
+        return false;
+      }
+      showToast('Tracing image…');
+      final traced = traceImageToPaths(
+        decoded,
+        layerId: obj.layerId,
+        name: '${obj.name} Trace',
+        baseStyle: activeStyle.copyWith(
+          fillEnabled: true,
+          fillType: FillType.solid,
+          fillOpacity: 1,
+          fillGradient: null,
+          clearGradient: true,
+          strokeEnabled: false,
+          opacity: 1,
+          blendMode: BlendModeType.normal,
+          shadowEnabled: false,
+        ),
+        x: obj.x,
+        y: obj.y,
+        width: obj.width,
+        height: obj.height,
+        settings: settings,
+        useAverageColor: true,
+      );
+      if (traced.isEmpty) {
+        showToast('No traceable areas found');
+        return false;
+      }
+      final center = Point(obj.x + obj.width / 2, obj.y + obj.height / 2);
+      final paths = obj.rotation == 0
+          ? traced
+          : traced
+              .map((p) => rotateObjectBy(p, center, obj.rotation) as PathObject)
+              .toList();
+      VectorObject replacementRoot;
+      List<VectorObject> replacements;
+      if (paths.length == 1) {
+        final path = paths.first.copyWith(
+          id: obj.id,
+          name: '${obj.name} (Trace)',
+          layerId: obj.layerId,
+          clipParentId: obj.clipParentId,
+          groupParentId: obj.groupParentId,
+        );
+        replacementRoot = path;
+        replacements = [path];
+      } else {
+        final groupId = uid('grp');
+        final group = GroupObject(
+          id: groupId,
+          name: '${obj.name} Trace',
+          layerId: obj.layerId,
+          visible: obj.visible,
+          locked: false,
+          clipParentId: obj.clipParentId,
+          groupParentId: obj.groupParentId,
+          style: defaultStyle.copyWith(
+            fillEnabled: false,
+            strokeEnabled: false,
+            opacity: 1,
+            blendMode: BlendModeType.normal,
+          ),
+        );
+        final members = paths
+            .map((p) => p.copyBase(
+                  layerId: obj.layerId,
+                  groupParentId: groupId,
+                  clearClipParent: true,
+                ))
+            .toList();
+        replacementRoot = group;
+        replacements = [...members, group];
+      }
+      final nextObjects = <VectorObject>[];
+      for (final o in doc.objects) {
+        if (o.id == obj.id) {
+          nextObjects.addAll(replacements);
+        } else {
+          nextObjects.add(o);
+        }
+      }
+      _setDoc(doc.copyWith(objects: nextObjects));
+      selectedObjectIds = [replacementRoot.id];
+      selectedNodeId = null;
+      showToast(
+        'Traced image to ${paths.length} vector path${paths.length == 1 ? '' : 's'}',
+      );
+      return true;
+    } catch (_) {
+      showToast('Could not trace image');
+      return false;
+    }
   }
 
   void groupSelected() {
@@ -1503,6 +2425,7 @@ class StudioController extends ChangeNotifier {
   void dispose() {
     _toastTimer?.cancel();
     _autosaveTimer?.cancel();
+    canvasRepaint.dispose();
     super.dispose();
   }
 }

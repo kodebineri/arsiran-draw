@@ -1,0 +1,333 @@
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
+import 'package:kromia_studio/core/free_assets.dart';
+import 'package:kromia_studio/core/project_store.dart';
+import 'package:kromia_studio/core/svg_import.dart';
+import 'package:kromia_studio/models/vector.dart';
+import 'package:kromia_studio/state/studio_controller.dart';
+import 'package:kromia_studio/ui/free_assets_dialogs.dart';
+import 'package:material_ui/material_ui.dart';
+
+class _MemoryProjectStore extends ProjectStore {
+  List<SavedProject> projects = [];
+
+  @override
+  Future<List<SavedProject>> loadSavedProjects() async =>
+      List<SavedProject>.from(projects);
+
+  @override
+  Future<void> persistSavedProjects(List<SavedProject> next) async {
+    projects = List<SavedProject>.from(next);
+  }
+}
+
+class _FakeAssetService extends FreeAssetService {
+  _FakeAssetService({
+    this.icons = const [],
+    this.images = const [],
+  });
+
+  final List<FreeIconResult> icons;
+  final List<FreeImageResult> images;
+  Uint8List? bytes;
+  int imageCalls = 0;
+  FreeImageProvider? lastProvider;
+  String? lastQuery;
+
+  @override
+  Future<Uint8List> fetchBytes(String url) async => bytes ?? Uint8List(0);
+
+  @override
+  Future<List<FreeIconResult>> searchIcons(
+    String query, {
+    String? prefix,
+    int limit = 36,
+  }) async {
+    lastQuery = query;
+    return icons
+        .where((icon) => prefix == null || icon.prefix == prefix)
+        .toList();
+  }
+
+  @override
+  Future<String> fetchIconSvg(FreeIconResult icon) async => _houseSvg;
+
+  @override
+  Future<List<FreeImageResult>> searchImages(
+    String query, {
+    FreeImageProvider provider = FreeImageProvider.openverse,
+    int page = 1,
+    int pageSize = 24,
+  }) async {
+    imageCalls++;
+    lastProvider = provider;
+    lastQuery = query;
+    return images.where((image) => image.provider == provider).toList();
+  }
+}
+
+const _houseSvg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24">'
+    '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">'
+    '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/>'
+    '<path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'
+    '</g></svg>';
+
+const _solidStarSvg =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+    '<path fill="currentColor" d="M12 2l3 7h7l-5.5 4.5L18 21l-6-4-6 4 1.5-7.5L2 9h7z"/>'
+    '</svg>';
+
+const _openverseImage = FreeImageResult(
+  id: 'ov-1',
+  title: 'Green Hills',
+  creator: 'Alice',
+  license: 'CC BY 4.0',
+  licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+  sourceUrl: 'https://example.com/ov-1',
+  imageUrl: 'https://example.com/ov-1.jpg',
+  thumbnailUrl: 'https://example.com/ov-1-thumb.jpg',
+  provider: FreeImageProvider.openverse,
+);
+
+const _picsumImage = FreeImageResult(
+  id: 'picsum-7',
+  title: 'Unsplash photo #7',
+  creator: 'Bob',
+  license: 'Unsplash License',
+  licenseUrl: 'https://unsplash.com/license',
+  sourceUrl: 'https://unsplash.com/photos/abc',
+  imageUrl: 'https://picsum.photos/id/7/1280/800',
+  thumbnailUrl: 'https://picsum.photos/id/7/400/250',
+  provider: FreeImageProvider.picsum,
+);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('svg importer converts stroke icons with arcs into vector paths', () {
+    final objects = svgToVectorObjects(
+      _houseSvg,
+      name: 'house',
+      layerId: 'layer-1',
+      baseStyle: const ObjectStyle(fillColor: '#F97316'),
+      targetSize: 160,
+      center: const Point(400, 300),
+    );
+    expect(objects.length, 2);
+    for (final obj in objects) {
+      final path = obj as PathObject;
+      expect(path.nodes.length, greaterThanOrEqualTo(3));
+      expect(path.style.strokeEnabled, isTrue);
+      expect(path.style.fillEnabled, isFalse);
+      expect(path.style.strokeColor, '#F97316');
+      expect(path.style.strokeWidth, greaterThan(2));
+    }
+    final bounds = _combinedPathBounds(objects);
+    expect(
+      bounds.width > bounds.height ? bounds.width : bounds.height,
+      closeTo(160, 1.5),
+    );
+    expect(bounds.centerX, closeTo(400, 0.5));
+    expect(bounds.centerY, closeTo(300, 0.5));
+  });
+
+  test('svg importer converts filled icons', () {
+    final objects = svgToVectorObjects(
+      _solidStarSvg,
+      name: 'star',
+      layerId: 'layer-1',
+      baseStyle: const ObjectStyle(fillColor: '#22D3EE'),
+      targetSize: 120,
+      center: const Point(200, 150),
+    );
+    expect(objects.length, 1);
+    final path = objects.single as PathObject;
+    expect(path.closed, isTrue);
+    expect(path.style.fillEnabled, isTrue);
+    expect(path.style.fillColor, '#22D3EE');
+    expect(path.style.strokeEnabled, isFalse);
+    expect(path.nodes.length, greaterThanOrEqualTo(4));
+  });
+
+  test('controller inserts icon as grouped vector objects', () async {
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Icon Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    controller.insertSvgIcon(_houseSvg, name: 'house');
+    expect(controller.doc.objects.whereType<PathObject>().length, 2);
+    final group = controller.doc.objects.whereType<GroupObject>().single;
+    expect(group.name, 'house');
+    expect(controller.selectedObjectIds, [group.id]);
+    for (final path in controller.doc.objects.whereType<PathObject>()) {
+      expect(path.groupParentId, group.id);
+    }
+    expect(controller.historyPast, isNotEmpty);
+  });
+
+  test('controller inserts downloaded image bytes as ImageObject', () async {
+    final pngBytes = Uint8List.fromList(img.encodePng(img.Image(width: 1, height: 1)));
+    final service = _FakeAssetService()..bytes = pngBytes;
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      assetService: service,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Image Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final ok = await controller.insertImageFromUrl(
+      'https://example.com/pixel.png',
+      'Pixel',
+    );
+    expect(ok, isTrue);
+    expect(controller.doc.objects.whereType<ImageObject>().length, 1);
+    final image = controller.doc.objects.whereType<ImageObject>().single;
+    expect(image.name, 'Pixel');
+    expect(image.src, startsWith('data:image/png;base64,'));
+  });
+
+  testWidgets('free icon dialog searches, selects and returns SVG',
+      (tester) async {
+    final service = _FakeAssetService(icons: const [
+      FreeIconResult(id: 'lucide:house', prefix: 'lucide', name: 'house'),
+      FreeIconResult(id: 'mdi:home', prefix: 'mdi', name: 'home'),
+    ]);
+    FreeIconSelection? picked;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () async {
+                  picked = await showFreeIconDialog(context, service: service);
+                },
+                child: const Text('Open Icons'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open Icons'));
+    await tester.pumpAndSettle();
+    expect(find.text('Insert Free Vector Icon'), findsOneWidget);
+    expect(find.byKey(const ValueKey('free-icon-lucide:house')), findsOneWidget);
+    // Preview tiles render converted SVG paths, not raster Image.network.
+    expect(find.byType(Image), findsNothing);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('free-icon-search')),
+      'home',
+    );
+    await tester.tap(find.byKey(const ValueKey('free-icon-search-button')));
+    await tester.pumpAndSettle();
+    expect(service.lastQuery, 'home');
+
+    await tester.tap(find.byKey(const ValueKey('free-icon-source-lucide')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('free-icon-mdi:home')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('free-icon-lucide:house')));
+    await tester.pump();
+    expect(find.text('lucide · house'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('free-icon-insert')));
+    await tester.pumpAndSettle();
+    expect(picked, isNotNull);
+    expect(picked!.label, 'house');
+    expect(picked!.svg, contains('<svg'));
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('free image dialog switches provider and inserts selected photo',
+      (tester) async {
+    final service = _FakeAssetService(
+      images: const [_openverseImage, _picsumImage],
+    );
+    FreeImageResult? inserted;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () async {
+                  inserted = await showFreeImageDialog(
+                    context,
+                    service: service,
+                    onInsert: (image) async => true,
+                  );
+                },
+                child: const Text('Open Images'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open Images'));
+    await tester.pumpAndSettle();
+    expect(find.text('Insert Free Image'), findsOneWidget);
+    expect(find.byKey(const ValueKey('free-image-ov-1')), findsOneWidget);
+    expect(service.lastProvider, FreeImageProvider.openverse);
+
+    await tester.tap(
+      find.byKey(const ValueKey('free-image-provider-picsum')),
+    );
+    await tester.pumpAndSettle();
+    expect(service.lastProvider, FreeImageProvider.picsum);
+    expect(find.byKey(const ValueKey('free-image-picsum-7')), findsOneWidget);
+    expect(find.byKey(const ValueKey('free-image-ov-1')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('free-image-picsum-7')));
+    await tester.pump();
+    expect(
+      find.textContaining('Unsplash photo #7'),
+      findsWidgets,
+    );
+    await tester.tap(find.byKey(const ValueKey('free-image-insert')));
+    await tester.pumpAndSettle();
+    expect(inserted, isNotNull);
+    expect(inserted!.id, 'picsum-7');
+    await tester.pump(const Duration(seconds: 2));
+  });
+}
+
+BoundingBox _combinedPathBounds(List<VectorObject> objects) {
+  var minX = double.infinity;
+  var minY = double.infinity;
+  var maxX = -double.infinity;
+  var maxY = -double.infinity;
+  for (final obj in objects) {
+    final path = obj as PathObject;
+    for (final nodes in [
+      path.nodes,
+      ...path.subpaths.map((s) => s.nodes),
+    ]) {
+      for (final n in nodes) {
+        if (n.x < minX) minX = n.x;
+        if (n.y < minY) minY = n.y;
+        if (n.x > maxX) maxX = n.x;
+        if (n.y > maxY) maxY = n.y;
+      }
+    }
+  }
+  return BoundingBox(minX, minY, maxX - minX, maxY - minY);
+}

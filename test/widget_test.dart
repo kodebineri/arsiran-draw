@@ -81,6 +81,243 @@ void main() {
     expect(hitTestObject(rect, const Point(500, 500)), isFalse);
   });
 
+  test('fill hit region detects open pencil loops and unfilled shapes', () {
+    final loop = PathObject(
+      id: 'pencil-loop',
+      name: 'Pencil Loop',
+      layerId: 'layer',
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(
+        fillEnabled: false,
+        strokeEnabled: true,
+        strokeColor: '#111111',
+        strokeWidth: 4,
+      ),
+      closed: false,
+      nodes: const [
+        AnchorNode(id: 'n1', x: 0, y: 0),
+        AnchorNode(id: 'n2', x: 100, y: 0),
+        AnchorNode(id: 'n3', x: 100, y: 100),
+        AnchorNode(id: 'n4', x: 0, y: 100),
+      ],
+    );
+    // An unfilled open path is only hit on its stroke before filling.
+    expect(hitTestObject(loop, const Point(50, 50)), isFalse);
+    // But fill targeting recognizes the space enclosed by the loop.
+    expect(hitTestFillRegion(loop, const Point(50, 50)), isTrue);
+    expect(hitTestFillRegion(loop, const Point(150, 150)), isFalse);
+
+    // Once filled, normal selection hit-testing also matches the interior.
+    final filled = loop.copyWith(
+      style: loop.style.copyWith(fillEnabled: true),
+    );
+    expect(hitTestObject(filled, const Point(50, 50)), isTrue);
+
+    final hollowRect = RectObject(
+      id: 'hollow',
+      name: 'Hollow',
+      layerId: 'layer',
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(fillEnabled: false, strokeEnabled: true),
+      x: 200,
+      y: 200,
+      width: 80,
+      height: 80,
+    );
+    expect(hitTestFillRegion(hollowRect, const Point(240, 240)), isTrue);
+  });
+
+  test('flip transforms text, shapes and exports flipped transforms', () async {
+    final text = createTextObject(
+      id: 'flip-text',
+      layerId: 'layer',
+      textMode: TextMode.point,
+      x: 100,
+      y: 100,
+      content: 'Hello',
+      fillColor: '#FFFFFF',
+      fillOpacity: 1,
+      opacity: 1,
+      blendMode: BlendModeType.normal,
+    ).copyWith(rotation: 15);
+
+    final flippedTextH = flipObject(
+      text,
+      horizontal: true,
+      centerOverride: const Point(150, 120),
+    ) as TextObject;
+    expect(flippedTextH.flipX, isTrue);
+    expect(flippedTextH.flipY, isFalse);
+    expect(flippedTextH.rotation, -15);
+    expect(flippedTextH.textAlign, text.textAlign);
+
+    final flippedTextBoth = flipObject(
+      flippedTextH,
+      horizontal: false,
+      centerOverride: const Point(150, 120),
+    ) as TextObject;
+    expect(flippedTextBoth.flipX, isTrue);
+    expect(flippedTextBoth.flipY, isTrue);
+    expect(flippedTextBoth.rotation, 15);
+
+    final polygon = PolygonObject(
+      id: 'flip-poly',
+      name: 'Star',
+      layerId: 'layer',
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(fillColor: '#4F7DF3'),
+      cx: 200,
+      cy: 180,
+      radius: 80,
+      innerRadius: 36,
+      sides: 5,
+      isStar: true,
+      rotation: 22,
+    );
+    final mirrored = flipObject(
+      polygon,
+      horizontal: true,
+      centerOverride: Point(polygon.cx, polygon.cy),
+    ) as PolygonObject;
+    expect(mirrored.flipX, isTrue);
+    expect(mirrored.rotation, -22);
+    final originalPts = getPolygonVertices(polygon);
+    final mirroredPts = getPolygonVertices(mirrored);
+    expect(mirroredPts.length, originalPts.length);
+    for (var i = 0; i < originalPts.length; i++) {
+      expect(mirroredPts[i].x, closeTo(2 * polygon.cx - originalPts[i].x, 0.001));
+      expect(mirroredPts[i].y, closeTo(originalPts[i].y, 0.001));
+    }
+
+    final rect = RectObject(
+      id: 'flip-rect',
+      name: 'Rect',
+      layerId: 'layer',
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(fillColor: '#F97316'),
+      x: 50,
+      y: 60,
+      width: 120,
+      height: 80,
+    );
+    final flippedRect = flipObject(rect, horizontal: true) as RectObject;
+    expect(flippedRect.flipX, isTrue);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Flip Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    controller.addObject(text.copyBase(layerId: controller.activeLayerId));
+    controller.addObject(rect.copyBase(layerId: controller.activeLayerId));
+    controller.selectObjects([text.id, rect.id]);
+    controller.flipSelected(true);
+    final afterFlipText = controller.doc.objects
+        .firstWhere((o) => o.id == 'flip-text') as TextObject;
+    final afterFlipRect = controller.doc.objects
+        .firstWhere((o) => o.id == 'flip-rect') as RectObject;
+    expect(afterFlipText.flipX, isTrue);
+    expect(afterFlipRect.flipX, isTrue);
+    final svg = serializeDocumentToSvg(controller.doc);
+    expect(svg, contains('scale(-1 1)'));
+  });
+
+  testWidgets('fill tool fills empty space inside an open pencil loop',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Flood Fill Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    controller.addObject(
+      PathObject(
+        id: 'pencil-loop',
+        name: 'Pencil Loop',
+        layerId: controller.activeLayerId,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(
+          fillEnabled: false,
+          strokeEnabled: true,
+          strokeColor: '#111111',
+          strokeWidth: 4,
+        ),
+        closed: false,
+        nodes: const [
+          AnchorNode(id: 'a', x: 300, y: 200),
+          AnchorNode(id: 'b', x: 500, y: 200),
+          AnchorNode(id: 'c', x: 500, y: 400),
+          AnchorNode(id: 'd', x: 300, y: 400),
+        ],
+      ),
+    );
+    controller.clearSelection();
+    controller.updateActiveStyle(
+      fillColor: '#22D3EE',
+      fillOpacity: 0.5,
+      fillType: FillType.solid,
+    );
+    controller.setTool(ToolId.fill);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final canvasRect = tester.getRect(find.byType(StudioCanvas));
+    Offset worldPoint(double x, double y) {
+      final vp = controller.viewport;
+      return canvasRect.topLeft +
+          Offset(vp.panX + x * vp.zoom, vp.panY + y * vp.zoom);
+    }
+
+    // Tapping outside the loop reports that there is nothing to fill.
+    await tester.tapAt(worldPoint(650, 500));
+    await tester.pump();
+    expect(
+      controller.doc.objects.firstWhere((o) => o.id == 'pencil-loop').style
+          .fillEnabled,
+      isFalse,
+    );
+    expect(controller.toast, 'No enclosed area to fill');
+
+    // Tapping the empty interior fills the loop.
+    await tester.tapAt(worldPoint(400, 300));
+    await tester.pump();
+    final filled = controller.doc.objects
+        .firstWhere((o) => o.id == 'pencil-loop') as PathObject;
+    expect(filled.style.fillEnabled, isTrue);
+    expect(filled.style.fillColor, '#22D3EE');
+    expect(filled.style.fillOpacity, 0.5);
+    expect(controller.toast, 'Filled Pencil Loop');
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('welcome screen opens a template into the studio', (tester) async {
     tester.view.physicalSize = const Size(1400, 1000);
     tester.view.devicePixelRatio = 1;
@@ -411,6 +648,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(picked, changedHex);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('tool rail shows scroll hints when more tools are available',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Rail Scroll Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final rail = find.byKey(const ValueKey('tool-rail-scroll'));
+    expect(rail, findsOneWidget);
+    expect(find.byKey(const ValueKey('tool-rail-scroll-down')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tool-rail-scroll-up')), findsNothing);
+
+    await tester.drag(rail, const Offset(0, -180));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('tool-rail-scroll-up')), findsOneWidget);
+
+    await tester.drag(rail, const Offset(0, -2000));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('tool-rail-scroll-up')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tool-rail-scroll-down')), findsNothing);
+    await tester.pump(const Duration(seconds: 2));
   });
 
   testWidgets('custom project form supports cm units and DPI', (tester) async {
@@ -910,6 +1191,114 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
+  testWidgets('fill tool shows floating fill info panel and edits active style',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Fill Panel Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('fill-floating-panel')), findsNothing);
+    controller.setTool(ToolId.fill);
+    await tester.pumpAndSettle();
+
+    final panel = find.byKey(const ValueKey('fill-floating-panel'));
+    expect(panel, findsOneWidget);
+    expect(
+      find.descendant(of: panel, matching: find.text('Fill Color')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: panel, matching: find.text('Fill Style')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: panel, matching: find.text('Fill Transparency')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: panel,
+        matching: find.text(controller.activeStyle.fillColor.toUpperCase()),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('fill-panel-style-solid')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('fill-panel-style-linear')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('fill-panel-style-radial')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('fill-panel-style-reflect')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('fill-panel-style-image')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('fill-panel-style-image')));
+    await tester.pump();
+    final imageControls =
+        find.byKey(const ValueKey('fill-panel-image-controls'));
+    expect(imageControls, findsOneWidget);
+    expect(
+      find.descendant(
+        of: imageControls,
+        matching: find.byKey(const ValueKey('fill-image-import')),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('fill-panel-style-linear')));
+    await tester.pump();
+    expect(controller.activeStyle.fillType, FillType.linear);
+    expect(controller.activeStyle.fillGradient, isNotNull);
+
+    final initialOpacity = controller.activeStyle.fillOpacity;
+    await tester.drag(
+      find.byKey(const ValueKey('fill-panel-transparency')),
+      const Offset(80, 0),
+    );
+    await tester.pump();
+    expect(controller.activeStyle.fillOpacity, lessThan(initialOpacity));
+
+    await tester.tap(find.byKey(const ValueKey('fill-panel-close')));
+    await tester.pump();
+    expect(controller.activeTool, ToolId.select);
+    expect(find.byKey(const ValueKey('fill-floating-panel')), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   test('font catalog includes bundled and downloadable families', () {
     final manager = FontManager.instance;
     final names = manager.allFonts.map((e) => e.name.toLowerCase()).toList();
@@ -1095,6 +1484,7 @@ void main() {
     expect(find.text('Export Artwork'), findsOneWidget);
     expect(find.byKey(const ValueKey('export-format-pdf')), findsOneWidget);
     expect(find.byKey(const ValueKey('export-format-jpg')), findsOneWidget);
+    expect(find.byKey(const ValueKey('export-format-html')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('export-format-pdf')));
     await tester.pump();

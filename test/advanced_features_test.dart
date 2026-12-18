@@ -1,0 +1,1144 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
+import 'package:kromia_studio/core/image_trace.dart';
+import 'package:kromia_studio/core/brush_engine.dart';
+import 'package:kromia_studio/core/file_service.dart';
+import 'package:kromia_studio/core/geometry.dart';
+import 'package:kromia_studio/core/group_mask.dart';
+import 'package:kromia_studio/core/html_export.dart';
+import 'package:kromia_studio/core/project_store.dart';
+import 'package:kromia_studio/core/sample_document.dart';
+import 'package:kromia_studio/core/svg_export.dart';
+import 'package:kromia_studio/core/text_layout.dart';
+import 'package:kromia_studio/models/vector.dart';
+import 'package:kromia_studio/state/studio_controller.dart';
+import 'package:kromia_studio/ui/spiral_icon.dart';
+import 'package:kromia_studio/ui/studio_canvas.dart';
+import 'package:kromia_studio/ui/transform_panel.dart';
+import 'package:kromia_studio/ui/studio_screen.dart';
+import 'package:material_ui/material_ui.dart';
+
+class _MemoryProjectStore extends ProjectStore {
+  List<SavedProject> projects = [];
+
+  @override
+  Future<List<SavedProject>> loadSavedProjects() async =>
+      List<SavedProject>.from(projects);
+
+  @override
+  Future<void> persistSavedProjects(List<SavedProject> next) async {
+    projects = List<SavedProject>.from(next);
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('drop shadow style round-trips through JSON and SVG export', () {
+    const effect = ObjectEffect(
+      id: 'fx1',
+      kind: EffectKind.shadowOuter,
+      color: '#112233',
+      opacity: 0.6,
+      radius: 20,
+      offsetX: 8,
+      offsetY: 12,
+    );
+    final style = ObjectStyle(
+      fillColor: '#F97316',
+      effects: [effect],
+    );
+    final restored = ObjectStyle.fromJson(style.toJson());
+    expect(restored.effects, isNotEmpty);
+    final restoredEffect = restored.effects.first;
+    expect(restoredEffect.kind, EffectKind.shadowOuter);
+    expect(restoredEffect.color, '#112233');
+    expect(restoredEffect.opacity, 0.6);
+    expect(restoredEffect.radius, 20);
+    expect(restoredEffect.offsetX, 8);
+    expect(restoredEffect.offsetY, 12);
+
+    final legacy = ObjectStyle.fromJson({
+      'fillEnabled': true,
+      'shadowEnabled': true,
+      'shadowColor': '#000000',
+      'shadowOpacity': 0.4,
+      'shadowBlur': 16,
+      'shadowOffsetX': 5,
+      'shadowOffsetY': 7,
+    });
+    expect(legacy.effects.single.kind, EffectKind.shadowOuter);
+
+    final doc = createBlankDocument(400, 300);
+    final layerId = doc.layers.first.id;
+    final docWithRect = doc.copyWith(
+      objects: [
+        RectObject(
+          id: 'shadow-rect',
+          name: 'Shadow Rect',
+          layerId: layerId,
+          visible: true,
+          locked: false,
+          style: style,
+          x: 100,
+          y: 80,
+          width: 120,
+          height: 80,
+        ),
+      ],
+    );
+    final svg = serializeDocumentToSvg(docWithRect);
+    expect(svg, contains('feDropShadow'));
+    expect(svg, contains('flood-color="#112233"'));
+    expect(svg, contains('filter="url(#fx_shadow-rect)"'));
+  });
+
+  testWidgets('canvas paints drop shadow without errors', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Shadow Paint',
+      width: 600,
+      height: 400,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    controller.addObject(
+      RectObject(
+        id: 'shadow-object',
+        name: 'Shadow Object',
+        layerId: controller.activeLayerId,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(
+          fillColor: '#4F7DF3',
+          effects: [
+            ObjectEffect(
+              id: 'fx-shadow',
+              kind: EffectKind.shadowOuter,
+              radius: 16,
+              offsetX: 10,
+              offsetY: 10,
+            ),
+            ObjectEffect(id: 'fx-glow', kind: EffectKind.glowOuter),
+            ObjectEffect(
+              id: 'fx-blur',
+              kind: EffectKind.blurGaussian,
+              radius: 4,
+            ),
+          ],
+        ),
+        x: 180,
+        y: 120,
+        width: 160,
+        height: 100,
+      ),
+    );
+    controller.updateActiveStyle(
+      effects: const [
+        ObjectEffect(
+          id: 'fx-glow-2',
+          kind: EffectKind.glowInner,
+          color: '#FF00AA',
+          opacity: 0.8,
+          radius: 12,
+        ),
+        ObjectEffect(
+          id: 'fx-shadow-2',
+          kind: EffectKind.shadowInner,
+          color: '#000000',
+          opacity: 0.5,
+          radius: 10,
+          offsetX: 4,
+          offsetY: 4,
+        ),
+        ObjectEffect(
+          id: 'fx-motion',
+          kind: EffectKind.blurMotion,
+          radius: 10,
+          angle: 25,
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final obj = controller.doc.objects.single;
+    expect(obj.style.effects.length, 3);
+    expect(
+      obj.style.effects.any((e) => e.kind == EffectKind.glowInner),
+      isTrue,
+    );
+    expect(
+      obj.style.effects.any((e) => e.kind == EffectKind.shadowInner),
+      isTrue,
+    );
+    expect(
+      obj.style.effects.any((e) => e.kind == EffectKind.blurMotion),
+      isTrue,
+    );
+    expect(find.byType(StudioCanvas), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  test('brush engine produces distinct strokes for every preset', () {
+    const style = ObjectStyle(
+      fillEnabled: false,
+      strokeEnabled: true,
+      strokeColor: '#111827',
+      strokeWidth: 8,
+      strokeOpacity: 0.9,
+    );
+    final points = [
+      const Point(100, 100),
+      const Point(140, 120),
+      const Point(190, 115),
+      const Point(240, 160),
+    ];
+    final results = <BrushType, List<VectorObject>>{
+      for (final type in BrushType.values.where((t) => t != BrushType.custom))
+        type: buildBrushStroke(
+          points: points,
+          brush: type,
+          smoothing: 4,
+          style: style,
+          layerId: 'layer',
+        ),
+    };
+    for (final entry in results.entries) {
+      expect(entry.value, isNotEmpty, reason: entry.key.name);
+    }
+    final ink = results[BrushType.ink]!.single as PathObject;
+    expect(ink.style.strokeEnabled, isTrue);
+    expect(ink.style.fillEnabled, isFalse);
+    final marker = results[BrushType.marker]!.single as PathObject;
+    expect(marker.style.strokeWidth, greaterThan(ink.style.strokeWidth));
+    expect(marker.style.strokeCap, StrokeCapType.square);
+    final highlighter = results[BrushType.highlighter]!.single as PathObject;
+    expect(
+      highlighter.style.strokeWidth,
+      greaterThan(marker.style.strokeWidth),
+    );
+    expect(highlighter.style.strokeOpacity, lessThan(0.5));
+    final calligraphy = results[BrushType.calligraphy]!.single as PathObject;
+    expect(calligraphy.closed, isTrue);
+    expect(calligraphy.style.fillEnabled, isTrue);
+    expect(calligraphy.style.strokeEnabled, isFalse);
+    final taper = results[BrushType.taper]!.single as PathObject;
+    expect(taper.closed, isTrue);
+    expect(taper.style.fillEnabled, isTrue);
+    expect(results[BrushType.chalk]!.length, greaterThanOrEqualTo(2));
+    expect(results[BrushType.watercolor]!.length, greaterThanOrEqualTo(2));
+    final dotted = results[BrushType.dotted]!.single as PathObject;
+    expect(dotted.style.strokeDash, StrokeDashType.dotted);
+  });
+
+  testWidgets('custom brush from image stamps images along a stroke',
+      (tester) async {
+    const style = ObjectStyle(
+      fillEnabled: false,
+      strokeEnabled: true,
+      strokeColor: '#111827',
+      strokeWidth: 40,
+      strokeOpacity: 0.8,
+    );
+    final points = [
+      const Point(100, 100),
+      const Point(180, 120),
+      const Point(260, 160),
+    ];
+    final stamps = buildBrushStroke(
+      points: points,
+      brush: BrushType.custom,
+      smoothing: 4,
+      style: style,
+      layerId: 'layer',
+      customImageSrc: 'data:image/png;base64,AA==',
+      customImageWidth: 100,
+      customImageHeight: 50,
+      customSpacing: 0.25,
+      customFollowStroke: true,
+    );
+    expect(stamps.length, greaterThanOrEqualTo(3));
+    expect(stamps.every((o) => o is ImageObject), isTrue);
+    final first = stamps.first as ImageObject;
+    expect(first.width, 40);
+    expect(first.height, closeTo(20, 0.01));
+    expect(first.style.opacity, closeTo(0.8, 0.01));
+    expect(first.rotation, isNot(0));
+    final fixed = buildBrushStroke(
+      points: points,
+      brush: BrushType.custom,
+      smoothing: 4,
+      style: style,
+      layerId: 'layer',
+      customImageSrc: 'data:image/png;base64,AA==',
+      customImageWidth: 100,
+      customImageHeight: 50,
+      customSpacing: 0.25,
+      customFollowStroke: false,
+    );
+    expect((fixed.first as ImageObject).rotation, 0);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Custom Brush Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final source = ImageObject(
+      id: 'brush-source',
+      name: 'Dot Tip',
+      layerId: controller.activeLayerId,
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(fillEnabled: false, strokeEnabled: false),
+      src: 'data:image/png;base64,AA==',
+      naturalWidth: 64,
+      naturalHeight: 64,
+      x: 20,
+      y: 20,
+      width: 64,
+      height: 64,
+    );
+    controller.addObject(source);
+    controller.selectObjects([source.id]);
+    controller.createCustomBrushFromSelectedImage();
+    expect(controller.activeBrush, BrushType.custom);
+    expect(controller.customBrushSrc, source.src);
+    expect(controller.customBrushNaturalWidth, 64);
+    expect(controller.customBrushName, 'Dot Tip');
+    expect(controller.activeStyle.strokeWidth, 48);
+    expect(controller.toast, 'Custom brush created from Dot Tip');
+  });
+
+  testWidgets('brush tool draws with selected brush preset and picker',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Brush Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    controller.clearSelection();
+    controller.setTool(ToolId.brush);
+    controller.updateActiveStyle(
+      strokeColor: '#EF4444',
+      strokeWidth: 10,
+      strokeOpacity: 0.9,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('brush-option-ink')), findsOneWidget);
+    expect(find.byKey(const ValueKey('brush-import-image')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('brush-option-heavy')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('brush-option-watercolor')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('brush-option-chalk')));
+    await tester.pump();
+    expect(controller.activeBrush, BrushType.chalk);
+
+    final canvasRect = tester.getRect(find.byType(StudioCanvas));
+    final start = canvasRect.center - const Offset(120, 40);
+    final gesture = await tester.startGesture(start);
+    await tester.pump(const Duration(milliseconds: 20));
+    await gesture.moveBy(const Offset(60, 30));
+    await tester.pump(const Duration(milliseconds: 20));
+    await gesture.moveBy(const Offset(70, -25));
+    await tester.pump(const Duration(milliseconds: 20));
+    await gesture.moveBy(const Offset(80, 35));
+    await tester.pump(const Duration(milliseconds: 20));
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    final group = controller.doc.objects.whereType<GroupObject>().single;
+    expect(group.name, 'Chalk Brush Stroke');
+    final paths = controller.doc.objects.whereType<PathObject>().toList();
+    expect(paths.length, greaterThanOrEqualTo(2));
+    expect(paths.every((p) => p.groupParentId == group.id), isTrue);
+    expect(paths.first.style.strokeColor, '#EF4444');
+    expect(controller.selectedObjectIds, [group.id]);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  test('HTML export produces CSS-styled standalone document', () {
+    final blank = createBlankDocument(400, 200);
+    final layerId = blank.layers.first.id;
+    final rect = RectObject(
+      id: 'html-rect',
+      name: 'HTML Rect',
+      layerId: layerId,
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(
+        fillEnabled: true,
+        fillColor: '#F97316',
+        strokeEnabled: true,
+        strokeColor: '#0F172A',
+        strokeWidth: 4,
+        effects: [
+          ObjectEffect(
+            id: 'fx1',
+            kind: EffectKind.shadowOuter,
+            radius: 10,
+            offsetX: 4,
+            offsetY: 6,
+          ),
+        ],
+      ),
+      x: 20,
+      y: 20,
+      width: 120,
+      height: 80,
+      rx: 12,
+    );
+    final text = createTextObject(
+      id: 'html-text',
+      layerId: layerId,
+      textMode: TextMode.point,
+      x: 40,
+      y: 120,
+      content: 'Hello HTML',
+      fillColor: '#111827',
+      fillOpacity: 1,
+      opacity: 1,
+      blendMode: BlendModeType.normal,
+    );
+    final doc = blank.copyWith(objects: [rect, text]);
+    final html = serializeDocumentToHtml(doc, exportDpi: 600);
+    expect(html, startsWith('<!DOCTYPE html>'));
+    expect(html, contains('<style>'));
+    expect(html, contains('--artboard-w: 800px;'));
+    expect(html, contains('--artboard-h: 400px;'));
+    expect(html, contains('.kromia-artboard'));
+    expect(html, contains('.k-o-html-rect {'));
+    expect(html, contains('fill: #f97316;'));
+    expect(html, contains('stroke: #0f172a;'));
+    expect(html, contains('filter: drop-shadow(4.00px 6.00px 5.00px'));
+    expect(html, contains('class="k-o-html-rect"'));
+    expect(html, contains('class="k-o-html-text"'));
+    expect(html, contains('font-family:'));
+    expect(html, contains('Hello HTML'));
+    expect(html, contains('<g class="k-l-'));
+    expect(html, contains('<main class="kromia-artboard"'));
+    expect(html, isNot(contains('fill="#F97316"')));
+  });
+
+  test('image tracer converts a black square on white into vector paths', () {
+    final source = img.Image(width: 32, height: 32);
+    img.fill(source, color: img.ColorRgb8(255, 255, 255));
+    for (var y = 10; y < 22; y++) {
+      for (var x = 10; x < 22; x++) {
+        source.setPixelRgb(x, y, 0, 0, 0);
+      }
+    }
+    final paths = traceImageToPaths(
+      source,
+      layerId: 'layer',
+      name: 'Square Trace',
+      baseStyle: const ObjectStyle(fillColor: '#4F7DF3'),
+      x: 0,
+      y: 0,
+      width: 320,
+      height: 320,
+      settings: const TraceSettings(colors: 1, threshold: 0.35, detail: 0.6),
+      useAverageColor: true,
+    );
+    expect(paths, isNotEmpty);
+    final path = paths.first;
+    expect(path.nodes.length, greaterThanOrEqualTo(3));
+    expect(path.closed, isTrue);
+    final bounds = getObjectBounds(path);
+    expect(bounds.x, closeTo(100, 10));
+    expect(bounds.y, closeTo(100, 10));
+    expect(bounds.width, closeTo(120, 12));
+    expect(bounds.height, closeTo(120, 12));
+  });
+
+  testWidgets('controller traces embedded image into vector paths',
+      (tester) async {
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Trace Image',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final source = img.Image(width: 24, height: 24);
+    img.fill(source, color: img.ColorRgb8(255, 255, 255));
+    for (var y = 6; y < 18; y++) {
+      for (var x = 6; x < 18; x++) {
+        source.setPixelRgb(x, y, 220, 40, 40);
+      }
+    }
+    final png = Uint8List.fromList(img.encodePng(source));
+    final image = ImageObject(
+      id: 'trace-me',
+      name: 'Trace Me',
+      layerId: controller.activeLayerId,
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(fillEnabled: false, strokeEnabled: false),
+      src: 'data:image/png;base64,${base64Encode(png)}',
+      naturalWidth: 24,
+      naturalHeight: 24,
+      x: 100,
+      y: 100,
+      width: 200,
+      height: 200,
+      fitMode: ImageFitMode.fill,
+    );
+    controller.addObject(image);
+    controller.selectObjects([image.id]);
+    final ok = await controller.traceSelectedImage(
+      const TraceSettings(colors: 1, threshold: 0.35, detail: 0.5),
+    );
+    expect(ok, isTrue);
+    expect(controller.doc.objects.whereType<ImageObject>(), isEmpty);
+    expect(
+      controller.doc.objects.whereType<PathObject>(),
+      isNotEmpty,
+    );
+    expect(controller.toast, contains('Traced image'));
+  });
+
+  testWidgets('custom image fill round-trips, renders, and exports to SVG',
+      (tester) async {
+    final source = img.Image(width: 2, height: 2);
+    img.fill(source, color: img.ColorRgb8(0, 0, 255));
+    final png = Uint8List.fromList(img.encodePng(source));
+    final src = 'data:image/png;base64,${base64Encode(png)}';
+
+    final style = ObjectStyle(
+      fillType: FillType.image,
+      fillImageSrc: src,
+      fillImageNaturalWidth: 2,
+      fillImageNaturalHeight: 2,
+      fillImageScale: 2.5,
+      fillImageRotation: 35,
+      fillImageMode: ImageFillMode.cover,
+    );
+    final restored = ObjectStyle.fromJson(style.toJson());
+    expect(restored.fillType, FillType.image);
+    expect(restored.fillImageSrc, src);
+    expect(restored.fillImageNaturalWidth, 2);
+    expect(restored.fillImageScale, 2.5);
+    expect(restored.fillImageRotation, 35);
+    expect(restored.fillImageMode, ImageFillMode.cover);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Image Fill Test',
+      width: 200,
+      height: 120,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final imageObj = ImageObject(
+      id: 'fill-source',
+      name: 'Blue Tile',
+      layerId: controller.activeLayerId,
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(fillEnabled: false, strokeEnabled: false),
+      src: src,
+      naturalWidth: 2,
+      naturalHeight: 2,
+      x: 0,
+      y: 0,
+      width: 20,
+      height: 20,
+    );
+    controller.addObject(imageObj);
+    controller.selectObjects([imageObj.id]);
+    controller.useSelectedImageAsFill();
+    expect(controller.activeStyle.fillType, FillType.image);
+    expect(controller.activeStyle.fillImageSrc, src);
+    expect(controller.activeStyle.fillImageNaturalWidth, 2);
+
+    final rect = RectObject(
+      id: 'image-fill-rect',
+      name: 'Image Filled Rect',
+      layerId: controller.activeLayerId,
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(
+        fillEnabled: false,
+        strokeEnabled: false,
+      ),
+      x: 20,
+      y: 20,
+      width: 100,
+      height: 60,
+    );
+    controller.addObject(rect);
+    controller.applyFillToObject(rect.id);
+    controller.selectObjects([rect.id]);
+    controller.updateActiveStyle(
+      fillImageMode: ImageFillMode.tile,
+      fillImageScale: 1,
+      fillImageRotation: 0,
+    );
+    final updated = controller.doc.objects
+        .firstWhere((o) => o.id == 'image-fill-rect');
+    expect(updated.style.fillEnabled, isTrue);
+    expect(updated.style.fillType, FillType.image);
+    expect(updated.style.fillImageSrc, src);
+    expect(updated.style.fillImageMode, ImageFillMode.tile);
+
+    final svg = serializeDocumentToSvg(controller.doc);
+    expect(svg, contains('id="imgfill_image-fill-rect"'));
+    expect(svg, contains('<image href="data:image/png;base64,'));
+
+    final rendered = await tester.runAsync(
+      () => ProjectFileService().renderDocumentToPngBytes(controller.doc),
+    );
+    expect(rendered, isNotNull);
+    final decoded = img.decodeImage(rendered!)!;
+    final center = decoded.getPixel(70, 50);
+    expect(center.r, lessThan(30));
+    expect(center.g, lessThan(30));
+    expect(center.b, greaterThan(220));
+  });
+
+  testWidgets('spiral tool creates editable spiral path with options',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Spiral Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    controller.setTool(ToolId.spiral);
+    controller.setSpiralTurns(2.5);
+    controller.setSpiralInnerRatio(0.15);
+    controller.setSpiralLayers(3);
+    controller.setSpiralLayerDistance(15);
+    controller.setSpiralClockwise(false);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Spiral Options'), findsOneWidget);
+    expect(find.text('Number of Spiral Layers'), findsOneWidget);
+    expect(find.text('Distance Between Layers'), findsOneWidget);
+    expect(find.byType(SpiralIcon), findsWidgets);
+
+    final canvasRect = tester.getRect(find.byType(StudioCanvas));
+    final start = canvasRect.center;
+    final gesture = await tester.startGesture(start);
+    await tester.pump(const Duration(milliseconds: 20));
+    await gesture.moveBy(const Offset(100, 40));
+    await tester.pump(const Duration(milliseconds: 20));
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    final spiral = controller.doc.objects.whereType<PathObject>().single;
+    expect(spiral.name, 'Spiral (3 layers)');
+    expect(spiral.closed, isFalse);
+    expect(spiral.subpaths.length, 2);
+    expect(spiral.style.fillEnabled, isFalse);
+    expect(spiral.style.strokeEnabled, isTrue);
+    expect(spiral.nodes.length, greaterThanOrEqualTo(55));
+    expect(spiral.nodes.first.mode, NodeHandleMode.smooth);
+    expect(
+      controller.doc.objects.whereType<PathObject>().single.id,
+      isNot(startsWith('preview')),
+    );
+    expect(controller.spiralTurns, 2.5);
+    expect(controller.spiralLayers, 3);
+    expect(controller.spiralLayerDistance, 15);
+    expect(spiral.spiral, isNotNull);
+    expect(spiral.spiral!.turns, 2.5);
+    expect(spiral.spiral!.layers, 3);
+
+    controller.selectObjects([spiral.id]);
+    controller.updateSelectedSpiral(
+      turns: 4.5,
+      innerRatio: 0.3,
+      layers: 2,
+      layerDistance: 20,
+      radius: 300,
+      clockwise: true,
+    );
+    final edited = controller.doc.objects.whereType<PathObject>().single;
+    expect(edited.spiral!.turns, 4.5);
+    expect(edited.spiral!.innerRatio, 0.3);
+    expect(edited.spiral!.layers, 2);
+    expect(edited.spiral!.layerDistance, 20);
+    expect(edited.spiral!.radius, 300);
+    expect(edited.spiral!.clockwise, isTrue);
+    expect(edited.subpaths.length, 1);
+    expect(edited.name, 'Spiral (2 layers)');
+    expect(edited.nodes.length, greaterThan(spiral.nodes.length));
+    expect(PathObject.fromJson(edited.toJson()).spiral!.turns, 4.5);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('rulers create guidelines by dragging from ruler strips',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Ruler Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    controller.setShowRulers(true);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('toggle-rulers')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('ruler-guides-overlay')),
+      findsOneWidget,
+    );
+
+    final canvasRect = tester.getRect(find.byType(StudioCanvas));
+    final topRulerStart =
+        Offset(canvasRect.left + 240, canvasRect.top + 10);
+    final topGesture = await tester.startGesture(topRulerStart);
+    await tester.pump(const Duration(milliseconds: 20));
+    await topGesture.moveTo(Offset(canvasRect.left + 240, canvasRect.top + 260));
+    await tester.pump(const Duration(milliseconds: 20));
+    await topGesture.up();
+    await tester.pumpAndSettle();
+    expect(controller.doc.guides.length, 1);
+    expect(controller.doc.guides.first.vertical, isFalse);
+    expect(controller.doc.guides.first.position, greaterThan(0));
+
+    final leftRulerStart =
+        Offset(canvasRect.left + 10, canvasRect.top + 220);
+    final leftGesture = await tester.startGesture(leftRulerStart);
+    await tester.pump(const Duration(milliseconds: 20));
+    await leftGesture.moveTo(Offset(canvasRect.left + 320, canvasRect.top + 220));
+    await tester.pump(const Duration(milliseconds: 20));
+    await leftGesture.up();
+    await tester.pumpAndSettle();
+    expect(controller.doc.guides.length, 2);
+    expect(controller.doc.guides.last.vertical, isTrue);
+
+    final guideId = controller.doc.guides.first.id;
+    final removeButton = find.byKey(ValueKey('remove-guide-$guideId'));
+    expect(removeButton, findsOneWidget);
+    await tester.tap(removeButton);
+    await tester.pumpAndSettle();
+    expect(controller.doc.guides.length, 1);
+    expect(find.byKey(ValueKey('remove-guide-$guideId')), findsNothing);
+
+    final restored = VectorDocument.fromJson(controller.doc.toJson());
+    expect(restored.guides.length, 1);
+    expect(restored.guides.last.vertical, isTrue);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('dragging a guide snaps to canvas targets when snapping is enabled',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Guide Snap Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    controller.setShowRulers(true);
+    controller.snapEnabled = true;
+    controller.addGuide(vertical: true, position: 30);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final canvasRect = tester.getRect(find.byType(StudioCanvas));
+    final vp = controller.viewport;
+    Offset screen(double wx, double wy) => Offset(
+          canvasRect.left + vp.panX + wx * vp.zoom,
+          canvasRect.top + vp.panY + wy * vp.zoom,
+        );
+    final guideId = controller.doc.guides.single.id;
+
+    final gesture = await tester.startGesture(screen(30, 120));
+    await tester.pump(const Duration(milliseconds: 20));
+    await gesture.moveTo(screen(5, 120));
+    await tester.pump(const Duration(milliseconds: 20));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(
+      controller.doc.guides.firstWhere((g) => g.id == guideId).position,
+      0,
+    );
+
+    controller.snapEnabled = false;
+    final secondGesture = await tester.startGesture(screen(0, 120));
+    await tester.pump(const Duration(milliseconds: 20));
+    await secondGesture.moveTo(screen(8, 120));
+    await tester.pump(const Duration(milliseconds: 20));
+    await secondGesture.up();
+    await tester.pumpAndSettle();
+    final freePosition =
+        controller.doc.guides.firstWhere((g) => g.id == guideId).position;
+    expect(freePosition, closeTo(8, 0.01));
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('text follows shape path when text and shape are selected',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Text On Path Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final target = RectObject(
+      id: 'path-target',
+      name: 'Target Shape',
+      layerId: controller.activeLayerId,
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(
+        fillColor: '#E5E7EB',
+        fillOpacity: 0.4,
+        strokeEnabled: true,
+        strokeColor: '#4F7DF3',
+        strokeWidth: 3,
+      ),
+      x: 100,
+      y: 100,
+      width: 300,
+      height: 200,
+      rx: 24,
+    );
+    final text = createTextObject(
+      id: 'path-text',
+      layerId: controller.activeLayerId,
+      textMode: TextMode.point,
+      x: 220,
+      y: 180,
+      content: 'Hello Kromia',
+      fillColor: '#111827',
+      fillOpacity: 1,
+      opacity: 1,
+      blendMode: BlendModeType.normal,
+    );
+    controller.addObject(target);
+    controller.addObject(text);
+    controller.selectObjects([text.id, target.id]);
+    expect(controller.canCreateTextOnPath, isTrue);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Text on Path'), findsOneWidget);
+
+    controller.createTextOnPath();
+    final updatedText = controller.doc.objects
+        .whereType<TextObject>()
+        .singleWhere((t) => t.id == 'path-text');
+    expect(updatedText.followPathId, 'path-target');
+    expect(updatedText.followPathOffset, 0);
+    expect(controller.selectedObjectIds, ['path-text']);
+    final effectiveBounds =
+        getEffectiveObjectBounds(updatedText, controller.doc.objects);
+    expect(effectiveBounds.x, closeTo(100, 0.01));
+    expect(effectiveBounds.y, closeTo(100, 0.01));
+    expect(effectiveBounds.width, closeTo(300, 0.01));
+    expect(effectiveBounds.height, closeTo(200, 0.01));
+    expect(
+      hitTestEffectiveObject(
+        updatedText,
+        controller.doc.objects,
+        const Point(250, 200),
+        8,
+      ),
+      isTrue,
+    );
+
+    final restoredText = TextObject.fromJson(updatedText.toJson());
+    expect(restoredText.followPathId, 'path-target');
+
+    final svg = serializeDocumentToSvg(controller.doc);
+    expect(svg, contains('<textPath href="#textfollow_path-text"'));
+    expect(svg, contains('Hello Kromia'));
+
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    controller.detachTextFromPath();
+    expect(
+      controller.doc.objects
+          .whereType<TextObject>()
+          .singleWhere((t) => t.id == 'path-text')
+          .followPathId,
+      isNull,
+    );
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('precise transform updates position, size, rotation, shear',
+      (tester) async {
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Precise Transform Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    controller.addObject(
+      RectObject(
+        id: 'transform-rect',
+        name: 'Transform Rect',
+        layerId: controller.activeLayerId,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(fillColor: '#4F7DF3'),
+        x: 100,
+        y: 100,
+        width: 100,
+        height: 60,
+      ),
+    );
+    controller.setTransformAnchor(TransformAnchor.topLeft);
+    expect(controller.transformAnchor, TransformAnchor.topLeft);
+    controller.setSelectedAnchorPosition(x: 200, y: 150);
+    var bounds = controller.selectedBounds!;
+    expect(bounds.x, closeTo(200, 0.001));
+    expect(bounds.y, closeTo(150, 0.001));
+    expect(controller.selectedAnchorX, closeTo(200, 0.001));
+    expect(controller.selectedAnchorY, closeTo(150, 0.001));
+
+    controller.setSelectedSize(width: 140, height: 90);
+    bounds = controller.selectedBounds!;
+    expect(bounds.width, closeTo(140, 0.001));
+    expect(bounds.height, closeTo(90, 0.001));
+    expect(bounds.x, closeTo(200, 0.001));
+    expect(bounds.y, closeTo(150, 0.001));
+
+    controller.setSelectedRotation(35);
+    var rect = controller.doc.objects.single as RectObject;
+    expect(rect.rotation, closeTo(35, 0.001));
+    expect(controller.selectedRotation, closeTo(35, 0.001));
+    controller.setSelectedRotation(0);
+    rect = controller.doc.objects.single as RectObject;
+    expect(rect.rotation, closeTo(0, 0.001));
+
+    controller.setSelectedShear(20);
+    rect = controller.doc.objects.single as RectObject;
+    expect(rect.shear, closeTo(20, 0.001));
+    expect(controller.selectedShear, closeTo(20, 0.001));
+    final shearedSvg = serializeDocumentToSvg(controller.doc);
+    expect(shearedSvg, contains('skewX(20.0)'));
+
+    controller.setTransformAnchor(TransformAnchor.center);
+    controller.setSelectedRotation(30);
+    final centerBefore = controller.selectedBounds!.center;
+    expect(centerBefore.x.isFinite, isTrue);
+
+    final roundTrip = RectObject.fromJson(rect.toJson());
+    expect(roundTrip.shear, closeTo(20, 0.001));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: PreciseTransformPanel(controller: controller),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('precise-transform-panel')),
+      findsOneWidget,
+    );
+    expect(find.byType(TextFormField), findsNWidgets(6));
+    expect(
+      find.byKey(const ValueKey('transform-anchor-bottomRight')),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('transform-anchor-topLeft')),
+    );
+    await tester.pump();
+    expect(controller.transformAnchor, TransformAnchor.topLeft);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('controller converts text and stroke into curve paths',
+      (tester) async {
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Curve Conversion',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final text = createTextObject(
+      id: 'curve-text',
+      layerId: controller.activeLayerId,
+      textMode: TextMode.point,
+      x: 120,
+      y: 120,
+      content: 'Kromia',
+      fillColor: '#111827',
+      fillOpacity: 1,
+      opacity: 1,
+      blendMode: BlendModeType.normal,
+    );
+    controller.addObject(text);
+    controller.selectObjects([text.id]);
+    await tester.runAsync(() async {
+      await controller.convertSelectedTextToCurve();
+    });
+    expect(controller.doc.objects.whereType<TextObject>(), isEmpty);
+    final textCurve = controller.doc.objects.whereType<PathObject>().single;
+    expect(textCurve.id, 'curve-text');
+    expect(textCurve.nodes.length, greaterThanOrEqualTo(3));
+    expect(textCurve.style.fillEnabled, isTrue);
+
+    final rect = RectObject(
+      id: 'stroke-rect',
+      name: 'Stroke Rect',
+      layerId: controller.activeLayerId,
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(
+        fillEnabled: false,
+        strokeEnabled: true,
+        strokeColor: '#DC2626',
+        strokeWidth: 8,
+      ),
+      x: 240,
+      y: 200,
+      width: 180,
+      height: 120,
+    );
+    controller.addObject(rect);
+    controller.selectObjects([rect.id]);
+    await tester.runAsync(() async {
+      await controller.expandSelectedStrokeToCurve();
+    });
+    expect(controller.doc.objects.whereType<RectObject>(), isEmpty);
+    final strokeCurve = controller.doc.objects
+        .whereType<PathObject>()
+        .firstWhere((p) => p.id == 'stroke-rect');
+    expect(strokeCurve.nodes.length, greaterThanOrEqualTo(3));
+    expect(strokeCurve.style.fillEnabled, isTrue);
+    expect(strokeCurve.style.fillColor, '#DC2626');
+    expect(strokeCurve.style.strokeEnabled, isFalse);
+    expect(controller.toast, 'Stroke converted to curve');
+  });
+}

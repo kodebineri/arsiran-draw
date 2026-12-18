@@ -56,7 +56,11 @@ class SnapTargets {
   final List<SnapLineTarget> yTargets;
 }
 
-SnapTargets buildSnapTargets(VectorDocument doc, {Set<String>? excludeObjectIds}) {
+SnapTargets buildSnapTargets(
+  VectorDocument doc, {
+  Set<String>? excludeObjectIds,
+  Set<String>? excludeGuideIds,
+}) {
   final width = doc.artboard.width;
   final height = doc.artboard.height;
   final visibleLayerIds = doc.layers.where((l) => l.visible).map((l) => l.id).toSet();
@@ -87,6 +91,31 @@ SnapTargets buildSnapTargets(VectorDocument doc, {Set<String>? excludeObjectIds}
       SnapLineTarget(axis: 'y', value: b.bottom, kind: SnapTargetKind.objectEdge, spanStart: b.x, spanEnd: b.right, sourceId: obj.id),
     ]);
   }
+  for (final guide in doc.guides) {
+    if (excludeGuideIds != null && excludeGuideIds.contains(guide.id)) {
+      continue;
+    }
+    if (guide.vertical) {
+      xTargets.add(SnapLineTarget(
+        axis: 'x',
+        value: guide.position,
+        kind: SnapTargetKind.objectEdge,
+        spanStart: 0,
+        spanEnd: height,
+        sourceId: guide.id,
+      ));
+    } else {
+      yTargets.add(SnapLineTarget(
+        axis: 'y',
+        value: guide.position,
+        kind: SnapTargetKind.objectEdge,
+        spanStart: 0,
+        spanEnd: width,
+        sourceId: guide.id,
+      ));
+    }
+  }
+
   return SnapTargets(xTargets: xTargets, yTargets: yTargets);
 }
 

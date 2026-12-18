@@ -13,11 +13,12 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
 
 import '../models/vector.dart';
+import 'html_export.dart';
 import 'renderer.dart';
 import 'svg_export.dart';
 import 'units.dart';
 
-enum ExportFormat { svg, pdf, png, jpg, json }
+enum ExportFormat { svg, pdf, png, jpg, json, html }
 
 class LoadedImageAsset {
   const LoadedImageAsset({
@@ -70,6 +71,9 @@ class ProjectFileService {
     }
     return result;
   }
+
+  Future<LoadedImageAsset?> decodeAssetBytes(Uint8List bytes, String name) =>
+      _decodeAsset(bytes, name);
 
   Future<LoadedImageAsset?> _decodeAsset(
     Uint8List bytes,
@@ -172,6 +176,12 @@ class ProjectFileService {
   }) async {
     for (final obj in doc.objects.whereType<ImageObject>()) {
       await StudioImageCache.instance.ensure(obj.src);
+    }
+    for (final obj in doc.objects) {
+      final fillSrc = obj.style.fillImageSrc;
+      if (fillSrc != null && fillSrc.isNotEmpty) {
+        await StudioImageCache.instance.ensure(fillSrc);
+      }
     }
     final dims = exportPixelDimensions(doc.artboard, exportDpi);
     final recorder = ui.PictureRecorder();
@@ -297,6 +307,18 @@ class ProjectFileService {
       exportDpi: exportDpi,
     );
     await _shareBytes(bytes, _safeName(doc.name, '.jpg'), 'image/jpeg');
+  }
+
+  Future<void> exportDocumentAsHtml(
+    VectorDocument doc, {
+    double? exportDpi,
+  }) async {
+    final html = serializeDocumentToHtml(doc, exportDpi: exportDpi);
+    await _shareBytes(
+      Uint8List.fromList(utf8.encode(html)),
+      _safeName(doc.name, '.html'),
+      'text/html',
+    );
   }
 
   Future<void> exportDocumentAsPdf(

@@ -83,6 +83,9 @@ class _ExportDialogState extends State<_ExportDialog> {
           'Page $physical · embedded raster ${dims.width} × ${dims.height} px';
     } else if (_format == ExportFormat.svg) {
       summary = '${dims.width} × ${dims.height} px viewport · vector output';
+    } else if (_format == ExportFormat.html) {
+      summary =
+          '${dims.width} × ${dims.height} px viewport · HTML + CSS styled vector output';
     } else {
       summary = '${dims.width} × ${dims.height} px · $physical · ${dpi.round()} DPI';
     }
@@ -190,6 +193,13 @@ class _ExportDialogState extends State<_ExportDialog> {
                         'JPG',
                         'Compact · white background',
                         LucideIcons.fileImage,
+                      ),
+                      _formatCard(
+                        cardWidth,
+                        ExportFormat.html,
+                        'HTML',
+                        'Web · styled with CSS',
+                        LucideIcons.globe,
                       ),
                       _formatCard(
                         cardWidth,

@@ -4,15 +4,20 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/boolean_ops.dart';
+import '../core/brush_engine.dart' show brushTypeLabel;
 import '../core/group_mask.dart';
+import '../core/renderer.dart' show parseColor, resolvedGradient;
 import '../core/units.dart';
 import '../models/vector.dart';
 import '../state/studio_controller.dart';
 import 'boolean_icon.dart';
 import 'context_menu.dart';
 import 'export_dialog.dart';
+import 'free_assets_dialogs.dart';
+import 'image_fill_controls.dart';
 import 'inspector_panel.dart';
 import 'rename_dialog.dart';
+import 'spiral_icon.dart';
 import 'studio_canvas.dart';
 import 'text_edit_dialog.dart';
 
@@ -78,6 +83,19 @@ class _StudioScreenState extends State<StudioScreen> {
     await c.exportArtwork(request.format, dpi: request.dpi);
   }
 
+  Future<void> _openFreeIconDialog() async {
+    final selection = await showFreeIconDialog(context);
+    if (!mounted || selection == null) return;
+    c.insertSvgIcon(selection.svg, name: selection.label);
+  }
+
+  Future<void> _openFreeImageDialog() async {
+    await showFreeImageDialog(
+      context,
+      onInsert: (image) => c.insertImageFromUrl(image.imageUrl, image.title),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -97,7 +115,11 @@ class _StudioScreenState extends State<StudioScreen> {
                           : InspectorPanel(controller: c, tab: _rightTab!);
                       final workspace = Row(
                         children: [
-                          _ToolRail(controller: c),
+                          _ToolRail(
+                            controller: c,
+                            onInsertFreeIcon: _openFreeIconDialog,
+                            onInsertFreeImage: _openFreeImageDialog,
+                          ),
                           Expanded(child: _buildCanvasArea()),
                           if (wide && panel != null)
                             SizedBox(width: 320, child: panel),
@@ -173,6 +195,12 @@ class _StudioScreenState extends State<StudioScreen> {
             ),
           ),
         ),
+        if (c.activeTool == ToolId.fill)
+          Positioned(
+            top: 16,
+            left: 16,
+            child: _FillFloatingPanel(controller: c),
+          ),
       ],
     );
   }
@@ -270,6 +298,14 @@ class _StudioScreenState extends State<StudioScreen> {
                         margin: const EdgeInsets.only(right: 6),
                       ),
                       _HeaderIconButton(
+                        key: const ValueKey('toggle-rulers'),
+                        icon: LucideIcons.ruler,
+                        tooltip: 'Toggle Rulers & Guides',
+                        active: c.showRulers,
+                        compact: true,
+                        onTap: () => c.setShowRulers(!c.showRulers),
+                      ),
+                      _HeaderIconButton(
                         icon: LucideIcons.grid3x3,
                         tooltip: 'Toggle Grid',
                         active: c.showGrid,
@@ -301,12 +337,15 @@ class _StudioScreenState extends State<StudioScreen> {
                           constraints: const BoxConstraints(minWidth: 54),
                           padding: const EdgeInsets.symmetric(horizontal: 8),
                           alignment: Alignment.center,
-                          child: Text(
-                            '${(c.viewport.zoom * 100).round()}%',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: Color(0xFFCBD5E1),
-                              fontFamily: 'JetBrains Mono',
+                          child: ValueListenableBuilder<int>(
+                            valueListenable: c.canvasRepaint,
+                            builder: (context, _, _) => Text(
+                              '${(c.viewport.zoom * 100).round()}%',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Color(0xFFCBD5E1),
+                                fontFamily: 'JetBrains Mono',
+                              ),
                             ),
                           ),
                         ),
@@ -821,6 +860,7 @@ class _HeaderTextButton extends StatelessWidget {
 
 class _HeaderIconButton extends StatelessWidget {
   const _HeaderIconButton({
+    super.key,
     required this.icon,
     required this.tooltip,
     this.onTap,
@@ -926,20 +966,311 @@ class _PanelToggle extends StatelessWidget {
   }
 }
 
-class _ToolRail extends StatelessWidget {
-  const _ToolRail({required this.controller});
+class _FillFloatingPanel extends StatelessWidget {
+  const _FillFloatingPanel({required this.controller});
 
   final StudioController controller;
+
+  static const _fillStyles = <(FillType, String)>[
+    (FillType.solid, 'Solid'),
+    (FillType.image, 'Image'),
+    (FillType.linear, 'Linear'),
+    (FillType.radial, 'Radial'),
+    (FillType.reflect, 'Reflect'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final style = c.activeStyle;
+    final fillType = style.fillType;
+    final transparency = (1 - style.fillOpacity).clamp(0.0, 1.0);
+    final panelWidth = math.max(
+      200.0,
+      math.min(268.0, MediaQuery.sizeOf(context).width - 100),
+    );
+
+    return Container(
+      key: const ValueKey('fill-floating-panel'),
+      width: panelWidth,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xF2191C23),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0x1FFFFFFF)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x73000000),
+            blurRadius: 24,
+            offset: Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(LucideIcons.paintBucket, size: 16, color: _accentSoft),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Fill',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ),
+              const Flexible(
+                child: Text(
+                  'Tap an object to fill',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    color: _muted,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Tooltip(
+                message: 'Close fill panel',
+                child: InkWell(
+                  key: const ValueKey('fill-panel-close'),
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => c.setTool(ToolId.select),
+                  child: const SizedBox(
+                    width: 26,
+                    height: 26,
+                    child: Icon(LucideIcons.x, size: 15, color: _muted),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Fill Color',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: _muted,
+              fontFamily: 'Plus Jakarta Sans',
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              InkWell(
+                key: const ValueKey('fill-panel-color'),
+                borderRadius: BorderRadius.circular(10),
+                onTap: () async {
+                  final picked =
+                      await showColorPickerDialog(context, style.fillColor);
+                  if (picked != null && picked.isNotEmpty) {
+                    c.updateActiveStyle(fillColor: picked);
+                  }
+                },
+                child: Container(
+                  width: 38,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: parseColor(style.fillColor)
+                        .withValues(alpha: style.fillOpacity.clamp(0.0, 1.0)),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0x33FFFFFF)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  style.fillColor.toUpperCase(),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: Color(0xFFCBD5E1),
+                    fontFamily: 'JetBrains Mono',
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Fill Style',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: _muted,
+              fontFamily: 'Plus Jakarta Sans',
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              for (var i = 0; i < _fillStyles.length; i++) ...[
+                Expanded(
+                  child: _FillStyleChip(
+                    key: ValueKey(
+                      'fill-panel-style-${_fillStyles[i].$1.name}',
+                    ),
+                    label: _fillStyles[i].$2,
+                    active: fillType == _fillStyles[i].$1,
+                    onTap: () {
+                      final type = _fillStyles[i].$1;
+                      if (type == FillType.image) {
+                        c.updateActiveStyle(
+                          fillType: FillType.image,
+                          fillEnabled: true,
+                          clearGradient: true,
+                        );
+                      } else {
+                        c.updateActiveStyle(
+                          fillType: type,
+                          fillGradient: type == FillType.solid
+                              ? null
+                              : resolvedGradient(style),
+                          clearGradient: type == FillType.solid,
+                        );
+                      }
+                    },
+                  ),
+                ),
+                if (i < _fillStyles.length - 1) const SizedBox(width: 4),
+              ],
+            ],
+          ),
+          if (fillType == FillType.image) ...[
+            const SizedBox(height: 10),
+            ImageFillControls(
+              key: const ValueKey('fill-panel-image-controls'),
+              controller: c,
+              showUseSelected: true,
+            ),
+          ],
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Fill Transparency',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: _muted,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ),
+              Text(
+                '${(transparency * 100).round()}%',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Color(0xFFCBD5E1),
+                  fontFamily: 'JetBrains Mono',
+                ),
+              ),
+            ],
+          ),
+          SizedBox(
+            height: 28,
+            child: SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 3,
+                activeTrackColor: _accent,
+                inactiveTrackColor: const Color(0x33FFFFFF),
+                thumbColor: Colors.white,
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+              ),
+              child: Slider(
+                key: const ValueKey('fill-panel-transparency'),
+                value: transparency,
+                min: 0,
+                max: 1,
+                onChanged: (v) =>
+                    c.updateActiveStyle(fillOpacity: 1 - v),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FillStyleChip extends StatelessWidget {
+  const _FillStyleChip({
+    super.key,
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        height: 32,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: active ? _accent : const Color(0x14FFFFFF),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: active ? _accent : const Color(0x1FFFFFFF),
+          ),
+        ),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w600,
+            color: active ? Colors.white : const Color(0xFFCBD5E1),
+            fontFamily: 'Plus Jakarta Sans',
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ToolRail extends StatelessWidget {
+  const _ToolRail({
+    required this.controller,
+    this.onInsertFreeIcon,
+    this.onInsertFreeImage,
+  });
+
+  final StudioController controller;
+  final VoidCallback? onInsertFreeIcon;
+  final VoidCallback? onInsertFreeImage;
 
   static const _tools = <(ToolId, IconData, String)>[
     (ToolId.select, LucideIcons.mousePointer2, 'Select'),
     (ToolId.node, LucideIcons.spline, 'Edit Curve'),
     (ToolId.pen, LucideIcons.penTool, 'Pen Tool'),
     (ToolId.pencil, LucideIcons.pencil, 'Pencil'),
+    (ToolId.brush, LucideIcons.brush, 'Brush'),
     (ToolId.rect, LucideIcons.square, 'Rectangle'),
     (ToolId.ellipse, LucideIcons.circle, 'Ellipse'),
     (ToolId.polygon, LucideIcons.hexagon, 'Polygon'),
     (ToolId.star, LucideIcons.star, 'Star'),
+    (ToolId.spiral, LucideIcons.refreshCcw, 'Spiral'),
     (ToolId.line, LucideIcons.minus, 'Line'),
     (ToolId.text, LucideIcons.type, 'Text'),
     (ToolId.fill, LucideIcons.paintBucket, 'Fill'),
@@ -973,11 +1304,16 @@ class _ToolRail extends StatelessWidget {
                     ]
                   : null,
             ),
-            child: Icon(
-              icon,
-              size: 20,
-              color: active ? Colors.white : const Color(0xFFCBD5E1),
-            ),
+            child: tool == ToolId.spiral
+                ? SpiralIcon(
+                    size: 20,
+                    color: active ? Colors.white : const Color(0xFFCBD5E1),
+                  )
+                : Icon(
+                    icon,
+                    size: 20,
+                    color: active ? Colors.white : const Color(0xFFCBD5E1),
+                  ),
           ),
         ),
       ),
@@ -995,19 +1331,31 @@ class _ToolRail extends StatelessWidget {
       child: Column(
         children: [
           Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+            child: _ToolListScroller(
               child: Column(
                 children: [
                   for (final (tool, icon, label) in _tools) ...[
                     _toolButton(tool, icon, label),
-                    if (tool == ToolId.text)
+                    if (tool == ToolId.text) ...[
                       _toolButton(
                         ToolId.select,
                         LucideIcons.imagePlus,
                         'Insert Image',
                         onTap: controller.importImages,
                       ),
+                      _toolButton(
+                        ToolId.select,
+                        LucideIcons.shapes,
+                        'Insert Free Icon',
+                        onTap: onInsertFreeIcon,
+                      ),
+                      _toolButton(
+                        ToolId.select,
+                        LucideIcons.imageDown,
+                        'Insert Free Image',
+                        onTap: onInsertFreeImage,
+                      ),
+                    ],
                   ],
                 ],
               ),
@@ -1060,6 +1408,123 @@ class _ToolRail extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _ToolListScroller extends StatefulWidget {
+  const _ToolListScroller({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_ToolListScroller> createState() => _ToolListScrollerState();
+}
+
+class _ToolListScrollerState extends State<_ToolListScroller> {
+  final ScrollController _scrollController = ScrollController();
+  bool _canScrollUp = false;
+  bool _canScrollDown = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_syncScrollHints);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncScrollHints());
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_syncScrollHints);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _syncScrollHints() {
+    if (!mounted || !_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    final up = position.pixels > 4;
+    final down = position.maxScrollExtent > 4 &&
+        position.pixels < position.maxScrollExtent - 4;
+    if (up != _canScrollUp || down != _canScrollDown) {
+      setState(() {
+        _canScrollUp = up;
+        _canScrollDown = down;
+      });
+    }
+  }
+
+  Widget _hint({required bool top}) {
+    final colors = top
+        ? const [Color(0xF2191C23), Color(0x00191C23)]
+        : const [Color(0x00191C23), Color(0xF2191C23)];
+    return Container(
+      key: ValueKey(top ? 'tool-rail-scroll-up' : 'tool-rail-scroll-down'),
+      height: 40,
+      alignment: top ? Alignment.topCenter : Alignment.bottomCenter,
+      padding: EdgeInsets.only(top: top ? 3 : 0, bottom: top ? 0 : 3),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: colors,
+        ),
+      ),
+      child: Container(
+        width: 22,
+        height: 22,
+        decoration: BoxDecoration(
+          color: _accent,
+          shape: BoxShape.circle,
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x664F7DF3),
+              blurRadius: 8,
+              offset: Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Icon(
+          top ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+          size: 14,
+          color: Colors.white,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncScrollHints());
+    return Stack(
+      children: [
+        NotificationListener<ScrollNotification>(
+          onNotification: (_) {
+            WidgetsBinding.instance.addPostFrameCallback((_) => _syncScrollHints());
+            return false;
+          },
+          child: SingleChildScrollView(
+            key: const ValueKey('tool-rail-scroll'),
+            controller: _scrollController,
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+            child: widget.child,
+          ),
+        ),
+        if (_canScrollUp)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: IgnorePointer(child: _hint(top: true)),
+          ),
+        if (_canScrollDown)
+          Positioned(
+            bottom: 0,
+            left: 0,
+            right: 0,
+            child: IgnorePointer(child: _hint(top: false)),
+          ),
+      ],
     );
   }
 }
@@ -1292,6 +1757,29 @@ class _ContextBar extends StatelessWidget {
       );
     }
 
+    if (tool == ToolId.brush) {
+      return _FloatingPill(
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(left: 6, right: 2),
+            child: Icon(LucideIcons.brush, size: 15, color: _accentSoft),
+          ),
+          _monoText(
+            c.activeBrush == BrushType.custom
+                ? c.customBrushName
+                : '${brushTypeLabel(c.activeBrush)} Brush',
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 8),
+            child: Text(
+              'Choose brush presets, color, size & smoothing in Style',
+              style: TextStyle(fontSize: 11.5, color: _muted),
+            ),
+          ),
+        ],
+      );
+    }
+
     if (tool == ToolId.text) {
       return _FloatingPill(
         children: [
@@ -1442,11 +1930,20 @@ class _ContextBar extends StatelessWidget {
       final canGroup = canGroupObjects(selected);
       final canUngroup = canUngroupObjects(selected);
       if (selected.length >= 2 &&
-          (canGroup || canUngroup || canApplyBoolean(selected))) {
+          (canGroup ||
+              canUngroup ||
+              canApplyBoolean(selected) ||
+              c.canCreateTextOnPath)) {
         return _FloatingPill(
           accentBorder: true,
           children: [
             _monoText('${selected.length} selected'),
+            if (c.canCreateTextOnPath)
+              _BarButton(
+                label: 'Text on Path',
+                icon: LucideIcons.type,
+                onTap: c.createTextOnPath,
+              ),
             if (canGroup)
               _BarButton(
                 label: 'Group',
