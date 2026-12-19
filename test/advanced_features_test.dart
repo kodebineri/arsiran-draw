@@ -12,6 +12,7 @@ import 'package:kromia_studio/core/group_mask.dart';
 import 'package:kromia_studio/core/html_export.dart';
 import 'package:kromia_studio/core/project_store.dart';
 import 'package:kromia_studio/core/sample_document.dart';
+import 'package:kromia_studio/core/snapping.dart';
 import 'package:kromia_studio/core/svg_export.dart';
 import 'package:kromia_studio/core/text_layout.dart';
 import 'package:kromia_studio/core/units.dart';
@@ -472,6 +473,78 @@ void main() {
     expect(legacy.palettes, isEmpty);
   });
 
+  test('resizing bounds snaps moving edges to canvas targets', () {
+    final blank = createBlankDocument(800, 600);
+    final layerId = blank.layers.first.id;
+    final target = RectObject(
+      id: 'snap-target',
+      name: 'Snap Target',
+      layerId: layerId,
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(),
+      x: 560,
+      y: 100,
+      width: 100,
+      height: 100,
+    );
+    final doc = blank.copyWith(objects: [target]);
+    final targets = buildSnapTargets(
+      doc,
+      excludeObjectIds: {'resize-target'},
+    );
+    final initial = const BoundingBox(100, 100, 200, 100);
+
+    final snappedEdge = snapBoundsResize(
+      initial,
+      const BoundingBox(100, 100, 296, 100),
+      targets,
+      doc.artboard,
+      10,
+      moveLeft: false,
+      moveRight: true,
+      moveTop: false,
+      moveBottom: false,
+    );
+    expect(snappedEdge.bounds.x, 100);
+    expect(snappedEdge.bounds.right, closeTo(400, 0.001));
+    expect(snappedEdge.bounds.width, closeTo(300, 0.001));
+    expect(snappedEdge.guides.any((g) => g.axis == 'x'), isTrue);
+
+    final snappedObjectEdge = snapBoundsResize(
+      initial,
+      const BoundingBox(100, 100, 456, 100),
+      targets,
+      doc.artboard,
+      10,
+      moveLeft: false,
+      moveRight: true,
+      moveTop: false,
+      moveBottom: false,
+    );
+    expect(snappedObjectEdge.bounds.right, closeTo(560, 0.001));
+    expect(snappedObjectEdge.bounds.width, closeTo(460, 0.001));
+
+    final snappedRatio = snapBoundsResize(
+      initial,
+      const BoundingBox(100, 100, 456, 300),
+      targets,
+      doc.artboard,
+      10,
+      moveLeft: false,
+      moveRight: true,
+      moveTop: false,
+      moveBottom: true,
+      preserveRatio: true,
+    );
+    expect(snappedRatio.bounds.x, 100);
+    expect(snappedRatio.bounds.right, closeTo(560, 0.001));
+    expect(
+      snappedRatio.bounds.width / snappedRatio.bounds.height,
+      closeTo(2, 0.001),
+    );
+  });
+
   test('document pages round-trip through JSON and preserve active page', () {
     final base = createBlankDocument(400, 300);
     final layer = Layer(id: 'layer-p2', name: 'Layer 1');
@@ -524,6 +597,38 @@ void main() {
     expect(legacy.pages.length, 1);
     expect(legacy.pages.single.name, 'Page 1');
     expect(legacy.activePageIndex, 0);
+  });
+
+  test('large artboards fit to screen and can zoom out to the minimum', () async {
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Huge CM Canvas',
+      width: pxFromUnit(300, LengthUnit.cm, dpi: 300),
+      height: pxFromUnit(100, LengthUnit.cm, dpi: 300),
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+      unit: LengthUnit.cm,
+      dpi: 300,
+    );
+    final fitZoom = controller.viewport.zoom;
+    expect(fitZoom, lessThan(0.1));
+    expect(fitZoom, greaterThanOrEqualTo(minViewportZoom));
+    expect(
+      controller.doc.artboard.width * fitZoom,
+      lessThanOrEqualTo(controller.canvasSize.width),
+    );
+    expect(
+      controller.doc.artboard.height * fitZoom,
+      lessThanOrEqualTo(controller.canvasSize.height),
+    );
+    controller.zoomBy(0.5);
+    expect(controller.viewport.zoom, lessThan(fitZoom));
+    for (var i = 0; i < 10; i++) {
+      controller.zoomBy(0.2);
+    }
+    expect(controller.viewport.zoom, closeTo(minViewportZoom, 1e-9));
   });
 
   test('HTML export produces CSS-styled standalone document', () {

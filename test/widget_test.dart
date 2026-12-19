@@ -1046,6 +1046,41 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
+  testWidgets('welcome screen fits portrait layout without clipping buttons',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await tester.pumpWidget(KromiaApp(controller: controller));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    final customTab = find.text('Custom Canvas').first;
+    await tester.ensureVisible(customTab);
+    await tester.pumpAndSettle();
+    await tester.tap(customTab);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      find.byKey(const ValueKey('custom-width-field')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('custom-unit-dp')),
+      findsOneWidget,
+    );
+    final createButton = find.text('Create Custom Project');
+    await tester.ensureVisible(createButton);
+    await tester.pumpAndSettle();
+    expect(createButton, findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('custom project form supports cm units and DPI', (tester) async {
     tester.view.physicalSize = const Size(1400, 1000);
     tester.view.devicePixelRatio = 1;
@@ -1083,6 +1118,105 @@ void main() {
     expect(controller.doc.artboard.dpi, 300);
     expect(controller.doc.artboard.width, closeTo(1181, 1));
     expect(controller.doc.artboard.height, closeTo(1772, 1));
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('custom project can create a 300x100 cm canvas',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await tester.pumpWidget(KromiaApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Custom Canvas').first);
+    await tester.tap(find.text('Custom Canvas').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('custom-unit-cm')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('custom-width-field')),
+      '300',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('custom-height-field')),
+      '100',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('custom-dpi-field')),
+      '300',
+    );
+    await tester.pump();
+    await tester.ensureVisible(find.text('Create Custom Project'));
+    await tester.tap(find.text('Create Custom Project'));
+    await tester.pumpAndSettle();
+
+    expect(controller.doc.artboard.unit, LengthUnit.cm);
+    expect(controller.doc.artboard.dpi, 300);
+    expect(
+      controller.doc.artboard.width,
+      closeTo(pxFromUnit(300, LengthUnit.cm, dpi: 300), 1),
+    );
+    expect(
+      controller.doc.artboard.height,
+      closeTo(pxFromUnit(100, LengthUnit.cm, dpi: 300), 1),
+    );
+    expect(controller.showWelcome, isFalse);
+    expect(find.text('Canvas Size Limit'), findsNothing);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('custom project alerts when canvas exceeds the max size',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await tester.pumpWidget(KromiaApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Custom Canvas').first);
+    await tester.tap(find.text('Custom Canvas').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('custom-unit-cm')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('custom-width-field')),
+      '1000',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('custom-height-field')),
+      '100',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('custom-dpi-field')),
+      '300',
+    );
+    await tester.pump();
+    await tester.ensureVisible(find.text('Create Custom Project'));
+    await tester.tap(find.text('Create Custom Project'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Canvas Size Limit'), findsOneWidget);
+    final limitText = tester.widget<Text>(
+      find.byKey(const ValueKey('artboard-size-limit-details')),
+    );
+    expect(limitText.data, contains('65536'));
+    expect(limitText.data, contains('554.87 cm'));
+    expect(controller.showWelcome, isTrue);
+    await tester.tap(find.byKey(const ValueKey('artboard-size-limit-ok')));
+    await tester.pumpAndSettle();
+    expect(find.text('Canvas Size Limit'), findsNothing);
+    expect(controller.showWelcome, isTrue);
     await tester.pump(const Duration(seconds: 2));
   });
 
@@ -1678,6 +1812,106 @@ void main() {
       category: FontCategory.display,
     );
     expect(displayMatches.map((e) => e.name), contains('Lobster'));
+  });
+
+  test('google fonts metadata populates searchable catalog', () {
+    final manager = FontManager.instance;
+    const payload = ''')]}'
+{"familyMetadataList":[
+  {"family":"Anek Latin","category":"Sans Serif"},
+  {"family":"Zhi Mang Xing","category":"Handwriting"},
+  {"family":"Bungee Spice","category":"Display"},
+  {"family":"Playfair Display","category":"Serif"}
+]}''';
+    manager.loadGoogleFontsCatalogFromJson(payload);
+    expect(manager.googleFontsLoaded, isTrue);
+    expect(manager.googleFonts.length, 4);
+    expect(manager.googleFontsError, isNull);
+    expect(
+      manager.filter(query: 'anek').map((entry) => entry.name),
+      contains('Anek Latin'),
+    );
+    expect(
+      manager.entryForStoredFamily('"Zhi Mang Xing", cursive')?.category,
+      FontCategory.handwriting,
+    );
+    expect(
+      manager.filter(
+        query: 'bungee',
+        category: FontCategory.display,
+      ).map((entry) => entry.name),
+      contains('Bungee Spice'),
+    );
+    final names = manager.allFonts.map((entry) => entry.name.toLowerCase()).toList();
+    expect(names.toSet().length, names.length);
+  });
+
+  testWidgets('font catalog dialog searches Google Fonts catalog',
+      (tester) async {
+    final manager = FontManager.instance;
+    manager.loadGoogleFontsCatalogFromJson(
+      '{"familyMetadataList":['
+      '{"family":"Anek Latin","category":"Sans Serif"},'
+      '{"family":"Zhi Mang Xing","category":"Handwriting"}'
+      ']}',
+    );
+    final anek = manager.entryForStoredFamily('"Anek Latin", sans-serif')!;
+    final previewBytes = File('assets/fonts/Oswald-400.ttf').readAsBytesSync();
+    await tester.runAsync(
+      () => manager.loadPreviewFromBytes(anek, previewBytes),
+    );
+    expect(manager.isPreviewLoaded(anek), isTrue);
+    expect(manager.statusFor(anek), FontDownloadStatus.notDownloaded);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () => showFontCatalogDialog(
+                  context,
+                  currentFamily: '"Plus Jakarta Sans", sans-serif',
+                ),
+                child: const Text('Open Google Fonts'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open Google Fonts'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const ValueKey('font-catalog-search')),
+      'Anek',
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('font-row-anek_latin')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('download-font-anek_latin')),
+      findsOneWidget,
+    );
+    final googlePreview = tester.widget<Text>(
+      find.byKey(const ValueKey('font-preview-anek_latin')),
+    );
+    expect(googlePreview.data, contains('quick brown fox'));
+    expect(googlePreview.style?.fontFamily, anek.previewFamily);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('font-catalog-search')),
+      'Zhi Mang',
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('font-row-zhi_mang_xing')),
+      findsOneWidget,
+    );
+    expect(find.text('Handwriting'), findsWidgets);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('font catalog dialog searches and selects bundled font',

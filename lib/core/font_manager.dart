@@ -43,6 +43,20 @@ extension FontCategoryLabel on FontCategory {
   }
 }
 
+FontCategory _googleFontCategory(String? raw) {
+  final lower = (raw ?? '').toLowerCase();
+  if (lower.contains('mono')) return FontCategory.mono;
+  if (lower.contains('hand') || lower.contains('script')) {
+    return FontCategory.handwriting;
+  }
+  if (lower.contains('display')) return FontCategory.display;
+  if (lower.contains('serif') && !lower.contains('sans')) {
+    return FontCategory.serif;
+  }
+  if (lower.contains('sans')) return FontCategory.sans;
+  return FontCategory.sans;
+}
+
 enum FontDownloadStatus {
   bundled,
   notDownloaded,
@@ -74,6 +88,8 @@ class FontCatalogEntry {
 
   String get cssFamily =>
       bundledFamily ?? '"$name", ${category.fallback}';
+
+  String get previewFamily => '$name Preview';
 }
 
 final List<String> _catalogSans = [
@@ -212,6 +228,16 @@ class FontManager extends ChangeNotifier {
   final Set<String> _downloading = {};
   final Map<String, String> _errors = {};
   final List<FontCatalogEntry> _customFonts = [];
+  final List<FontCatalogEntry> _cachedFonts = [];
+  final List<FontCatalogEntry> _googleFonts = [];
+  final Set<String> _previewLoading = {};
+  final Set<String> _previewLoaded = {};
+  final Map<String, String> _previewErrors = {};
+  final List<FontCatalogEntry> _previewQueue = [];
+  int _previewInFlight = 0;
+  bool _googleFontsLoaded = false;
+  bool _googleFontsLoading = false;
+  String? _googleFontsError;
 
   late final List<FontCatalogEntry> bundledFonts = [
     for (final option in studioFonts)
@@ -222,10 +248,40 @@ class FontManager extends ChangeNotifier {
       ),
   ];
 
-  List<FontCatalogEntry> get allFonts =>
-      [...bundledFonts, ..._customFonts, ...downloadableFontCatalog];
+  List<FontCatalogEntry> get allFonts {
+    final seen = <String>{};
+    final entries = <FontCatalogEntry>[];
+    for (final source in [
+      bundledFonts,
+      _customFonts,
+      downloadableFontCatalog,
+      _cachedFonts,
+      _googleFonts,
+    ]) {
+      for (final entry in source) {
+        if (seen.add(entry.id)) entries.add(entry);
+      }
+    }
+    return entries;
+  }
 
   List<FontCatalogEntry> get customFonts => List.unmodifiable(_customFonts);
+
+  List<FontCatalogEntry> get googleFonts => List.unmodifiable(_googleFonts);
+
+  bool get googleFontsLoaded => _googleFontsLoaded;
+
+  bool get googleFontsLoading => _googleFontsLoading;
+
+  String? get googleFontsError => _googleFontsError;
+
+  bool isPreviewLoading(FontCatalogEntry entry) =>
+      _previewLoading.contains(entry.id);
+
+  bool isPreviewLoaded(FontCatalogEntry entry) =>
+      _previewLoaded.contains(entry.id);
+
+  String? previewErrorFor(FontCatalogEntry entry) => _previewErrors[entry.id];
 
   bool get initialized => _initialized;
 
@@ -283,6 +339,13 @@ class FontManager extends ChangeNotifier {
             isCustom: true,
           ),
         );
+      } else if (!isCustom && !_cachedFonts.any((e) => e.id == folderId)) {
+        _cachedFonts.add(
+          FontCatalogEntry(
+            name: family,
+            category: FontCategory.sans,
+          ),
+        );
       }
     } catch (_) {
       // Ignore corrupt cache entries; they will be offered for download again.
@@ -327,6 +390,160 @@ class FontManager extends ChangeNotifier {
       if (q.isEmpty) return true;
       return entry.name.toLowerCase().contains(q);
     }).toList();
+  }
+
+  /// Parses the public Google Fonts metadata payload into searchable entries.
+  void loadGoogleFontsCatalogFromJson(String responseBody) {
+    final trimmed = responseBody.trim();
+    final brace = trimmed.indexOf('{');
+    if (brace < 0) return;
+    final decoded = jsonDecode(
+      brace > 0 ? trimmed.substring(brace) : trimmed,
+    );
+    if (decoded is! Map) return;
+    final rawList = decoded['familyMetadataList'];
+    if (rawList is! List) return;
+    final entries = <FontCatalogEntry>[];
+    final seen = <String>{};
+    for (final raw in rawList) {
+      if (raw is! Map) continue;
+      final family = (raw['family'] as String?)?.trim();
+      if (family == null || family.isEmpty) continue;
+      final entry = FontCatalogEntry(
+        name: family,
+        category: _googleFontCategory(raw['category'] as String?),
+      );
+      if (seen.add(entry.id)) entries.add(entry);
+    }
+    _googleFonts
+      ..clear()
+      ..addAll(entries);
+    _googleFontsLoaded = true;
+    _googleFontsError = null;
+    notifyListeners();
+  }
+
+  Future<void> ensureGoogleFontsLoaded() async {
+    if (_googleFontsLoaded || _googleFontsLoading) return;
+    _googleFontsLoading = true;
+    _googleFontsError = null;
+    notifyListeners();
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 12)
+      ..idleTimeout = const Duration(seconds: 5);
+    try {
+      final uri = Uri.parse('https://fonts.google.com/metadata/fonts');
+      final request = await client
+          .getUrl(uri)
+          .timeout(const Duration(seconds: 20));
+      request.headers.set(HttpHeaders.userAgentHeader, _androidUserAgent);
+      final response =
+          await request.close().timeout(const Duration(seconds: 20));
+      if (response.statusCode != HttpStatus.ok) {
+        throw HttpException('HTTP ${response.statusCode}');
+      }
+      final body = await response
+          .transform(utf8.decoder)
+          .join()
+          .timeout(const Duration(seconds: 30));
+      loadGoogleFontsCatalogFromJson(body);
+    } catch (_) {
+      _googleFontsError =
+          'Could not load Google Fonts. Check your connection and retry.';
+    } finally {
+      _googleFontsLoading = false;
+      client.close(force: true);
+      notifyListeners();
+    }
+  }
+
+  Future<void> retryGoogleFontsCatalog() async {
+    if (_googleFontsLoading) return;
+    _googleFontsLoaded = false;
+    _googleFontsError = null;
+    await ensureGoogleFontsLoaded();
+  }
+
+  /// Loads a lightweight 400-weight preview into memory without downloading
+  /// the font permanently. Used to preview Google Fonts before download.
+  void loadPreview(FontCatalogEntry entry) {
+    if (entry.isBundled || entry.isCustom) return;
+    final status = statusFor(entry);
+    if (status == FontDownloadStatus.bundled ||
+        status == FontDownloadStatus.downloaded ||
+        status == FontDownloadStatus.downloading) {
+      return;
+    }
+    final id = entry.id;
+    if (_previewLoaded.contains(id) || _previewLoading.contains(id)) return;
+    _previewLoading.add(id);
+    _previewErrors.remove(id);
+    _previewQueue.add(entry);
+    notifyListeners();
+    _drainPreviewQueue();
+  }
+
+  void _drainPreviewQueue() {
+    const maxConcurrent = 3;
+    while (_previewInFlight < maxConcurrent && _previewQueue.isNotEmpty) {
+      final entry = _previewQueue.removeAt(0);
+      _previewInFlight++;
+      unawaited(_runPreview(entry));
+    }
+  }
+
+  Future<void> _runPreview(FontCatalogEntry entry) async {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 10)
+      ..idleTimeout = const Duration(seconds: 4);
+    try {
+      final familyParam = entry.name.replaceAll(' ', '+');
+      final cssUri = Uri.parse(
+        'https://fonts.googleapis.com/css?family=$familyParam:400',
+      );
+      final css = await _fetchText(client, cssUri);
+      final weightUrls = _parseCssFontUrls(css);
+      String? url;
+      if (weightUrls.containsKey(400)) {
+        url = weightUrls[400];
+      } else if (weightUrls.isNotEmpty) {
+        url = weightUrls.values.first;
+      }
+      if (url == null) {
+        throw const FormatException('No preview font files found');
+      }
+      final bytes = await _fetchBytes(client, url);
+      if (bytes.isEmpty) {
+        throw const FormatException('Font preview was empty');
+      }
+      await loadPreviewFromBytes(entry, bytes);
+    } catch (_) {
+      _previewErrors[entry.id] = 'Preview unavailable';
+    } finally {
+      _previewLoading.remove(entry.id);
+      _previewInFlight--;
+      client.close(force: true);
+      notifyListeners();
+      _drainPreviewQueue();
+    }
+  }
+
+  /// Registers preview bytes under a separate preview family so the font can
+  /// be rendered in the library without marking it as downloaded.
+  Future<void> loadPreviewFromBytes(
+    FontCatalogEntry entry,
+    Uint8List bytes,
+  ) async {
+    if (bytes.isEmpty) {
+      throw const FormatException('The preview font file is empty');
+    }
+    final loader = FontLoader(entry.previewFamily);
+    loader.addFont(Future.value(ByteData.sublistView(bytes)));
+    await loader.load();
+    _previewLoaded.add(entry.id);
+    _previewErrors.remove(entry.id);
+    _previewLoading.remove(entry.id);
+    notifyListeners();
   }
 
   Future<bool> download(FontCatalogEntry entry) async {

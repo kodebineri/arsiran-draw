@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/units.dart';
 import '../models/vector.dart';
 import '../state/studio_controller.dart';
+import 'artboard_limit_dialog.dart';
 import 'rename_dialog.dart';
 
 const _panel = Color(0xFF191C23);
@@ -261,11 +262,28 @@ class _NewPageDialogState extends State<_NewPageDialog> {
     return pxFromUnit(value, _unit, dpi: _dpi);
   }
 
-  void _create() {
+  Future<void> _create() async {
     final width = _resolveWidth();
     final height = _resolveHeight();
     if (width == null || height == null) {
       setState(() => _error = 'Enter valid page dimensions.');
+      return;
+    }
+    if (width < minArtboardPixels ||
+        width > maxArtboardPixels ||
+        height < minArtboardPixels ||
+        height > maxArtboardPixels) {
+      setState(() {
+        _error =
+            'Page dimensions exceed the supported canvas size limit.';
+      });
+      await showArtboardSizeLimitDialog(
+        context,
+        unit: _unit,
+        dpi: _dpi,
+        detail: 'The requested page width or height is outside the supported range.',
+      );
+      if (!mounted) return;
       return;
     }
     final name = _nameController.text.trim();
@@ -274,8 +292,8 @@ class _NewPageDialogState extends State<_NewPageDialog> {
         name: name.isEmpty
             ? 'Page ${widget.controller.doc.pages.length + 1}'
             : name,
-        width: width.roundToDouble().clamp(1, 16384).toDouble(),
-        height: height.roundToDouble().clamp(1, 16384).toDouble(),
+        width: width.roundToDouble(),
+        height: height.roundToDouble(),
       ),
     );
   }
@@ -436,7 +454,7 @@ class _NewPageDialogState extends State<_NewPageDialog> {
         ),
         FilledButton(
           key: const ValueKey('new-page-create-button'),
-          onPressed: _create,
+          onPressed: () => _create(),
           style: FilledButton.styleFrom(
             backgroundColor: _accent,
             foregroundColor: Colors.white,

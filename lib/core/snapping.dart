@@ -277,9 +277,187 @@ int _priorityForKind(SnapTargetKind kind) {
   }
 
   final movedBounds = BoundingBox(bounds.x + dx, bounds.y + dy, bounds.width, bounds.height);
+  return (
+    dx: dx,
+    dy: dy,
+    guides: _buildBoundsSnapGuides(movedBounds, targets, artboard),
+  );
+}
+
+({BoundingBox bounds, List<SnapGuide> guides}) snapBoundsResize(
+  BoundingBox initial,
+  BoundingBox proposed,
+  SnapTargets targets,
+  Artboard artboard,
+  double threshold, {
+  required bool moveLeft,
+  required bool moveRight,
+  required bool moveTop,
+  required bool moveBottom,
+  bool preserveRatio = false,
+  bool snapToGrid = false,
+  double gridSize = 20,
+}) {
+  var left = proposed.x;
+  var top = proposed.y;
+  var right = proposed.right;
+  var bottom = proposed.bottom;
+
+  ({double value, double dist, SnapTargetKind kind})? findSnap(
+    double edge,
+    List<SnapLineTarget> list,
+  ) {
+    ({double value, double dist, SnapTargetKind kind})? best;
+    for (final t in list) {
+      final d = (edge - t.value).abs();
+      if (d > threshold) continue;
+      if (best == null ||
+          d < best.dist - 0.5 ||
+          ((d - best.dist).abs() <= 0.5 &&
+              _priorityForKind(t.kind) > _priorityForKind(best.kind))) {
+        best = (value: t.value, dist: d, kind: t.kind);
+      }
+    }
+    return best;
+  }
+
+  double? gridSnap(double edge) {
+    if (!snapToGrid || gridSize <= 0) return null;
+    return (edge / gridSize).round() * gridSize;
+  }
+
+  final hasX = moveLeft || moveRight;
+  final xEdge = moveLeft ? left : right;
+  final xTarget = hasX
+      ? findSnap(
+          xEdge,
+          targets.xTargets
+              .where((t) => moveLeft
+                  ? t.value <= proposed.right - 2
+                  : t.value >= proposed.x + 2)
+              .toList(),
+        )
+      : null;
+  final xGrid = xTarget == null && hasX ? gridSnap(xEdge) : null;
+  final snappedX = xTarget?.value ?? xGrid;
+
+  final hasY = moveTop || moveBottom;
+  final yEdge = moveTop ? top : bottom;
+  final yTarget = hasY
+      ? findSnap(
+          yEdge,
+          targets.yTargets
+              .where((t) => moveTop
+                  ? t.value <= proposed.bottom - 2
+                  : t.value >= proposed.y + 2)
+              .toList(),
+        )
+      : null;
+  final yGrid = yTarget == null && hasY ? gridSnap(yEdge) : null;
+  final snappedY = yTarget?.value ?? yGrid;
+
+  final ratio = initial.width > 0 && initial.height > 0
+      ? initial.width / initial.height
+      : 1.0;
+  if (preserveRatio && initial.width > 0 && initial.height > 0) {
+    final xDist = xTarget?.dist ??
+        (xGrid != null ? (xGrid - xEdge).abs() : double.infinity);
+    final yDist = yTarget?.dist ??
+        (yGrid != null ? (yGrid - yEdge).abs() : double.infinity);
+    final preferX =
+        snappedX != null && (snappedY == null || xDist <= yDist);
+    if (preferX) {
+      final fixedX = moveLeft ? proposed.right : proposed.x;
+      var width = moveLeft ? fixedX - snappedX : snappedX - fixedX;
+      if (width < 2) width = proposed.width;
+      if (moveLeft) {
+        left = fixedX - width;
+        right = fixedX;
+      } else {
+        left = fixedX;
+        right = fixedX + width;
+      }
+      final height = width / ratio;
+      if (moveTop && !moveBottom) {
+        bottom = proposed.bottom;
+        top = bottom - height;
+      } else if (moveBottom && !moveTop) {
+        top = proposed.y;
+        bottom = top + height;
+      } else if (!moveTop && !moveBottom) {
+        top = proposed.y;
+        bottom = top + height;
+      } else {
+        bottom = proposed.bottom;
+        top = bottom - height;
+      }
+    } else if (snappedY != null) {
+      final fixedY = moveTop ? proposed.bottom : proposed.y;
+      var height = moveTop ? fixedY - snappedY : snappedY - fixedY;
+      if (height < 2) height = proposed.height;
+      if (moveTop) {
+        top = fixedY - height;
+        bottom = fixedY;
+      } else {
+        top = fixedY;
+        bottom = fixedY + height;
+      }
+      final width = height * ratio;
+      final fixedX = moveLeft ? proposed.right : proposed.x;
+      if (moveLeft) {
+        right = fixedX;
+        left = fixedX - width;
+      } else {
+        left = fixedX;
+        right = fixedX + width;
+      }
+    }
+  } else {
+    if (snappedX != null) {
+      if (moveLeft) {
+        left = snappedX;
+      } else if (moveRight) {
+        right = snappedX;
+      }
+    }
+    if (snappedY != null) {
+      if (moveTop) {
+        top = snappedY;
+      } else if (moveBottom) {
+        bottom = snappedY;
+      }
+    }
+    if (right - left < 2) {
+      if (moveLeft) {
+        left = right - 2;
+      } else {
+        right = left + 2;
+      }
+    }
+    if (bottom - top < 2) {
+      if (moveTop) {
+        top = bottom - 2;
+      } else {
+        bottom = top + 2;
+      }
+    }
+  }
+
+  final nextBounds = BoundingBox(left, top, right - left, bottom - top);
+  return (
+    bounds: nextBounds,
+    guides: _buildBoundsSnapGuides(nextBounds, targets, artboard),
+  );
+}
+
+List<SnapGuide> _buildBoundsSnapGuides(
+  BoundingBox bounds,
+  SnapTargets targets,
+  Artboard artboard,
+) {
   final guides = <SnapGuide>[];
-  final finalXAnchors = [movedBounds.x, movedBounds.centerX, movedBounds.right];
-  final finalYAnchors = [movedBounds.y, movedBounds.centerY, movedBounds.bottom];
+  final finalXAnchors = [bounds.x, bounds.centerX, bounds.right];
+  final finalYAnchors = [bounds.y, bounds.centerY, bounds.bottom];
   final seenX = <String>{};
   for (final ax in finalXAnchors) {
     final matching = targets.xTargets.where((t) => (t.value - ax).abs() < 0.75).toList();
@@ -289,8 +467,8 @@ int _priorityForKind(SnapTargetKind kind) {
     final key = '${primary.kind.name}-${(primary.value * 10).round()}';
     if (!seenX.add(key)) continue;
     final isPage = primary.kind == SnapTargetKind.pageEdge || primary.kind == SnapTargetKind.pageCenter;
-    var minY = isPage ? 0.0 : movedBounds.y;
-    var maxY = isPage ? artboard.height : movedBounds.bottom;
+    var minY = isPage ? 0.0 : bounds.y;
+    var maxY = isPage ? artboard.height : bounds.bottom;
     for (final m in matching) {
       minY = math.min(minY, m.spanStart);
       maxY = math.max(maxY, m.spanEnd);
@@ -308,7 +486,7 @@ int _priorityForKind(SnapTargetKind kind) {
       y1: minY,
       x2: primary.value,
       y2: maxY,
-      anchorPoints: [Point(primary.value, movedBounds.centerY)],
+      anchorPoints: [Point(primary.value, bounds.centerY)],
       label: _labelForKind(primary.kind),
     ));
   }
@@ -321,8 +499,8 @@ int _priorityForKind(SnapTargetKind kind) {
     final key = '${primary.kind.name}-${(primary.value * 10).round()}';
     if (!seenY.add(key)) continue;
     final isPage = primary.kind == SnapTargetKind.pageEdge || primary.kind == SnapTargetKind.pageCenter;
-    var minX = isPage ? 0.0 : movedBounds.x;
-    var maxX = isPage ? artboard.width : movedBounds.right;
+    var minX = isPage ? 0.0 : bounds.x;
+    var maxX = isPage ? artboard.width : bounds.right;
     for (final m in matching) {
       minX = math.min(minX, m.spanStart);
       maxX = math.max(maxX, m.spanEnd);
@@ -340,9 +518,9 @@ int _priorityForKind(SnapTargetKind kind) {
       y1: primary.value,
       x2: maxX,
       y2: primary.value,
-      anchorPoints: [Point(movedBounds.centerX, primary.value)],
+      anchorPoints: [Point(bounds.centerX, primary.value)],
       label: _labelForKind(primary.kind),
     ));
   }
-  return (dx: dx, dy: dy, guides: guides);
+  return guides;
 }

@@ -10,6 +10,7 @@ import '../core/renderer.dart' show parseColor, resolvedGradient;
 import '../core/units.dart';
 import '../models/vector.dart';
 import '../state/studio_controller.dart';
+import 'artboard_limit_dialog.dart';
 import 'boolean_icon.dart';
 import 'context_menu.dart';
 import 'export_dialog.dart';
@@ -85,17 +86,20 @@ class _StudioScreenState extends State<StudioScreen> {
     await c.exportArtwork(request.format, dpi: request.dpi);
   }
 
-  Future<void> _openFreeIconDialog() async {
-    final selection = await showFreeIconDialog(context);
-    if (!mounted || selection == null) return;
-    c.insertSvgIcon(selection.svg, name: selection.label);
-  }
-
-  Future<void> _openFreeImageDialog() async {
-    await showFreeImageDialog(
-      context,
-      onInsert: (image) => c.insertImageFromUrl(image.imageUrl, image.title),
-    );
+  Future<void> _openFreeAssetDialog() async {
+    final result = await showFreeAssetDialog(context);
+    if (!mounted || result == null) return;
+    switch (result.kind) {
+      case FreeAssetKind.icon:
+        final icon = result.icon!;
+        c.insertSvgIcon(icon.svg, name: icon.label);
+      case FreeAssetKind.vector:
+        final vector = result.vector!;
+        c.insertSvgVector(vector.svg, name: vector.label);
+      case FreeAssetKind.image:
+        final image = result.image!;
+        await c.insertImageFromUrl(image.imageUrl, image.title);
+    }
   }
 
   @override
@@ -119,8 +123,7 @@ class _StudioScreenState extends State<StudioScreen> {
                         children: [
                           _ToolRail(
                             controller: c,
-                            onInsertFreeIcon: _openFreeIconDialog,
-                            onInsertFreeImage: _openFreeImageDialog,
+                            onInsertFreeAsset: _openFreeAssetDialog,
                           ),
                           Expanded(child: _buildCanvasArea()),
                           if (wide && panel != null)
@@ -589,7 +592,7 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
     );
   }
 
-  void _apply() {
+  Future<void> _apply() async {
     final doc = widget.controller.doc;
     final dpi = _currentDpi();
     final widthRaw =
@@ -598,16 +601,26 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
     final heightRaw =
         double.tryParse(_heightController.text.trim()) ??
         unitFromPx(doc.artboard.height, _unit, dpi: dpi);
-    final widthPx = pxDimensionFromUnit(
-      widthRaw,
-      _unit,
-      dpi: dpi,
-    ).clamp(120, 16384).toDouble();
-    final heightPx = pxDimensionFromUnit(
-      heightRaw,
-      _unit,
-      dpi: dpi,
-    ).clamp(120, 16384).toDouble();
+    final widthPxRaw = pxFromUnit(widthRaw, _unit, dpi: dpi);
+    final heightPxRaw = pxFromUnit(heightRaw, _unit, dpi: dpi);
+    if (widthRaw <= 0 ||
+        heightRaw <= 0 ||
+        widthPxRaw < minArtboardPixels ||
+        widthPxRaw > maxArtboardPixels ||
+        heightPxRaw < minArtboardPixels ||
+        heightPxRaw > maxArtboardPixels) {
+      await showArtboardSizeLimitDialog(
+        context,
+        unit: _unit,
+        dpi: dpi,
+        detail:
+            'The current document width or height is outside the supported canvas range.',
+      );
+      if (!mounted) return;
+      return;
+    }
+    final widthPx = widthPxRaw.roundToDouble();
+    final heightPx = heightPxRaw.roundToDouble();
     final bg = _bgController.text.trim();
     Navigator.of(context).pop(
       _DocumentSettingsResult(
@@ -738,6 +751,16 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
                   fontSize: 11,
                   color: Color(0xFF94A3B8),
                   fontFamily: 'JetBrains Mono',
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Max per side: ${formatArtboardLimitValue(maxArtboardPixels, _unit, dpi: dpi)} (${maxArtboardPixels.round()} px)',
+                key: const ValueKey('document-max-size-hint'),
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  color: Color(0xFF94A3B8),
+                  fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
               const SizedBox(height: 14),
@@ -1326,13 +1349,11 @@ class _FillStyleChip extends StatelessWidget {
 class _ToolRail extends StatelessWidget {
   const _ToolRail({
     required this.controller,
-    this.onInsertFreeIcon,
-    this.onInsertFreeImage,
+    this.onInsertFreeAsset,
   });
 
   final StudioController controller;
-  final VoidCallback? onInsertFreeIcon;
-  final VoidCallback? onInsertFreeImage;
+  final VoidCallback? onInsertFreeAsset;
 
   static const _tools = <(ToolId, IconData, String)>[
     (ToolId.select, LucideIcons.mousePointer2, 'Select'),
@@ -1424,15 +1445,9 @@ class _ToolRail extends StatelessWidget {
                       ),
                       _toolButton(
                         ToolId.select,
-                        LucideIcons.shapes,
-                        'Insert Free Icon',
-                        onTap: onInsertFreeIcon,
-                      ),
-                      _toolButton(
-                        ToolId.select,
-                        LucideIcons.imageDown,
-                        'Insert Free Image',
-                        onTap: onInsertFreeImage,
+                        LucideIcons.boxes,
+                        'Insert Free Asset',
+                        onTap: onInsertFreeAsset,
                       ),
                     ],
                   ],

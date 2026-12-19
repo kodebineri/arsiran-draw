@@ -796,7 +796,9 @@ class _StudioCanvasState extends State<StudioCanvas> {
       final startVp = _pinchStartViewport ?? c.viewport;
       final currentDist = (a - b).distance;
       final scale = _pinchStartDist == 0 ? 1.0 : currentDist / _pinchStartDist;
-      final newZoom = (startVp.zoom * scale).clamp(0.15, 6.0).toDouble();
+      final newZoom = (startVp.zoom * scale)
+          .clamp(minViewportZoom, maxViewportZoom)
+          .toDouble();
       final mid = (a + b) / 2;
       c.setViewport(
         ViewportState(
@@ -885,6 +887,7 @@ class _StudioCanvasState extends State<StudioCanvas> {
         orElse: () => _HandleType.se,
       );
       if (handle == _HandleType.rotate) {
+        _guides = [];
         final center = _initialBounds.center;
         final startAngle =
             math.atan2(_startWorld.y - center.y, _startWorld.x - center.x);
@@ -961,7 +964,35 @@ class _StudioCanvasState extends State<StudioCanvas> {
             }
           }
         }
-        final nextBounds = BoundingBox(left, top, right - left, bottom - top);
+        var nextBounds = BoundingBox(left, top, right - left, bottom - top);
+        if (c.snapEnabled) {
+          final snapped = snapBoundsResize(
+            _initialBounds,
+            nextBounds,
+            _snapTargetsFor(_initialObjects),
+            c.doc.artboard,
+            10 / c.viewport.zoom,
+            moveLeft: handle == _HandleType.nw ||
+                handle == _HandleType.w ||
+                handle == _HandleType.sw,
+            moveRight: handle == _HandleType.ne ||
+                handle == _HandleType.e ||
+                handle == _HandleType.se,
+            moveTop: handle == _HandleType.nw ||
+                handle == _HandleType.n ||
+                handle == _HandleType.ne,
+            moveBottom: handle == _HandleType.sw ||
+                handle == _HandleType.s ||
+                handle == _HandleType.se,
+            preserveRatio: keepRatio && (isCorner || c.constrainMode),
+            snapToGrid: c.showGrid,
+            gridSize: c.gridSize,
+          );
+          nextBounds = snapped.bounds;
+          _guides = snapped.guides;
+        } else {
+          _guides = [];
+        }
         c.previewObjects(
           _initialObjects
               .where((o) => o is! GroupObject)
@@ -1524,7 +1555,9 @@ class _StudioCanvasState extends State<StudioCanvas> {
         (local.dx - vp.panX) / vp.zoom,
         (local.dy - vp.panY) / vp.zoom,
       );
-      final nextZoom = (vp.zoom * factor).clamp(0.15, 6.0).toDouble();
+      final nextZoom = (vp.zoom * factor)
+          .clamp(minViewportZoom, maxViewportZoom)
+          .toDouble();
       c.setViewport(
         ViewportState(
           zoom: nextZoom,

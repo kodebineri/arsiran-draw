@@ -4,6 +4,36 @@ import '../models/vector.dart';
 
 const double defaultDpi = 300;
 const double dpPerInch = 160;
+const double minArtboardPixels = 120;
+const double maxArtboardPixels = 65536;
+
+String formatArtboardLimitValue(
+  double pixels,
+  LengthUnit unit, {
+  double dpi = defaultDpi,
+}) {
+  final value = unitFromPx(pixels, unit, dpi: dpi);
+  return '${formatDimensionValue(value)} ${unit.label}';
+}
+
+String artboardSizeLimitSummary({
+  LengthUnit unit = LengthUnit.px,
+  double dpi = defaultDpi,
+}) {
+  final safeDpi = sanitizeDpi(dpi);
+  final minValue = formatArtboardLimitValue(
+    minArtboardPixels,
+    unit,
+    dpi: safeDpi,
+  );
+  final maxValue = formatArtboardLimitValue(
+    maxArtboardPixels,
+    unit,
+    dpi: safeDpi,
+  );
+  return 'Supported canvas size: ${minArtboardPixels.round()}–${maxArtboardPixels.round()} px per side. '
+      'At ${safeDpi.round()} DPI that is $minValue to $maxValue per side.';
+}
 
 extension LengthUnitInfo on LengthUnit {
   String get label {
@@ -134,13 +164,15 @@ String formatDimensionValue(double value) {
   return text;
 }
 
-/// Rounds pixel dimensions for conversion/creation while keeping >= 1.
+/// Rounds pixel dimensions for conversion/creation within artboard limits.
 double pxDimensionFromUnit(
   double value,
   LengthUnit unit, {
   double dpi = defaultDpi,
 }) {
-  return pxFromUnit(value, unit, dpi: dpi).roundToDouble().clamp(1, 16384);
+  return pxFromUnit(value, unit, dpi: dpi)
+      .roundToDouble()
+      .clamp(minArtboardPixels, maxArtboardPixels);
 }
 
 /// Converts a physical millimetre value into the requested display unit.

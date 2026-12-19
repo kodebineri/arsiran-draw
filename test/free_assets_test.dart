@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -27,12 +28,16 @@ class _FakeAssetService extends FreeAssetService {
   _FakeAssetService({
     this.icons = const [],
     this.images = const [],
+    this.vectors = const [],
   });
 
   final List<FreeIconResult> icons;
   final List<FreeImageResult> images;
+  final List<FreeVectorResult> vectors;
   Uint8List? bytes;
   int imageCalls = 0;
+  int vectorFetchCalls = 0;
+  int vectorFetchFailures = 0;
   FreeImageProvider? lastProvider;
   String? lastQuery;
 
@@ -53,6 +58,25 @@ class _FakeAssetService extends FreeAssetService {
 
   @override
   Future<String> fetchIconSvg(FreeIconResult icon) async => _houseSvg;
+
+  @override
+  Future<List<FreeVectorResult>> searchVectors(
+    String query, {
+    int page = 1,
+    int pageSize = 24,
+  }) async {
+    lastQuery = query;
+    return vectors;
+  }
+
+  @override
+  Future<String> fetchVectorSvg(FreeVectorResult vector) async {
+    vectorFetchCalls++;
+    if (vectorFetchCalls <= vectorFetchFailures) {
+      throw const HttpException('Temporary failure');
+    }
+    return _vectorSvg;
+  }
 
   @override
   Future<List<FreeImageResult>> searchImages(
@@ -78,6 +102,12 @@ const _houseSvg =
 const _solidStarSvg =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
     '<path fill="currentColor" d="M12 2l3 7h7l-5.5 4.5L18 21l-6-4-6 4 1.5-7.5L2 9h7z"/>'
+    '</svg>';
+
+const _vectorSvg =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 80">'
+    '<rect x="10" y="45" width="80" height="25" fill="#4F7DF3"/>'
+    '<circle cx="50" cy="30" r="18" fill="#F97316"/>'
     '</svg>';
 
 const _openverseImage = FreeImageResult(
@@ -150,6 +180,67 @@ void main() {
     expect(path.style.fillColor, '#22D3EE');
     expect(path.style.strokeEnabled, isFalse);
     expect(path.nodes.length, greaterThanOrEqualTo(4));
+  });
+
+  test('openverse vector search parsing keeps only SVG results', () {
+    final service = FreeAssetService();
+    const payload = '''
+{"results":[
+  {
+    "id":"vec-1",
+    "title":"Mountain Scene",
+    "url":"https://example.com/mountain.svg",
+    "filetype":"svg",
+    "creator":"Ann",
+    "license":"by",
+    "license_version":"4.0",
+    "license_url":"https://creativecommons.org/licenses/by/4.0/",
+    "foreign_landing_url":"https://example.com/mountain",
+    "thumbnail":"https://example.com/mountain-thumb.png"
+  },
+  {
+    "id":"photo-1",
+    "title":"Not a vector",
+    "url":"https://example.com/photo.jpg",
+    "filetype":"jpg"
+  }
+]}''';
+    final vectors = service.parseVectorSearchResults(payload);
+    expect(vectors.length, 1);
+    expect(vectors.single.id, 'vec-1');
+    expect(vectors.single.title, 'Mountain Scene');
+    expect(vectors.single.creator, 'Ann');
+    expect(vectors.single.license, 'BY 4.0');
+    expect(vectors.single.svgUrl, 'https://example.com/mountain.svg');
+    expect(vectors.single.thumbnailUrl, 'https://example.com/mountain-thumb.png');
+  });
+
+  test('controller inserts a multi-color SVG design as grouped vectors',
+      () async {
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Vector Design Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    controller.insertSvgVector(_vectorSvg, name: 'Mountain Scene');
+    final paths = controller.doc.objects.whereType<PathObject>().toList();
+    expect(paths.length, 2);
+    expect(
+      paths.map((p) => p.style.fillColor.toUpperCase()),
+      containsAll(['#4F7DF3', '#F97316']),
+    );
+    final group = controller.doc.objects.whereType<GroupObject>().single;
+    expect(group.name, 'Mountain Scene');
+    expect(controller.selectedObjectIds, [group.id]);
+    for (final path in paths) {
+      expect(path.groupParentId, group.id);
+    }
+    expect(controller.historyPast, isNotEmpty);
   });
 
   test('controller inserts icon as grouped vector objects', () async {
@@ -227,7 +318,8 @@ void main() {
     );
     await tester.tap(find.text('Open Icons'));
     await tester.pumpAndSettle();
-    expect(find.text('Insert Free Vector Icon'), findsOneWidget);
+    expect(find.text('Insert Free Asset'), findsOneWidget);
+    expect(find.byKey(const ValueKey('free-asset-tab-icons')), findsOneWidget);
     expect(find.byKey(const ValueKey('free-icon-lucide:house')), findsOneWidget);
     // Preview tiles render converted SVG paths, not raster Image.network.
     expect(find.byType(Image), findsNothing);
@@ -251,6 +343,182 @@ void main() {
     await tester.pumpAndSettle();
     expect(picked, isNotNull);
     expect(picked!.label, 'house');
+    expect(picked!.svg, contains('<svg'));
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('unified free asset dialog switches between icons, vectors and images',
+      (tester) async {
+    final service = _FakeAssetService(
+      icons: const [
+        FreeIconResult(id: 'lucide:house', prefix: 'lucide', name: 'house'),
+      ],
+      vectors: const [
+        FreeVectorResult(
+          id: 'vec-1',
+          title: 'Mountain Scene',
+          creator: 'Ann',
+          license: 'CC BY 4.0',
+          licenseUrl: '',
+          sourceUrl: '',
+          svgUrl: 'https://example.com/mountain.svg',
+        ),
+      ],
+      images: const [_openverseImage],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () => showFreeAssetDialog(
+                  context,
+                  service: service,
+                ),
+                child: const Text('Open Free Assets'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open Free Assets'));
+    await tester.pumpAndSettle();
+    expect(find.text('Insert Free Asset'), findsOneWidget);
+    expect(find.text('Free Icons'), findsOneWidget);
+    expect(find.text('Vector Designs'), findsOneWidget);
+    expect(find.text('Free Images'), findsOneWidget);
+    expect(find.byKey(const ValueKey('free-icon-search')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('free-asset-tab-vectors')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('free-vector-search')), findsOneWidget);
+    expect(find.byKey(const ValueKey('free-vector-vec-1')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('free-asset-tab-images')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('free-image-ov-1')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('free-image-provider-picsum')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('free-asset-close')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('free vector dialog searches, previews and returns SVG design',
+      (tester) async {
+    final service = _FakeAssetService(vectors: const [
+      FreeVectorResult(
+        id: 'vec-1',
+        title: 'Mountain Scene',
+        creator: 'Ann',
+        license: 'CC BY 4.0',
+        licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+        sourceUrl: 'https://example.com/mountain',
+        svgUrl: 'https://example.com/mountain.svg',
+      ),
+    ]);
+    FreeVectorSelection? picked;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () async {
+                  picked = await showFreeVectorDialog(
+                    context,
+                    service: service,
+                  );
+                },
+                child: const Text('Open Vectors'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open Vectors'));
+    await tester.pumpAndSettle();
+    expect(find.text('Insert Free Asset'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('free-asset-tab-vectors')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('free-vector-vec-1')), findsOneWidget);
+    expect(find.byType(Image), findsNothing);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('free-vector-search')),
+      'robot',
+    );
+    await tester.tap(find.byKey(const ValueKey('free-vector-search-button')));
+    await tester.pumpAndSettle();
+    expect(service.lastQuery, 'robot');
+
+    await tester.tap(find.byKey(const ValueKey('free-vector-vec-1')));
+    await tester.pump();
+    expect(find.textContaining('Mountain Scene'), findsWidgets);
+    await tester.tap(find.byKey(const ValueKey('free-vector-insert')));
+    await tester.pumpAndSettle();
+    expect(picked, isNotNull);
+    expect(picked!.label, 'Mountain Scene');
+    expect(picked!.svg, contains('<svg'));
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('free vector dialog retries failed preview fetch on insert',
+      (tester) async {
+    final service = _FakeAssetService(
+      vectors: const [
+        FreeVectorResult(
+          id: 'vec-retry',
+          title: 'Rooster',
+          creator: 'Ann',
+          license: 'CC BY 4.0',
+          licenseUrl: '',
+          sourceUrl: '',
+          svgUrl: 'https://example.com/rooster.svg',
+        ),
+      ],
+    )..vectorFetchFailures = 1;
+    FreeVectorSelection? picked;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () async {
+                  picked = await showFreeVectorDialog(
+                    context,
+                    service: service,
+                  );
+                },
+                child: const Text('Open Retry Vectors'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open Retry Vectors'));
+    await tester.pumpAndSettle();
+    expect(service.vectorFetchCalls, 1);
+    expect(find.byKey(const ValueKey('free-vector-vec-retry')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('free-vector-vec-retry')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('free-vector-insert')));
+    await tester.pumpAndSettle();
+    expect(service.vectorFetchCalls, 2);
+    expect(picked, isNotNull);
+    expect(picked!.label, 'Rooster');
     expect(picked!.svg, contains('<svg'));
     await tester.pump(const Duration(seconds: 2));
   });
@@ -284,7 +552,11 @@ void main() {
     );
     await tester.tap(find.text('Open Images'));
     await tester.pumpAndSettle();
-    expect(find.text('Insert Free Image'), findsOneWidget);
+    expect(find.text('Insert Free Asset'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('free-asset-tab-images')),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('free-image-ov-1')), findsOneWidget);
     expect(service.lastProvider, FreeImageProvider.openverse);
 

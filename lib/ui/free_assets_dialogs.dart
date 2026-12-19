@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -12,40 +14,336 @@ const _accentSoft = Color(0xFF7DA2FF);
 const _muted = Color(0xFF94A3B8);
 const _slate300 = Color(0xFFCBD5E1);
 
+enum FreeAssetTab { icons, vectors, images }
+
+enum FreeAssetKind { icon, vector, image }
+
+class FreeAssetSelection {
+  const FreeAssetSelection.icon(FreeIconSelection value)
+      : kind = FreeAssetKind.icon,
+        icon = value,
+        vector = null,
+        image = null;
+
+  const FreeAssetSelection.vector(FreeVectorSelection value)
+      : kind = FreeAssetKind.vector,
+        icon = null,
+        vector = value,
+        image = null;
+
+  const FreeAssetSelection.image(FreeImageResult value)
+      : kind = FreeAssetKind.image,
+        icon = null,
+        vector = null,
+        image = value;
+
+  final FreeAssetKind kind;
+  final FreeIconSelection? icon;
+  final FreeVectorSelection? vector;
+  final FreeImageResult? image;
+}
+
+Future<FreeAssetSelection?> showFreeAssetDialog(
+  BuildContext context, {
+  FreeAssetService? service,
+  FreeAssetTab initialTab = FreeAssetTab.icons,
+}) {
+  return showDialog<FreeAssetSelection>(
+    context: context,
+    builder: (_) => _FreeAssetDialog(
+      service: service ?? FreeAssetService(),
+      initialTab: initialTab,
+    ),
+  );
+}
+
 Future<FreeIconSelection?> showFreeIconDialog(
   BuildContext context, {
   FreeAssetService? service,
-}) {
-  return showDialog<FreeIconSelection>(
-    context: context,
-    builder: (_) => _FreeIconDialog(service: service ?? FreeAssetService()),
+}) async {
+  final result = await showFreeAssetDialog(
+    context,
+    service: service,
+    initialTab: FreeAssetTab.icons,
   );
+  return result?.icon;
+}
+
+Future<FreeVectorSelection?> showFreeVectorDialog(
+  BuildContext context, {
+  FreeAssetService? service,
+}) async {
+  final result = await showFreeAssetDialog(
+    context,
+    service: service,
+    initialTab: FreeAssetTab.vectors,
+  );
+  return result?.vector;
 }
 
 Future<FreeImageResult?> showFreeImageDialog(
   BuildContext context, {
   required Future<bool> Function(FreeImageResult image) onInsert,
   FreeAssetService? service,
-}) {
-  return showDialog<FreeImageResult>(
-    context: context,
-    builder: (_) => _FreeImageDialog(
-      service: service ?? FreeAssetService(),
-      onInsert: onInsert,
-    ),
+}) async {
+  final result = await showFreeAssetDialog(
+    context,
+    service: service,
+    initialTab: FreeAssetTab.images,
   );
+  final image = result?.image;
+  if (image == null) return null;
+  final ok = await onInsert(image);
+  return ok ? image : null;
 }
 
-class _FreeIconDialog extends StatefulWidget {
-  const _FreeIconDialog({required this.service});
+class _FreeAssetDialog extends StatefulWidget {
+  const _FreeAssetDialog({
+    required this.service,
+    required this.initialTab,
+  });
 
   final FreeAssetService service;
+  final FreeAssetTab initialTab;
 
   @override
-  State<_FreeIconDialog> createState() => _FreeIconDialogState();
+  State<_FreeAssetDialog> createState() => _FreeAssetDialogState();
 }
 
-class _FreeIconDialogState extends State<_FreeIconDialog> {
+class _FreeAssetDialogState extends State<_FreeAssetDialog> {
+  late FreeAssetTab _tab;
+  final Set<FreeAssetTab> _visited = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _tab = widget.initialTab;
+    _visited.add(_tab);
+  }
+
+  void _selectTab(FreeAssetTab tab) {
+    if (_tab == tab) return;
+    setState(() {
+      _tab = tab;
+      _visited.add(tab);
+    });
+  }
+
+  void _finish(FreeAssetSelection selection) {
+    Navigator.of(context).pop(selection);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final view = MediaQuery.sizeOf(context);
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(18),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 840,
+          maxHeight: (view.height * 0.9).clamp(360.0, 760.0),
+        ),
+        child: Container(
+          decoration: BoxDecoration(
+            color: _panel,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: const Color(0x1FFFFFFF)),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 14, 10, 10),
+                child: Row(
+                  children: [
+                    const Icon(
+                      LucideIcons.boxes,
+                      size: 18,
+                      color: _accentSoft,
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Insert Free Asset',
+                            key: ValueKey('free-asset-title'),
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              fontFamily: 'Plus Jakarta Sans',
+                            ),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Search free icons, vector designs, and photos in one library',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: _muted,
+                              fontFamily: 'Plus Jakarta Sans',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      key: const ValueKey('free-asset-close'),
+                      tooltip: 'Close',
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(
+                        LucideIcons.x,
+                        size: 18,
+                        color: _slate300,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                child: Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: const Color(0x66000000),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0x14FFFFFF)),
+                  ),
+                  child: Row(
+                    children: [
+                      for (final tab in FreeAssetTab.values)
+                        Expanded(
+                          child: _AssetTabButton(
+                            key: ValueKey('free-asset-tab-${tab.name}'),
+                            tab: tab,
+                            label: switch (tab) {
+                              FreeAssetTab.icons => 'Free Icons',
+                              FreeAssetTab.vectors => 'Vector Designs',
+                              FreeAssetTab.images => 'Free Images',
+                            },
+                            icon: switch (tab) {
+                              FreeAssetTab.icons => LucideIcons.shapes,
+                              FreeAssetTab.vectors => LucideIcons.component,
+                              FreeAssetTab.images => LucideIcons.imageDown,
+                            },
+                            active: _tab == tab,
+                            onTap: () => _selectTab(tab),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Expanded(
+                child: IndexedStack(
+                  index: _tab.index,
+                  children: [
+                    for (final tab in FreeAssetTab.values)
+                      if (_visited.contains(tab))
+                        switch (tab) {
+                          FreeAssetTab.icons => _IconsPanel(
+                              service: widget.service,
+                              onInsert: (selection) =>
+                                  _finish(FreeAssetSelection.icon(selection)),
+                            ),
+                          FreeAssetTab.vectors => _VectorsPanel(
+                              service: widget.service,
+                              onInsert: (selection) =>
+                                  _finish(FreeAssetSelection.vector(selection)),
+                            ),
+                          FreeAssetTab.images => _ImagesPanel(
+                              service: widget.service,
+                              onInsert: (selection) =>
+                                  _finish(FreeAssetSelection.image(selection)),
+                            ),
+                        }
+                      else
+                        const SizedBox.shrink(),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AssetTabButton extends StatelessWidget {
+  const _AssetTabButton({
+    super.key,
+    required this.tab,
+    required this.label,
+    required this.icon,
+    required this.active,
+    required this.onTap,
+  });
+
+  final FreeAssetTab tab;
+  final String label;
+  final IconData icon;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(9),
+      child: Container(
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: active ? _accent : Colors.transparent,
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 15,
+              color: active ? Colors.white : _slate300,
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: active ? Colors.white : _slate300,
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _IconsPanel extends StatefulWidget {
+  const _IconsPanel({required this.service, required this.onInsert});
+
+  final FreeAssetService service;
+  final ValueChanged<FreeIconSelection> onInsert;
+
+  @override
+  State<_IconsPanel> createState() => _IconsPanelState();
+}
+
+class _IconsPanelState extends State<_IconsPanel> {
   final TextEditingController _search = TextEditingController(text: 'star');
   String? _prefix;
   List<FreeIconResult> _results = [];
@@ -55,28 +353,6 @@ class _FreeIconDialogState extends State<_FreeIconDialog> {
   bool _inserting = false;
   int _requestId = 0;
   final Map<String, Future<List<VectorObject>>> _previewCache = {};
-
-  Future<List<VectorObject>> _loadIconPreview(FreeIconResult icon) {
-    return _previewCache.putIfAbsent(icon.id, () async {
-      final svg = await widget.service.fetchIconSvg(icon);
-      return svgToVectorObjects(
-        svg,
-        name: icon.label,
-        layerId: 'preview',
-        baseStyle: const ObjectStyle(
-          fillColor: '#E2E8F0',
-          fillOpacity: 1,
-          strokeEnabled: true,
-          strokeColor: '#E2E8F0',
-          strokeWidth: 1,
-          strokeOpacity: 1,
-          opacity: 1,
-        ),
-        targetSize: 32,
-        center: const Point(24, 24),
-      );
-    });
-  }
 
   static const _sources = <(String?, String)>[
     (null, 'All'),
@@ -99,6 +375,28 @@ class _FreeIconDialogState extends State<_FreeIconDialog> {
   void dispose() {
     _search.dispose();
     super.dispose();
+  }
+
+  Future<List<VectorObject>> _loadIconPreview(FreeIconResult icon) {
+    return _previewCache.putIfAbsent(icon.id, () async {
+      final svg = await widget.service.fetchIconSvg(icon);
+      return svgToVectorObjects(
+        svg,
+        name: icon.label,
+        layerId: 'preview',
+        baseStyle: const ObjectStyle(
+          fillColor: '#E2E8F0',
+          fillOpacity: 1,
+          strokeEnabled: true,
+          strokeColor: '#E2E8F0',
+          strokeWidth: 1,
+          strokeOpacity: 1,
+          opacity: 1,
+        ),
+        targetSize: 32,
+        center: const Point(24, 24),
+      );
+    });
   }
 
   Future<void> _runSearch() async {
@@ -144,9 +442,7 @@ class _FreeIconDialogState extends State<_FreeIconDialog> {
     try {
       final svg = await widget.service.fetchIconSvg(selected);
       if (!mounted) return;
-      Navigator.of(context).pop(
-        FreeIconSelection(label: selected.label, svg: svg),
-      );
+      widget.onInsert(FreeIconSelection(label: selected.label, svg: svg));
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -158,168 +454,88 @@ class _FreeIconDialogState extends State<_FreeIconDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final view = MediaQuery.sizeOf(context);
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.all(18),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: 760,
-          maxHeight: (view.height * 0.86).clamp(320.0, 720.0),
-        ),
-        child: Container(
-          decoration: BoxDecoration(
-            color: _panel,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: const Color(0x1FFFFFFF)),
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: _SearchRow(
+            controller: _search,
+            fieldKey: const ValueKey('free-icon-search'),
+            buttonKey: const ValueKey('free-icon-search-button'),
+            hint: 'Search icons (star, home, arrow, heart...)',
+            onSearch: _runSearch,
           ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 34,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 18),
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 14, 10, 10),
-                child: Row(
-                  children: [
-                    const Icon(
-                      LucideIcons.shapes,
-                      size: 18,
-                      color: _accentSoft,
-                    ),
-                    const SizedBox(width: 10),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Insert Free Vector Icon',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                              fontFamily: 'Plus Jakarta Sans',
-                            ),
-                          ),
-                          SizedBox(height: 2),
-                          Text(
-                            'Free icon sets via Iconify — Lucide, Material, Tabler, Font Awesome & more',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: _muted,
-                              fontFamily: 'Plus Jakarta Sans',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      key: const ValueKey('free-icon-close'),
-                      tooltip: 'Close',
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(
-                        LucideIcons.x,
-                        size: 18,
-                        color: _slate300,
-                      ),
-                    ),
-                  ],
+              for (final (prefix, label) in _sources) ...[
+                _SourceChip(
+                  key: ValueKey('free-icon-source-${prefix ?? 'all'}'),
+                  label: label,
+                  active: _prefix == prefix,
+                  onTap: () {
+                    if (_prefix == prefix) return;
+                    setState(() => _prefix = prefix);
+                    _runSearch();
+                  },
                 ),
+                const SizedBox(width: 6),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        Expanded(child: _buildBody()),
+        if (_error != null && _results.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: Text(
+              _error!,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11,
+                color: Color(0xFFFDA4AF),
+                fontFamily: 'Plus Jakarta Sans',
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 18),
-                child: _SearchRow(
-                  controller: _search,
-                  fieldKey: const ValueKey('free-icon-search'),
-                  buttonKey: const ValueKey('free-icon-search-button'),
-                  hint: 'Search icons (star, home, arrow, heart...)',
-                  onSearch: _runSearch,
-                ),
-              ),
-              const SizedBox(height: 10),
-              SizedBox(
-                height: 34,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  children: [
-                    for (final (prefix, label) in _sources) ...[
-                      _SourceChip(
-                        key: ValueKey('free-icon-source-${prefix ?? 'all'}'),
-                        label: label,
-                        active: _prefix == prefix,
-                        onTap: () {
-                          if (_prefix == prefix) return;
-                          setState(() => _prefix = prefix);
-                          _runSearch();
-                        },
-                      ),
-                      const SizedBox(width: 6),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 10, 14, 14),
+          child: Row(
+            children: [
               Expanded(
-                child: _buildBody(),
-              ),
-              if (_error != null && _results.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  child: Text(
-                    _error!,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFFFDA4AF),
-                      fontFamily: 'Plus Jakarta Sans',
-                    ),
+                child: Text(
+                  _selected == null
+                      ? 'Select an icon to insert'
+                      : '${_selected!.prefix} · ${_selected!.label}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: _selected == null ? _muted : _slate300,
+                    fontFamily: 'Plus Jakarta Sans',
                   ),
                 ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 10, 14, 14),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _selected == null
-                            ? 'Select an icon to insert'
-                            : '${_selected!.prefix} · ${_selected!.label}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: _selected == null ? _muted : _slate300,
-                          fontFamily: 'Plus Jakarta Sans',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    _DialogButton(
-                      label: 'Cancel',
-                      onTap: _inserting
-                          ? null
-                          : () => Navigator.of(context).pop(),
-                    ),
-                    const SizedBox(width: 8),
-                    _DialogButton(
-                      key: const ValueKey('free-icon-insert'),
-                      label: _inserting ? 'Downloading…' : 'Insert Icon',
-                      primary: true,
-                      icon: LucideIcons.plus,
-                      onTap: _selected == null || _inserting
-                          ? null
-                          : _insertSelected,
-                    ),
-                  ],
-                ),
+              ),
+              const SizedBox(width: 8),
+              _DialogButton(
+                key: const ValueKey('free-icon-insert'),
+                label: _inserting ? 'Downloading…' : 'Insert Icon',
+                primary: true,
+                icon: LucideIcons.plus,
+                onTap: _selected == null || _inserting ? null : _insertSelected,
               ),
             ],
           ),
         ),
-      ),
+      ],
     );
   }
 
@@ -349,7 +565,7 @@ class _FreeIconDialogState extends State<_FreeIconDialog> {
     }
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 620 ? 6 : 4;
+        final columns = constraints.maxWidth >= 680 ? 6 : 4;
         return GridView.builder(
           padding: const EdgeInsets.fromLTRB(18, 2, 18, 10),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -411,10 +627,384 @@ class _FreeIconDialogState extends State<_FreeIconDialog> {
   }
 }
 
-class _SvgIconPreview extends StatelessWidget {
-  const _SvgIconPreview({required this.preview});
+class _VectorsPanel extends StatefulWidget {
+  const _VectorsPanel({required this.service, required this.onInsert});
+
+  final FreeAssetService service;
+  final ValueChanged<FreeVectorSelection> onInsert;
+
+  @override
+  State<_VectorsPanel> createState() => _VectorsPanelState();
+}
+
+class _VectorsPanelState extends State<_VectorsPanel> {
+  final TextEditingController _search = TextEditingController(
+    text: 'illustration',
+  );
+  List<FreeVectorResult> _results = [];
+  FreeVectorResult? _selected;
+  String? _error;
+  bool _loading = false;
+  bool _inserting = false;
+  int _requestId = 0;
+  final Map<String, Future<String>> _svgCache = {};
+  final Map<String, Future<List<VectorObject>>> _previewCache = {};
+  final List<Completer<void>> _previewWaiters = [];
+  int _previewActive = 0;
+
+  Future<T> _withPreviewSlot<T>(Future<T> Function() action) async {
+    while (_previewActive >= 3) {
+      final waiter = Completer<void>();
+      _previewWaiters.add(waiter);
+      await waiter.future;
+    }
+    _previewActive++;
+    try {
+      return await action();
+    } finally {
+      _previewActive--;
+      if (_previewWaiters.isNotEmpty) {
+        _previewWaiters.removeAt(0).complete();
+      }
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _runSearch();
+    });
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<String> _fetchSvg(FreeVectorResult vector) async {
+    final cached = _svgCache[vector.id];
+    if (cached != null) return cached;
+    final future = widget.service.fetchVectorSvg(vector);
+    _svgCache[vector.id] = future;
+    try {
+      return await future;
+    } catch (_) {
+      if (identical(_svgCache[vector.id], future)) {
+        _svgCache.remove(vector.id);
+      }
+      rethrow;
+    }
+  }
+
+  Future<List<VectorObject>> _loadPreview(FreeVectorResult vector) {
+    return _previewCache.putIfAbsent(vector.id, () async {
+      return _withPreviewSlot(() async {
+        final svg = await _fetchSvg(vector);
+        return svgToVectorObjects(
+          svg,
+          name: vector.title,
+          layerId: 'preview',
+          baseStyle: const ObjectStyle(
+            fillColor: '#CBD5E1',
+            fillOpacity: 1,
+            strokeEnabled: false,
+            opacity: 1,
+          ),
+          targetSize: 96,
+          center: const Point(48, 48),
+        );
+      });
+    });
+  }
+
+  Future<void> _runSearch() async {
+    final id = ++_requestId;
+    setState(() {
+      _loading = true;
+      _error = null;
+      _selected = null;
+    });
+    try {
+      final results = await widget.service.searchVectors(_search.text);
+      if (!mounted || id != _requestId) return;
+      setState(() {
+        _results = results;
+        _loading = false;
+        if (results.isEmpty) {
+          _error =
+              'No free vector designs found. Try another keyword or simpler concept.';
+        }
+      });
+    } catch (_) {
+      if (!mounted || id != _requestId) return;
+      setState(() {
+        _loading = false;
+        _results = [];
+        _error =
+            'Could not search free vector designs. Check your internet connection.';
+      });
+    }
+  }
+
+  Future<void> _insertSelected() async {
+    final selected = _selected;
+    if (selected == null || _inserting) return;
+    setState(() {
+      _inserting = true;
+      _error = null;
+    });
+    try {
+      final svg = await _fetchSvg(selected);
+      if (!mounted) return;
+      widget.onInsert(
+        FreeVectorSelection(label: selected.title, svg: svg),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _inserting = false;
+        _error = 'Could not download this vector design. Please try again.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: _SearchRow(
+            controller: _search,
+            fieldKey: const ValueKey('free-vector-search'),
+            buttonKey: const ValueKey('free-vector-search-button'),
+            hint: 'Search vectors (mountain, flower, animal, pattern...)',
+            onSearch: _runSearch,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Free SVG designs via Openverse · Wikimedia Commons, Openclipart and more. Complex SVG effects may be simplified.',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    color: _muted,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              _DialogButton(
+                key: const ValueKey('free-vector-refresh'),
+                label: 'Refresh',
+                icon: LucideIcons.refreshCw,
+                onTap: _loading ? null : _runSearch,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Expanded(child: _buildBody()),
+        if (_error != null && _results.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
+            child: Text(
+              _error!,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11,
+                color: Color(0xFFFDA4AF),
+                fontFamily: 'Plus Jakarta Sans',
+              ),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 10, 14, 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _selected == null
+                      ? 'Select a vector design to insert'
+                      : _selected!.creditLine,
+                  key: const ValueKey('free-vector-credit'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
+                    color: _selected == null ? _muted : _slate300,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              _DialogButton(
+                key: const ValueKey('free-vector-insert'),
+                label: _inserting ? 'Downloading…' : 'Insert Vector',
+                primary: true,
+                icon: LucideIcons.plus,
+                onTap: _selected == null || _inserting ? null : _insertSelected,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBody() {
+    if (_loading) {
+      return const Center(
+        child: SizedBox(
+          width: 28,
+          height: 28,
+          child: CircularProgressIndicator(strokeWidth: 2.5),
+        ),
+      );
+    }
+    if (_error != null && _results.isEmpty) {
+      return _EmptyState(
+        icon: LucideIcons.cloudOff,
+        text: _error!,
+        actionLabel: 'Retry',
+        onAction: _runSearch,
+      );
+    }
+    if (_results.isEmpty) {
+      return const _EmptyState(
+        icon: LucideIcons.searchX,
+        text: 'No free vector designs found. Try another keyword.',
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = constraints.maxWidth >= 680 ? 3 : 2;
+        return GridView.builder(
+          padding: const EdgeInsets.fromLTRB(18, 2, 18, 8),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: 0.98,
+          ),
+          itemCount: _results.length,
+          itemBuilder: (context, index) {
+            final vector = _results[index];
+            final selected = _selected?.id == vector.id;
+            return InkWell(
+              key: ValueKey('free-vector-${vector.id}'),
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => setState(() => _selected = vector),
+              child: Container(
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: const Color(0x0DFFFFFF),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: selected
+                        ? const Color(0xFF7DA2FF)
+                        : const Color(0x1AFFFFFF),
+                    width: selected ? 1.6 : 1,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            color: const Color(0x22000000),
+                            child: _VectorDesignPreview(
+                              preview: _loadPreview(vector),
+                              thumbnailUrl: vector.thumbnailUrl,
+                            ),
+                          ),
+                          if (selected)
+                            Positioned(
+                              top: 6,
+                              right: 6,
+                              child: Container(
+                                width: 22,
+                                height: 22,
+                                decoration: const BoxDecoration(
+                                  color: _accent,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  LucideIcons.check,
+                                  size: 13,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 6, 8, 7),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            vector.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: _slate300,
+                              fontFamily: 'Plus Jakarta Sans',
+                            ),
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            [
+                              if (vector.creator.isNotEmpty) vector.creator,
+                              vector.license,
+                            ].join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: _muted,
+                              fontFamily: 'Plus Jakarta Sans',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _VectorDesignPreview extends StatelessWidget {
+  const _VectorDesignPreview({
+    required this.preview,
+    required this.thumbnailUrl,
+  });
 
   final Future<List<VectorObject>> preview;
+  final String thumbnailUrl;
 
   @override
   Widget build(BuildContext context) {
@@ -424,71 +1014,86 @@ class _SvgIconPreview extends StatelessWidget {
         if (snapshot.connectionState != ConnectionState.done) {
           return const Center(
             child: SizedBox(
-              width: 16,
-              height: 16,
+              width: 18,
+              height: 18,
               child: CircularProgressIndicator(strokeWidth: 2),
             ),
           );
         }
         final objects = snapshot.data;
-        if (snapshot.hasError || objects == null || objects.isEmpty) {
-          return const Center(
-            child: Icon(
-              LucideIcons.imageOff,
-              size: 24,
-              color: _muted,
+        if (snapshot.hasData && objects != null && objects.isNotEmpty) {
+          return FittedBox(
+            fit: BoxFit.contain,
+            child: SizedBox(
+              width: 96,
+              height: 96,
+              child: CustomPaint(
+                painter: _SvgIconPreviewPainter(objects),
+              ),
             ),
           );
         }
-        return Center(
-          child: SizedBox(
-            width: 48,
-            height: 48,
-            child: CustomPaint(
-              painter: _SvgIconPreviewPainter(objects),
-            ),
-          ),
-        );
+        if (snapshot.hasError || objects == null || objects.isEmpty) {
+          if (thumbnailUrl.isNotEmpty) {
+            return Image.network(
+              thumbnailUrl,
+              fit: BoxFit.contain,
+              headers: const {
+                'User-Agent': 'KromiaVectorStudio/1.0 (Flutter; Android)',
+              },
+              errorBuilder: (_, _, _) => const _PreviewUnavailable(),
+            );
+          }
+          return const _PreviewUnavailable();
+        }
+        return const _PreviewUnavailable();
       },
     );
   }
 }
 
-class _SvgIconPreviewPainter extends CustomPainter {
-  const _SvgIconPreviewPainter(this.objects);
-
-  final List<VectorObject> objects;
+class _PreviewUnavailable extends StatelessWidget {
+  const _PreviewUnavailable();
 
   @override
-  void paint(Canvas canvas, Size size) {
-    for (final obj in objects) {
-      paintVectorObject(canvas, obj);
-    }
+  Widget build(BuildContext context) {
+    return const Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(LucideIcons.imageOff, size: 22, color: _muted),
+          SizedBox(height: 4),
+          Text(
+            'Preview unavailable',
+            style: TextStyle(
+              fontSize: 9.5,
+              color: _muted,
+              fontFamily: 'Plus Jakarta Sans',
+            ),
+          ),
+        ],
+      ),
+    );
   }
-
-  @override
-  bool shouldRepaint(_SvgIconPreviewPainter oldDelegate) =>
-      oldDelegate.objects != objects;
 }
 
-class _FreeImageDialog extends StatefulWidget {
-  const _FreeImageDialog({required this.service, required this.onInsert});
+class _ImagesPanel extends StatefulWidget {
+  const _ImagesPanel({required this.service, required this.onInsert});
 
   final FreeAssetService service;
-  final Future<bool> Function(FreeImageResult image) onInsert;
+  final ValueChanged<FreeImageResult> onInsert;
 
   @override
-  State<_FreeImageDialog> createState() => _FreeImageDialogState();
+  State<_ImagesPanel> createState() => _ImagesPanelState();
 }
 
-class _FreeImageDialogState extends State<_FreeImageDialog> {
+class _ImagesPanelState extends State<_ImagesPanel> {
   final TextEditingController _search = TextEditingController(text: 'nature');
   FreeImageProvider _provider = FreeImageProvider.openverse;
   List<FreeImageResult> _results = [];
   FreeImageResult? _selected;
   String? _error;
   bool _loading = false;
-  bool _inserting = false;
   int _requestId = 0;
 
   @override
@@ -535,223 +1140,122 @@ class _FreeImageDialogState extends State<_FreeImageDialog> {
     }
   }
 
-  Future<void> _insertSelected() async {
+  void _insertSelected() {
     final selected = _selected;
-    if (selected == null || _inserting) return;
-    setState(() {
-      _inserting = true;
-      _error = null;
-    });
-    try {
-      final ok = await widget.onInsert(selected);
-      if (!mounted) return;
-      if (ok) {
-        Navigator.of(context).pop(selected);
-        return;
-      }
-      setState(() {
-        _inserting = false;
-        _error = 'Could not insert image. Check your connection and try again.';
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _inserting = false;
-        _error = 'Could not insert image. Check your connection and try again.';
-      });
-    }
+    if (selected == null) return;
+    widget.onInsert(selected);
   }
 
   @override
   Widget build(BuildContext context) {
-    final view = MediaQuery.sizeOf(context);
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.all(18),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: 760,
-          maxHeight: (view.height * 0.86).clamp(340.0, 720.0),
-        ),
-        child: Container(
-          decoration: BoxDecoration(
-            color: _panel,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: const Color(0x1FFFFFFF)),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: Row(
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 14, 10, 8),
-                child: Row(
-                  children: [
-                    const Icon(
-                      LucideIcons.imageDown,
-                      size: 18,
-                      color: _accentSoft,
-                    ),
-                    const SizedBox(width: 10),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Insert Free Image',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                              fontFamily: 'Plus Jakarta Sans',
-                            ),
-                          ),
-                          SizedBox(height: 2),
-                          Text(
-                            'Search free photos from Openverse or browse free Unsplash photos via Picsum',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: _muted,
-                              fontFamily: 'Plus Jakarta Sans',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      key: const ValueKey('free-image-close'),
-                      tooltip: 'Close',
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(
-                        LucideIcons.x,
-                        size: 18,
-                        color: _slate300,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 18),
-                child: Row(
-                  children: [
-                    for (final provider in FreeImageProvider.values) ...[
-                      Expanded(
-                        child: _ProviderChip(
-                          key: ValueKey(
-                            'free-image-provider-${provider.name}',
-                          ),
-                          provider: provider,
-                          active: _provider == provider,
-                          onTap: () {
-                            if (_provider == provider || _inserting) return;
-                            setState(() => _provider = provider);
-                            _loadImages();
-                          },
-                        ),
-                      ),
-                      if (provider != FreeImageProvider.values.last)
-                        const SizedBox(width: 8),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 18),
-                child: _provider == FreeImageProvider.picsum
-                    ? Row(
-                        children: [
-                          const Expanded(
-                            child: Text(
-                              'Showing free Unsplash photos via Picsum. Keyword search is not available for this source.',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: _muted,
-                                fontFamily: 'Plus Jakarta Sans',
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          _DialogButton(
-                            key: const ValueKey('free-image-refresh'),
-                            label: 'Refresh',
-                            icon: LucideIcons.refreshCw,
-                            onTap: _loading ? null : _loadImages,
-                          ),
-                        ],
-                      )
-                    : _SearchRow(
-                        controller: _search,
-                        fieldKey: const ValueKey('free-image-search'),
-                        buttonKey: const ValueKey('free-image-search-button'),
-                        hint: 'Search free photos (nature, city, coffee...)',
-                        onSearch: _loadImages,
-                      ),
-              ),
-              const SizedBox(height: 10),
-              Expanded(child: _buildBody()),
-              if (_error != null && _results.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
-                  child: Text(
-                    _error!,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFFFDA4AF),
-                      fontFamily: 'Plus Jakarta Sans',
-                    ),
+              for (final provider in FreeImageProvider.values) ...[
+                Expanded(
+                  child: _ProviderChip(
+                    key: ValueKey('free-image-provider-${provider.name}'),
+                    provider: provider,
+                    active: _provider == provider,
+                    onTap: () {
+                      if (_provider == provider) return;
+                      setState(() => _provider = provider);
+                      _loadImages();
+                    },
                   ),
                 ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 10, 14, 14),
-                child: Row(
+                if (provider != FreeImageProvider.values.last)
+                  const SizedBox(width: 8),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: _provider == FreeImageProvider.picsum
+              ? Row(
                   children: [
-                    Expanded(
+                    const Expanded(
                       child: Text(
-                        _selected == null
-                            ? 'Tap a photo to select it'
-                            : _selected!.creditLine,
-                        key: const ValueKey('free-image-credit'),
+                        'Showing free Unsplash photos via Picsum. Keyword search is not available for this source.',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w500,
-                          color: _selected == null ? _muted : _slate300,
+                          fontSize: 11,
+                          color: _muted,
                           fontFamily: 'Plus Jakarta Sans',
                         ),
                       ),
                     ),
                     const SizedBox(width: 8),
                     _DialogButton(
-                      label: 'Cancel',
-                      onTap: _inserting
-                          ? null
-                          : () => Navigator.of(context).pop(),
-                    ),
-                    const SizedBox(width: 8),
-                    _DialogButton(
-                      key: const ValueKey('free-image-insert'),
-                      label: _inserting ? 'Inserting…' : 'Insert Photo',
-                      primary: true,
-                      icon: LucideIcons.plus,
-                      onTap: _selected == null || _inserting
-                          ? null
-                          : _insertSelected,
+                      key: const ValueKey('free-image-refresh'),
+                      label: 'Refresh',
+                      icon: LucideIcons.refreshCw,
+                      onTap: _loading ? null : _loadImages,
                     ),
                   ],
+                )
+              : _SearchRow(
+                  controller: _search,
+                  fieldKey: const ValueKey('free-image-search'),
+                  buttonKey: const ValueKey('free-image-search-button'),
+                  hint: 'Search free photos (nature, city, coffee...)',
+                  onSearch: _loadImages,
                 ),
+        ),
+        const SizedBox(height: 10),
+        Expanded(child: _buildBody()),
+        if (_error != null && _results.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
+            child: Text(
+              _error!,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11,
+                color: Color(0xFFFDA4AF),
+                fontFamily: 'Plus Jakarta Sans',
+              ),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 10, 14, 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _selected == null
+                      ? 'Tap a photo to select it'
+                      : _selected!.creditLine,
+                  key: const ValueKey('free-image-credit'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
+                    color: _selected == null ? _muted : _slate300,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              _DialogButton(
+                key: const ValueKey('free-image-insert'),
+                label: 'Insert Photo',
+                primary: true,
+                icon: LucideIcons.plus,
+                onTap: _selected == null ? null : _insertSelected,
               ),
             ],
           ),
         ),
-      ),
+      ],
     );
   }
 
@@ -781,7 +1285,7 @@ class _FreeImageDialogState extends State<_FreeImageDialog> {
     }
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 640 ? 3 : 2;
+        final columns = constraints.maxWidth >= 680 ? 3 : 2;
         return GridView.builder(
           padding: const EdgeInsets.fromLTRB(18, 2, 18, 8),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -894,6 +1398,66 @@ class _FreeImageDialogState extends State<_FreeImageDialog> {
       },
     );
   }
+}
+
+class _SvgIconPreview extends StatelessWidget {
+  const _SvgIconPreview({required this.preview});
+
+  final Future<List<VectorObject>> preview;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<VectorObject>>(
+      future: preview,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(
+            child: SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          );
+        }
+        final objects = snapshot.data;
+        if (snapshot.hasError || objects == null || objects.isEmpty) {
+          return const Center(
+            child: Icon(
+              LucideIcons.imageOff,
+              size: 24,
+              color: _muted,
+            ),
+          );
+        }
+        return Center(
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: CustomPaint(
+              painter: _SvgIconPreviewPainter(objects),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _SvgIconPreviewPainter extends CustomPainter {
+  const _SvgIconPreviewPainter(this.objects);
+
+  final List<VectorObject> objects;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final obj in objects) {
+      paintVectorObject(canvas, obj);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SvgIconPreviewPainter oldDelegate) =>
+      oldDelegate.objects != objects;
 }
 
 class _SearchRow extends StatelessWidget {
@@ -1030,7 +1594,7 @@ class _ProviderChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
-          color: active ? const Color(0x334F7DF3) : const Color(0x0DFFFFff),
+          color: active ? const Color(0x334F7DF3) : const Color(0x0DFFFFFF),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: active ? const Color(0xFF7DA2FF) : const Color(0x1AFFFFFF),
@@ -1156,7 +1720,7 @@ class _DialogButton extends StatelessWidget {
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 11.5,
                   fontWeight: FontWeight.w600,
                   color: primary ? Colors.white : _slate300,
                   fontFamily: 'Plus Jakarta Sans',

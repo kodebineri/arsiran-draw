@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -33,6 +35,7 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
   void initState() {
     super.initState();
     _searchController = TextEditingController();
+    unawaited(FontManager.instance.ensureGoogleFontsLoaded());
   }
 
   String _defaultFontName(String fileName) {
@@ -95,6 +98,87 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
     }
   }
 
+  Widget _buildGoogleFontsStatus(FontManager manager) {
+    if (manager.googleFontsLoading) {
+      return Padding(
+        key: const ValueKey('google-fonts-loading'),
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Row(
+          children: [
+            const Icon(
+              LucideIcons.globe,
+              size: 13,
+              color: Color(0xFF7DA2FF),
+            ),
+            const SizedBox(width: 6),
+            const Expanded(
+              child: Text(
+                'Loading Google Fonts catalog for search…',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Color(0xFF94A3B8),
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    final error = manager.googleFontsError;
+    if (error != null && !manager.googleFontsLoaded) {
+      return Container(
+        key: const ValueKey('google-fonts-error'),
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: const Color(0x1AF59E0B),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: const Color(0x33F59E0B)),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              LucideIcons.wifiOff,
+              size: 13,
+              color: Color(0xFFFCD34D),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                error,
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  color: Color(0xFFFDE68A),
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            InkWell(
+              key: const ValueKey('google-fonts-retry'),
+              onTap: () => manager.retryGoogleFontsCatalog(),
+              borderRadius: BorderRadius.circular(6),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                child: Text(
+                  'Retry',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFFFCD34D),
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return const SizedBox.shrink();
+  }
+
   @override
   void dispose() {
     _searchController.dispose();
@@ -140,12 +224,17 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
                   ),
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  '${manager.allFonts.length} families · bundled, custom, or downloaded on demand',
-                  style: const TextStyle(
-                    color: Color(0xFF94A3B8),
-                    fontSize: 11,
-                    fontFamily: 'Plus Jakarta Sans',
+                ListenableBuilder(
+                  listenable: manager,
+                  builder: (context, _) => Text(
+                    manager.googleFontsLoaded
+                        ? '${manager.allFonts.length} families · bundled, custom & Google Fonts searchable'
+                        : '${manager.allFonts.length} families · bundled, custom, or downloaded on demand',
+                    style: const TextStyle(
+                      color: Color(0xFF94A3B8),
+                      fontSize: 11,
+                      fontFamily: 'Plus Jakarta Sans',
+                    ),
                   ),
                 ),
               ],
@@ -199,7 +288,7 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
                 fontFamily: 'Plus Jakarta Sans',
               ),
               decoration: InputDecoration(
-                hintText: 'Search fonts…',
+                hintText: 'Search all fonts, including Google Fonts.',
                 hintStyle: const TextStyle(color: Color(0xFF64748B)),
                 prefixIcon: const Icon(
                   LucideIcons.search,
@@ -220,6 +309,11 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
               ),
             ),
             const SizedBox(height: 8),
+            ListenableBuilder(
+              listenable: manager,
+              builder: (context, _) =>
+                  _buildGoogleFontsStatus(manager),
+            ),
             if (_importError != null)
               Container(
                 width: double.infinity,
@@ -330,7 +424,7 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
   }
 }
 
-class _FontCatalogRow extends StatelessWidget {
+class _FontCatalogRow extends StatefulWidget {
   const _FontCatalogRow({
     required this.entry,
     required this.status,
@@ -348,13 +442,51 @@ class _FontCatalogRow extends StatelessWidget {
   final VoidCallback onDownload;
 
   @override
+  State<_FontCatalogRow> createState() => _FontCatalogRowState();
+}
+
+class _FontCatalogRowState extends State<_FontCatalogRow> {
+  @override
+  void initState() {
+    super.initState();
+    _maybeLoadPreview();
+  }
+
+  @override
+  void didUpdateWidget(covariant _FontCatalogRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.entry.id != widget.entry.id) {
+      _maybeLoadPreview();
+    }
+  }
+
+  void _maybeLoadPreview() {
+    if (widget.status != FontDownloadStatus.notDownloaded) return;
+    final entry = widget.entry;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.entry.id != entry.id) return;
+      FontManager.instance.loadPreview(entry);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final entry = widget.entry;
+    final status = widget.status;
+    final selected = widget.selected;
+    final error = widget.error;
+    final onUse = widget.onUse;
+    final onDownload = widget.onDownload;
+    final manager = FontManager.instance;
     final isAvailable =
         status == FontDownloadStatus.bundled ||
         status == FontDownloadStatus.downloaded;
     final isDownloading = status == FontDownloadStatus.downloading;
     final isNotDownloaded = status == FontDownloadStatus.notDownloaded;
     final isError = status == FontDownloadStatus.error;
+    final previewLoading = manager.isPreviewLoading(entry);
+    final previewLoaded = manager.isPreviewLoaded(entry);
+    final previewError = manager.previewErrorFor(entry);
 
     final String previewText;
     final TextStyle previewStyle;
@@ -380,8 +512,30 @@ class _FontCatalogRow extends StatelessWidget {
         color: Color(0xFFFDA4AF),
         fontFamily: 'Plus Jakarta Sans',
       );
+    } else if (isNotDownloaded && previewLoaded) {
+      previewText = 'Aa Bb Cc · The quick brown fox 123';
+      previewStyle = TextStyle(
+        color: const Color(0xFFE2E8F0),
+        fontSize: 15,
+        height: 1.25,
+        fontFamily: entry.previewFamily,
+      );
+    } else if (isNotDownloaded && previewLoading) {
+      previewText = 'Loading font preview…';
+      previewStyle = const TextStyle(
+        fontSize: 11.5,
+        color: Color(0xFF94A3B8),
+        fontFamily: 'Plus Jakarta Sans',
+      );
+    } else if (isNotDownloaded && previewError != null) {
+      previewText = 'Preview unavailable — download to inspect this font.';
+      previewStyle = const TextStyle(
+        fontSize: 11.5,
+        color: Color(0xFF94A3B8),
+        fontFamily: 'Plus Jakarta Sans',
+      );
     } else {
-      previewText = 'Download to preview this font';
+      previewText = 'Loading font preview…';
       previewStyle = const TextStyle(
         fontSize: 11.5,
         color: Color(0xFF94A3B8),

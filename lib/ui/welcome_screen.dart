@@ -7,6 +7,7 @@ import '../core/templates.dart';
 import '../core/units.dart';
 import '../models/vector.dart';
 import '../state/studio_controller.dart';
+import 'artboard_limit_dialog.dart';
 import 'inspector_panel.dart' show showColorPickerDialog;
 
 const _bg = Color(0xFF111317);
@@ -191,54 +192,56 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     final pagePadding = screenWidth >= 640 ? 32.0 : 16.0;
     return Scaffold(
       backgroundColor: _bg,
-      body: Column(
-        children: [
-          _buildHeader(context, pagePadding),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(vertical: 32),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1280),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: pagePadding),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Welcome to Kromia Studio',
-                          style: TextStyle(
-                            fontSize: 30,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                            letterSpacing: -0.5,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        const Text(
-                          'Open a saved project or start a new illustration from a template or custom canvas.',
-                          style: TextStyle(fontSize: 14, color: _muted),
-                        ),
-                        const SizedBox(height: 40),
-                        _buildSavedProjects(projects, filteredProjects),
-                        const SizedBox(height: 40),
-                        Container(
-                          padding: const EdgeInsets.only(top: 8),
-                          decoration: const BoxDecoration(
-                            border: Border(
-                              top: BorderSide(color: Color(0x1AFFFFFF)),
+      body: SafeArea(
+        child: Column(
+          children: [
+            _buildHeader(context, pagePadding),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(vertical: 32),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1280),
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: pagePadding),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Welcome to Kromia Studio',
+                            style: TextStyle(
+                              fontSize: 30,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              letterSpacing: -0.5,
                             ),
                           ),
-                          child: _buildCreateSection(filteredTemplates),
-                        ),
-                      ],
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Open a saved project or start a new illustration from a template or custom canvas.',
+                            style: TextStyle(fontSize: 14, color: _muted),
+                          ),
+                          const SizedBox(height: 40),
+                          _buildSavedProjects(projects, filteredProjects),
+                          const SizedBox(height: 40),
+                          Container(
+                            padding: const EdgeInsets.only(top: 8),
+                            decoration: const BoxDecoration(
+                              border: Border(
+                                top: BorderSide(color: Color(0x1AFFFFFF)),
+                              ),
+                            ),
+                            child: _buildCreateSection(filteredTemplates),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -251,54 +254,84 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         color: _panel,
         border: Border(bottom: BorderSide(color: Color(0x1AFFFFFF))),
       ),
-      child: Row(
-        children: [
-          const Text(
-            'Kromia',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
-              letterSpacing: -0.2,
-            ),
-          ),
-          const Spacer(),
-          _HeaderButton(
-            icon: LucideIcons.folderOpen,
-            label: 'Import Project',
-            onPressed: c.importProjectFromFile,
-          ),
-          if (c.hasActiveCanvas) ...[
-            const SizedBox(width: 10),
-            InkWell(
-              onTap: c.resumeCanvas,
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                height: 42,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                decoration: BoxDecoration(
-                  color: _accent,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Back to Canvas',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white,
-                      ),
-                    ),
-                    SizedBox(width: 8),
-                    Icon(LucideIcons.arrowRight, size: 16, color: Colors.white),
-                  ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxWidth < 640;
+          return Row(
+            children: [
+              const Flexible(
+                child: Text(
+                  'Kromia',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                    letterSpacing: -0.2,
+                  ),
                 ),
               ),
-            ),
-          ],
-        ],
+              const Spacer(),
+              if (compact) ...[
+                _HeaderIconButton(
+                  icon: LucideIcons.folderOpen,
+                  tooltip: 'Import Project',
+                  onPressed: c.importProjectFromFile,
+                ),
+                if (c.hasActiveCanvas) ...[
+                  const SizedBox(width: 8),
+                  _HeaderIconButton(
+                    icon: LucideIcons.arrowRight,
+                    tooltip: 'Back to Canvas',
+                    accent: true,
+                    onPressed: c.resumeCanvas,
+                  ),
+                ],
+              ] else ...[
+                _HeaderButton(
+                  icon: LucideIcons.folderOpen,
+                  label: 'Import Project',
+                  onPressed: c.importProjectFromFile,
+                ),
+                if (c.hasActiveCanvas) ...[
+                  const SizedBox(width: 10),
+                  InkWell(
+                    onTap: c.resumeCanvas,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      height: 42,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      decoration: BoxDecoration(
+                        color: _accent,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Back to Canvas',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.white,
+                            ),
+                          ),
+                          SizedBox(width: 8),
+                          Icon(
+                            LucideIcons.arrowRight,
+                            size: 16,
+                            color: Colors.white,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -310,71 +343,100 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            const Text(
-              'Saved Projects',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-                color: Colors.white,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Text(
-              '${projects.length} ${projects.length == 1 ? 'project' : 'projects'}',
-              style: const TextStyle(
-                fontSize: 12,
-                color: _muted,
-                fontFamily: 'JetBrains Mono',
-              ),
-            ),
-            const Spacer(),
-            if (projects.length > 3)
-              SizedBox(
-                width: 250,
-                height: 40,
-                child: TextField(
-                  onChanged: (v) => setState(() => _projectSearch = v),
-                  style: const TextStyle(fontSize: 12, color: Colors.white),
-                  decoration: InputDecoration(
-                    hintText: 'Search saved projects...',
-                    hintStyle: const TextStyle(color: Color(0xFF64748B)),
-                    prefixIcon: const Icon(
-                      LucideIcons.search,
-                      size: 18,
-                      color: _muted,
-                    ),
-                    filled: true,
-                    fillColor: _panel,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0x1AFFFFFF)),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: _accent),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxWidth < 520;
+            final titleRow = Row(
+              children: [
+                const Flexible(
+                  child: Text(
+                    'Saved Projects',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
                     ),
                   ),
                 ),
+                const SizedBox(width: 12),
+                Text(
+                  '${projects.length} ${projects.length == 1 ? 'project' : 'projects'}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: _muted,
+                    fontFamily: 'JetBrains Mono',
+                  ),
+                ),
+              ],
+            );
+            final searchField = SizedBox(
+              width: compact ? double.infinity : 240,
+              height: 40,
+              child: TextField(
+                onChanged: (v) => setState(() => _projectSearch = v),
+                style: const TextStyle(fontSize: 12, color: Colors.white),
+                decoration: InputDecoration(
+                  hintText: 'Search saved projects...',
+                  hintStyle: const TextStyle(color: Color(0xFF64748B)),
+                  prefixIcon: const Icon(
+                    LucideIcons.search,
+                    size: 18,
+                    color: _muted,
+                  ),
+                  filled: true,
+                  fillColor: _panel,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: Color(0x1AFFFFFF)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: _accent),
+                  ),
+                ),
               ),
-          ],
+            );
+            if (compact) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  titleRow,
+                  if (projects.length > 3) ...[
+                    const SizedBox(height: 12),
+                    searchField,
+                  ],
+                ],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(child: titleRow),
+                if (projects.length > 3) ...[
+                  const SizedBox(width: 12),
+                  searchField,
+                ],
+              ],
+            );
+          },
         ),
         const SizedBox(height: 16),
         if (projects.isEmpty)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(32),
-            decoration: BoxDecoration(
-              color: _panel,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0x1AFFFFFF)),
-            ),
-            child: Row(
-              children: [
-                const Expanded(
-                  child: Column(
+          Builder(
+            builder: (context) => Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(32),
+              decoration: BoxDecoration(
+                color: _panel,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0x1AFFFFFF)),
+              ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final compact = constraints.maxWidth < 360;
+                  const description = Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
@@ -391,14 +453,31 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         style: TextStyle(fontSize: 12, color: _muted),
                       ),
                     ],
-                  ),
-                ),
-                _HeaderButton(
-                  icon: LucideIcons.folderOpen,
-                  label: 'Import .kromia.json',
-                  onPressed: c.importProjectFromFile,
-                ),
-              ],
+                  );
+                  final importButton = _HeaderButton(
+                    icon: LucideIcons.folderOpen,
+                    label: compact ? 'Import' : 'Import .kromia.json',
+                    onPressed: c.importProjectFromFile,
+                  );
+                  if (compact) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        description,
+                        const SizedBox(height: 16),
+                        importButton,
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      const Expanded(child: description),
+                      const SizedBox(width: 12),
+                      importButton,
+                    ],
+                  );
+                },
+              ),
             ),
           )
         else if (filteredProjects.isEmpty)
@@ -477,13 +556,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           width: double.infinity,
           child: Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              runSpacing: 12,
-              spacing: 16,
-              children: [
-                const Column(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final compact = constraints.maxWidth < 520;
+                const title = Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
@@ -500,8 +576,20 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       style: TextStyle(fontSize: 12, color: _muted),
                     ),
                   ],
-                ),
-                Container(
+                );
+                final templateTab = _ModeTab(
+                  selected: _templateMode,
+                  icon: LucideIcons.layoutTemplate,
+                  label: 'From Template',
+                  onTap: () => setState(() => _templateMode = true),
+                );
+                final customTab = _ModeTab(
+                  selected: !_templateMode,
+                  icon: LucideIcons.slidersHorizontal,
+                  label: 'Custom Canvas',
+                  onTap: () => setState(() => _templateMode = false),
+                );
+                final toggle = Container(
                   padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
                     color: _panel,
@@ -509,24 +597,37 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     border: Border.all(color: const Color(0x1AFFFFFF)),
                   ),
                   child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisSize: compact ? MainAxisSize.max : MainAxisSize.min,
                     children: [
-                      _ModeTab(
-                        selected: _templateMode,
-                        icon: LucideIcons.layoutTemplate,
-                        label: 'From Template',
-                        onTap: () => setState(() => _templateMode = true),
-                      ),
-                      _ModeTab(
-                        selected: !_templateMode,
-                        icon: LucideIcons.slidersHorizontal,
-                        label: 'Custom Canvas',
-                        onTap: () => setState(() => _templateMode = false),
-                      ),
+                      if (compact)
+                        Expanded(child: templateTab)
+                      else
+                        templateTab,
+                      if (compact)
+                        Expanded(child: customTab)
+                      else
+                        customTab,
                     ],
                   ),
-                ),
-              ],
+                );
+                if (compact) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      title,
+                      const SizedBox(height: 12),
+                      toggle,
+                    ],
+                  );
+                }
+                return Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  runSpacing: 12,
+                  spacing: 16,
+                  children: [title, toggle],
+                );
+              },
             ),
           ),
         ),
@@ -631,6 +732,58 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final wide = constraints.maxWidth >= 900;
+          final compactForm = constraints.maxWidth < 520;
+          final unitSelector = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Length Unit',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFFCBD5E1),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  for (final unit in LengthUnit.values) ...[
+                    Expanded(
+                      child: _CustomUnitButton(
+                        key: ValueKey('custom-unit-${unit.name}'),
+                        unit: unit,
+                        selected: _customUnit == unit,
+                        onTap: () => _selectCustomUnit(unit),
+                      ),
+                    ),
+                    if (unit != LengthUnit.inch) const SizedBox(width: 6),
+                  ],
+                ],
+              ),
+            ],
+          );
+          final dpiField = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Resolution (DPI)',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFFCBD5E1),
+                ),
+              ),
+              const SizedBox(height: 6),
+              _DarkTextField(
+                fieldKey: const ValueKey('custom-dpi-field'),
+                controller: _dpiController,
+                keyboardType: TextInputType.number,
+                mono: true,
+                fontSize: 14,
+                onChanged: (_) => setState(() {}),
+              ),
+            ],
+          );
           final controls = Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -650,69 +803,22 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: 20),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Length Unit',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFFCBD5E1),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            for (final unit in LengthUnit.values) ...[
-                              Expanded(
-                                child: _CustomUnitButton(
-                                  key: ValueKey('custom-unit-${unit.name}'),
-                                  unit: unit,
-                                  selected: _customUnit == unit,
-                                  onTap: () => _selectCustomUnit(unit),
-                                ),
-                              ),
-                              if (unit != LengthUnit.inch)
-                                const SizedBox(width: 6),
-                            ],
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  SizedBox(
-                    width: 124,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Resolution (DPI)',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFFCBD5E1),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        _DarkTextField(
-                          fieldKey: const ValueKey('custom-dpi-field'),
-                          controller: _dpiController,
-                          keyboardType: TextInputType.number,
-                          mono: true,
-                          fontSize: 14,
-                          onChanged: (_) => setState(() {}),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+              if (compactForm) ...[
+                unitSelector,
+                const SizedBox(height: 16),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: SizedBox(width: 160, child: dpiField),
+                ),
+              ] else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(child: unitSelector),
+                    const SizedBox(width: 14),
+                    SizedBox(width: 124, child: dpiField),
+                  ],
+                ),
               const SizedBox(height: 20),
               const Text(
                 'Quick Dimensions',
@@ -900,6 +1006,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           );
 
           final preview = Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
               SizedBox(
                 height: 340,
@@ -942,6 +1049,17 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                           fontFamily: 'JetBrains Mono',
                         ),
                       ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Max per side: ${formatArtboardLimitValue(maxArtboardPixels, _customUnit, dpi: dpi)} (${maxArtboardPixels.round()} px)',
+                        key: const ValueKey('custom-max-size-hint'),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 10,
+                          color: _muted,
+                          fontFamily: 'Plus Jakarta Sans',
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -951,17 +1069,41 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 width: double.infinity,
                 height: 48,
                 child: FilledButton.icon(
-                  onPressed: () {
+                  onPressed: () async {
+                    final widthPxRaw = pxFromUnit(
+                      widthValue,
+                      _customUnit,
+                      dpi: dpi,
+                    );
+                    final heightPxRaw = pxFromUnit(
+                      heightValue,
+                      _customUnit,
+                      dpi: dpi,
+                    );
+                    if (widthPxRaw < minArtboardPixels ||
+                        widthPxRaw > maxArtboardPixels ||
+                        heightPxRaw < minArtboardPixels ||
+                        heightPxRaw > maxArtboardPixels) {
+                      await showArtboardSizeLimitDialog(
+                        context,
+                        unit: _customUnit,
+                        dpi: dpi,
+                        detail:
+                            'The requested canvas size is outside the supported range.',
+                      );
+                      if (!mounted) return;
+                      return;
+                    }
                     final widthPx = pxDimensionFromUnit(
                       widthValue,
                       _customUnit,
                       dpi: dpi,
-                    ).clamp(120, 16384).toDouble();
+                    );
                     final heightPx = pxDimensionFromUnit(
                       heightValue,
                       _customUnit,
                       dpi: dpi,
-                    ).clamp(120, 16384).toDouble();
+                    );
                     c.createCustomProject(
                       name: _nameController.text.trim(),
                       width: widthPx,
@@ -1019,10 +1161,49 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             children: [
               controls,
               const SizedBox(height: 22),
-              SizedBox(height: 320, child: preview),
+              preview,
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _HeaderIconButton extends StatelessWidget {
+  const _HeaderIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.accent = false,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+  final bool accent;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          width: 42,
+          height: 42,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: accent ? _accent : const Color(0x14FFFFFF),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(
+            icon,
+            size: 18,
+            color: accent ? Colors.white : _accentSoft,
+          ),
+        ),
       ),
     );
   }
@@ -1086,6 +1267,7 @@ class _ModeTab extends StatelessWidget {
           borderRadius: BorderRadius.circular(9),
         ),
         child: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
               icon,
@@ -1093,12 +1275,16 @@ class _ModeTab extends StatelessWidget {
               color: selected ? Colors.white : const Color(0xFFCBD5E1),
             ),
             const SizedBox(width: 7),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: selected ? Colors.white : const Color(0xFFCBD5E1),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: selected ? Colors.white : const Color(0xFFCBD5E1),
+                ),
               ),
             ),
           ],
@@ -1465,13 +1651,18 @@ class _CustomUnitButton extends StatelessWidget {
             color: selected ? _accent : const Color(0x14FFFFFF),
           ),
         ),
-        child: Text(
-          unit.label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: selected ? Colors.white : const Color(0xFFCBD5E1),
-            fontFamily: 'JetBrains Mono',
+        child: Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              unit.label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: selected ? Colors.white : const Color(0xFFCBD5E1),
+                fontFamily: 'JetBrains Mono',
+              ),
+            ),
           ),
         ),
       ),

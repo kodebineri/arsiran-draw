@@ -77,25 +77,105 @@ class FreeIconSelection {
   final String svg;
 }
 
+class FreeVectorResult {
+  const FreeVectorResult({
+    required this.id,
+    required this.title,
+    required this.creator,
+    required this.license,
+    required this.licenseUrl,
+    required this.sourceUrl,
+    required this.svgUrl,
+    this.thumbnailUrl = '',
+  });
+
+  final String id;
+  final String title;
+  final String creator;
+  final String license;
+  final String licenseUrl;
+  final String sourceUrl;
+  final String svgUrl;
+  final String thumbnailUrl;
+
+  String get creditLine {
+    final by = creator.trim().isEmpty ? '' : ' by $creator';
+    final lic = license.trim().isEmpty ? '' : ' · $license';
+    return '$title$by$lic';
+  }
+}
+
+class FreeVectorSelection {
+  const FreeVectorSelection({
+    required this.label,
+    required this.svg,
+  });
+
+  final String label;
+  final String svg;
+}
+
+String _wikimediaThumbnailUrl(String svgUrl) {
+  final uri = Uri.tryParse(svgUrl);
+  if (uri == null || !uri.host.toLowerCase().endsWith('wikimedia.org')) {
+    return '';
+  }
+  const marker = '/commons/';
+  final markerIndex = uri.path.indexOf(marker);
+  if (markerIndex < 0) return '';
+  final prefix = uri.path.substring(0, markerIndex + marker.length);
+  final rest = uri.path.substring(markerIndex + marker.length);
+  final parts = rest.split('/');
+  if (parts.length < 3) return '';
+  final fileName = parts.last;
+  if (fileName.isEmpty) return '';
+  final thumbPath = '${prefix}thumb/$rest/500px-$fileName.png';
+  return uri.replace(path: thumbPath).toString();
+}
+
 class FreeAssetService {
   static const _userAgent = 'KromiaVectorStudio/1.0 (Flutter; Android)';
 
   Future<String> _getText(Uri uri) async {
-    final client = HttpClient();
-    try {
-      final request =
-          await client.getUrl(uri).timeout(const Duration(seconds: 15));
-      request.headers.set(HttpHeaders.userAgentHeader, _userAgent);
-      final response =
-          await request.close().timeout(const Duration(seconds: 15));
-      final body = await response.transform(utf8.decoder).join();
-      if (response.statusCode != HttpStatus.ok) {
-        throw HttpException('HTTP ${response.statusCode}');
+    Object? lastError;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+      try {
+        final request =
+            await client.getUrl(uri).timeout(const Duration(seconds: 15));
+        request.headers.set(HttpHeaders.userAgentHeader, _userAgent);
+        request.headers.set(
+          HttpHeaders.acceptHeader,
+          'image/svg+xml, text/css, application/json, */*',
+        );
+        final response =
+            await request.close().timeout(const Duration(seconds: 15));
+        final body = await response.transform(utf8.decoder).join();
+        if (response.statusCode == HttpStatus.ok) return body;
+        final error = HttpException('HTTP ${response.statusCode}');
+        if (response.statusCode != HttpStatus.tooManyRequests &&
+            response.statusCode < 500) {
+          throw error;
+        }
+        lastError = error;
+      } catch (error) {
+        lastError = error;
+        if (error is HttpException &&
+            !error.message.contains('429') &&
+            !error.message.contains('500') &&
+            !error.message.contains('502') &&
+            !error.message.contains('503') &&
+            !error.message.contains('504')) {
+          rethrow;
+        }
+      } finally {
+        client.close(force: true);
       }
-      return body;
-    } finally {
-      client.close(force: true);
+      if (attempt == 0) {
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+      }
     }
+    throw lastError ?? const HttpException('Could not download asset');
   }
 
   Future<Uint8List> fetchBytes(String url) async {
@@ -157,6 +237,72 @@ class FreeAssetService {
 
   Future<String> fetchIconSvg(FreeIconResult icon) =>
       _getText(Uri.parse(icon.svgUrl));
+
+  List<FreeVectorResult> parseVectorSearchResults(String responseText) {
+    final decoded = jsonDecode(responseText);
+    if (decoded is! Map) return const [];
+    final rawResults = (decoded['results'] as List?) ?? const [];
+    final results = <FreeVectorResult>[];
+    for (final raw in rawResults) {
+      if (raw is! Map) continue;
+      final map = Map<String, dynamic>.from(raw);
+      final svgUrl = (map['url'] as String?)?.trim();
+      if (svgUrl == null || svgUrl.isEmpty) continue;
+      final filetype = (map['filetype'] as String?)?.trim().toLowerCase();
+      final lowerUrl = svgUrl.toLowerCase();
+      final looksSvg = (filetype == null || filetype.isEmpty || filetype == 'svg') &&
+          (lowerUrl.endsWith('.svg') ||
+              lowerUrl.contains('.svg?') ||
+              filetype == 'svg');
+      if (!looksSvg) continue;
+      final license = (map['license'] as String?)?.trim() ?? '';
+      final licenseVersion = (map['license_version'] as String?)?.trim() ?? '';
+      final fullLicense = [
+        if (license.isNotEmpty) license.toUpperCase(),
+        if (licenseVersion.isNotEmpty) licenseVersion,
+      ].join(' ');
+      final title = (map['title'] as String?)?.trim() ?? '';
+      final rawThumbnail = (map['thumbnail'] as String?)?.trim() ?? '';
+      final derivedThumbnail = _wikimediaThumbnailUrl(svgUrl);
+      results.add(
+        FreeVectorResult(
+          id: (map['id'] as String?) ?? svgUrl,
+          title: title.isEmpty ? 'Untitled vector' : title,
+          creator: (map['creator'] as String?)?.trim() ?? '',
+          license: fullLicense.isEmpty ? 'Creative Commons' : fullLicense,
+          licenseUrl: (map['license_url'] as String?)?.trim() ?? '',
+          sourceUrl: (map['foreign_landing_url'] as String?)?.trim() ??
+              (map['detail_url'] as String?)?.trim() ??
+              '',
+          svgUrl: svgUrl,
+          thumbnailUrl: derivedThumbnail.isNotEmpty
+              ? derivedThumbnail
+              : rawThumbnail,
+        ),
+      );
+    }
+    return results;
+  }
+
+  Future<List<FreeVectorResult>> searchVectors(
+    String query, {
+    int page = 1,
+    int pageSize = 24,
+  }) async {
+    final trimmed = query.trim();
+    final text = await _getText(
+      Uri.https('api.openverse.org', '/v1/images/', {
+        'q': trimmed.isEmpty ? 'vector illustration' : trimmed,
+        'page': '$page',
+        'page_size': '${pageSize.clamp(1, 20)}',
+        'extension': 'svg',
+      }),
+    );
+    return parseVectorSearchResults(text);
+  }
+
+  Future<String> fetchVectorSvg(FreeVectorResult vector) =>
+      _getText(Uri.parse(vector.svgUrl));
 
   Future<List<FreeImageResult>> searchImages(
     String query, {

@@ -24,6 +24,8 @@ import '../core/units.dart';
 import '../models/vector.dart';
 
 const int maxHistory = 60;
+const double minViewportZoom = 0.005;
+const double maxViewportZoom = 6.0;
 
 class CanvasContextMenuState {
   const CanvasContextMenuState({
@@ -559,7 +561,16 @@ class StudioController extends ChangeNotifier {
     LengthUnit unit = LengthUnit.px,
     double dpi = 300,
     RotationUnit rotationUnit = RotationUnit.deg,
-  }) {
+  }) async {
+    if (width < minArtboardPixels ||
+        width > maxArtboardPixels ||
+        height < minArtboardPixels ||
+        height > maxArtboardPixels) {
+      showToast(
+        'Canvas dimensions must be ${minArtboardPixels.round()}–${maxArtboardPixels.round()} px per side',
+      );
+      return;
+    }
     final base = createBlankDocument(width, height);
     final fresh = base.copyWith(
       name: name.trim().isEmpty ? 'Untitled Artwork' : name.trim(),
@@ -592,8 +603,10 @@ class StudioController extends ChangeNotifier {
     required double height,
   }) {
     final synced = doc.syncActivePage();
-    final safeWidth = width.clamp(1, 16384).toDouble();
-    final safeHeight = height.clamp(1, 16384).toDouble();
+    final safeWidth =
+        width.clamp(minArtboardPixels, maxArtboardPixels).toDouble();
+    final safeHeight =
+        height.clamp(minArtboardPixels, maxArtboardPixels).toDouble();
     final layerId = uid('layer');
     final trimmed = name.trim();
     final page = DocumentPage(
@@ -744,27 +757,16 @@ class StudioController extends ChangeNotifier {
     }
   }
 
-  void insertSvgIcon(String svg, {required String name}) {
-    final size = math.min(doc.artboard.width, doc.artboard.height) * 0.34;
-    final targetSize = size.clamp(48.0, 240.0).toDouble();
-    final center = Point(doc.artboard.width / 2, doc.artboard.height / 2);
-    final objects = svgToVectorObjects(
-      svg,
-      name: name,
-      layerId: activeLayerId,
-      baseStyle: activeStyle,
-      targetSize: targetSize,
-      center: center,
-    );
-    if (objects.isEmpty) {
-      showToast('Could not convert this icon to vector');
-      return;
-    }
+  void _insertSvgObjects(
+    List<VectorObject> objects, {
+    required String name,
+    required String toastMessage,
+  }) {
     if (objects.length == 1) {
       _setDoc(doc.copyWith(objects: [...doc.objects, objects.first]));
       selectedObjectIds = [objects.first.id];
       selectedNodeId = null;
-      showToast('Inserted icon');
+      showToast(toastMessage);
       return;
     }
     final groupId = uid('grp');
@@ -787,7 +789,50 @@ class StudioController extends ChangeNotifier {
     _setDoc(doc.copyWith(objects: [...doc.objects, ...grouped, group]));
     selectedObjectIds = [groupId];
     selectedNodeId = null;
-    showToast('Inserted icon');
+    showToast(toastMessage);
+  }
+
+  void insertSvgIcon(String svg, {required String name}) {
+    final size = math.min(doc.artboard.width, doc.artboard.height) * 0.34;
+    final targetSize = size.clamp(48.0, 240.0).toDouble();
+    final center = Point(doc.artboard.width / 2, doc.artboard.height / 2);
+    final objects = svgToVectorObjects(
+      svg,
+      name: name,
+      layerId: activeLayerId,
+      baseStyle: activeStyle,
+      targetSize: targetSize,
+      center: center,
+    );
+    if (objects.isEmpty) {
+      showToast('Could not convert this icon to vector');
+      return;
+    }
+    _insertSvgObjects(objects, name: name, toastMessage: 'Inserted icon');
+  }
+
+  void insertSvgVector(String svg, {required String name}) {
+    final size = math.min(doc.artboard.width, doc.artboard.height) * 0.48;
+    final targetSize = size.clamp(120.0, 480.0).toDouble();
+    final center = Point(doc.artboard.width / 2, doc.artboard.height / 2);
+    final cleanName = name.trim().isEmpty ? 'Vector Design' : name.trim();
+    final objects = svgToVectorObjects(
+      svg,
+      name: cleanName,
+      layerId: activeLayerId,
+      baseStyle: activeStyle,
+      targetSize: targetSize,
+      center: center,
+    );
+    if (objects.isEmpty) {
+      showToast('Could not convert this vector design');
+      return;
+    }
+    _insertSvgObjects(
+      objects,
+      name: cleanName,
+      toastMessage: 'Inserted vector design',
+    );
   }
 
   Future<bool> insertImageFromUrl(String url, String name) async {
@@ -962,7 +1007,7 @@ class StudioController extends ChangeNotifier {
     final zoom = ((availW / targetDoc.artboard.width)
             .clamp(0.0, availH / targetDoc.artboard.height)
             .toDouble())
-        .clamp(0.2, 1.5)
+        .clamp(minViewportZoom, 1.5)
         .toDouble();
     final panX = (rect.width - targetDoc.artboard.width * zoom) / 2;
     final panY = (rect.height - targetDoc.artboard.height * zoom) / 2;
@@ -982,7 +1027,8 @@ class StudioController extends ChangeNotifier {
   void zoomBy(double factor) {
     final cx = canvasSize.width / 2;
     final cy = canvasSize.height / 2;
-    final nextZoom = (viewport.zoom * factor).clamp(0.15, 6.0);
+    final nextZoom =
+        (viewport.zoom * factor).clamp(minViewportZoom, maxViewportZoom);
     final ratio = nextZoom / viewport.zoom;
     setViewport(
       ViewportState(
