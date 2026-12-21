@@ -1,22 +1,25 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'app_palette.dart';
 
 import '../core/project_store.dart';
 import '../core/renderer.dart';
+import '../core/settings_store.dart';
 import '../core/templates.dart';
 import '../core/units.dart';
 import '../models/vector.dart';
 import '../state/studio_controller.dart';
 import 'artboard_limit_dialog.dart';
+import 'glass_surface.dart';
 import 'inspector_panel.dart' show showColorPickerDialog;
+import 'settings_page.dart';
 
-const _bg = Color(0xFF111317);
-const _panel = Color(0xFF191C23);
-const _surface = Color(0xFF0D0F14);
-const _accent = Color(0xFF4F7DF3);
-const _accentSoft = Color(0xFF7DA2FF);
-const _muted = Color(0xFF94A3B8);
-
+Color get _bg => KromiaPalette.adapt(Color(0xFF111317));
+Color get _panel => KromiaPalette.adapt(Color(0xFF191C23));
+Color get _surface => KromiaPalette.adapt(Color(0xFF0D0F14));
+Color get _accent => KromiaPalette.adapt(Color(0xFF4F7DF3));
+Color get _accentSoft => KromiaPalette.adapt(Color(0xFF7DA2FF));
+Color get _muted => KromiaPalette.adapt(Color(0xFF94A3B8));
 class _DocumentThumbnail extends StatelessWidget {
   const _DocumentThumbnail({
     required this.doc,
@@ -41,7 +44,7 @@ class _DocumentThumbnail extends StatelessWidget {
 }
 
 class _ThumbnailPainter extends CustomPainter {
-  const _ThumbnailPainter({required this.doc, required this.padding});
+  _ThumbnailPainter({required this.doc, required this.padding});
 
   final VectorDocument doc;
   final double padding;
@@ -77,10 +80,35 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   late final TextEditingController _heightController;
   late final TextEditingController _dpiController;
   LengthUnit _customUnit = LengthUnit.px;
+  AppSettings? _appliedSettings;
   String _customBg = '#FFFFFF';
   bool _customTransparent = false;
 
   StudioController get c => widget.controller;
+
+  void _applySettingsDefaults(AppSettings settings) {
+    final unit = settings.defaultUnit ?? LengthUnit.px;
+    final dpi = (settings.defaultDpi ?? defaultDpi.round()).toDouble();
+    _customUnit = unit;
+    _dpiController.text = formatDimensionValue(dpi);
+    _widthController.text = formatDimensionValue(
+      unitFromPx(1280, unit, dpi: dpi),
+    );
+    _heightController.text = formatDimensionValue(
+      unitFromPx(800, unit, dpi: dpi),
+    );
+  }
+
+  Future<void> _openSettingsPage() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SettingsPage(controller: c),
+      ),
+    );
+    if (mounted) {
+      setState(() => _appliedSettings = null);
+    }
+  }
 
   @override
   void initState() {
@@ -93,6 +121,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     _widthController = TextEditingController(text: '1280');
     _heightController = TextEditingController(text: '800');
     _dpiController = TextEditingController(text: '300');
+    _appliedSettings = c.settings;
+    _applySettingsDefaults(c.settings);
   }
 
   @override
@@ -172,6 +202,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    KromiaPalette.setBrightness(Theme.of(context).brightness);
+    final currentSettings = c.settings;
+    if (!identical(_appliedSettings, currentSettings)) {
+      _appliedSettings = currentSettings;
+      _applySettingsDefaults(currentSettings);
+    }
     final projects = c.projects;
     final filteredProjects = _projectSearch.trim().isEmpty
         ? projects
@@ -198,37 +234,37 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             _buildHeader(context, pagePadding),
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(vertical: 32),
+                padding: EdgeInsets.symmetric(vertical: 32),
                 child: Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1280),
+                    constraints: BoxConstraints(maxWidth: 1280),
                     child: Padding(
                       padding: EdgeInsets.symmetric(horizontal: pagePadding),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Welcome to Kromia Studio',
                             style: TextStyle(
                               fontSize: 30,
                               fontWeight: FontWeight.w700,
-                              color: Colors.white,
+                              color: KromiaPalette.white,
                               letterSpacing: -0.5,
                             ),
                           ),
-                          const SizedBox(height: 6),
-                          const Text(
+                          SizedBox(height: 6),
+                          Text(
                             'Open a saved project or start a new illustration from a template or custom canvas.',
                             style: TextStyle(fontSize: 14, color: _muted),
                           ),
-                          const SizedBox(height: 40),
+                          SizedBox(height: 40),
                           _buildSavedProjects(projects, filteredProjects),
-                          const SizedBox(height: 40),
+                          SizedBox(height: 40),
                           Container(
-                            padding: const EdgeInsets.only(top: 8),
-                            decoration: const BoxDecoration(
+                            padding: EdgeInsets.only(top: 8),
+                            decoration: BoxDecoration(
                               border: Border(
-                                top: BorderSide(color: Color(0x1AFFFFFF)),
+                                top: BorderSide(color: KromiaPalette.adapt(Color(0x1AFFFFFF))),
                               ),
                             ),
                             child: _buildCreateSection(filteredTemplates),
@@ -247,19 +283,21 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   Widget _buildHeader(BuildContext context, double horizontalPadding) {
-    return Container(
+    return GlassSurface(
       height: 64,
       padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-      decoration: const BoxDecoration(
-        color: _panel,
-        border: Border(bottom: BorderSide(color: Color(0x1AFFFFFF))),
+      color: _panel,
+      borderRadius: BorderRadius.zero,
+      border: Border(
+        bottom: BorderSide(color: KromiaPalette.adapt(Color(0x1AFFFFFF))),
       ),
+      blurSigma: 18,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final compact = constraints.maxWidth < 640;
           return Row(
             children: [
-              const Flexible(
+              Flexible(
                 child: Text(
                   'Kromia',
                   maxLines: 1,
@@ -267,20 +305,27 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
-                    color: Colors.white,
+                    color: KromiaPalette.white,
                     letterSpacing: -0.2,
                   ),
                 ),
               ),
-              const Spacer(),
+              Spacer(),
               if (compact) ...[
+                _HeaderIconButton(
+                  key: ValueKey('welcome-settings-button'),
+                  icon: LucideIcons.settings,
+                  tooltip: 'Settings',
+                  onPressed: _openSettingsPage,
+                ),
+                SizedBox(width: 8),
                 _HeaderIconButton(
                   icon: LucideIcons.folderOpen,
                   tooltip: 'Import Project',
                   onPressed: c.importProjectFromFile,
                 ),
                 if (c.hasActiveCanvas) ...[
-                  const SizedBox(width: 8),
+                  SizedBox(width: 8),
                   _HeaderIconButton(
                     icon: LucideIcons.arrowRight,
                     tooltip: 'Back to Canvas',
@@ -289,24 +334,31 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   ),
                 ],
               ] else ...[
+                _HeaderIconButton(
+                  key: ValueKey('welcome-settings-button'),
+                  icon: LucideIcons.settings,
+                  tooltip: 'Settings',
+                  onPressed: _openSettingsPage,
+                ),
+                SizedBox(width: 10),
                 _HeaderButton(
                   icon: LucideIcons.folderOpen,
                   label: 'Import Project',
                   onPressed: c.importProjectFromFile,
                 ),
                 if (c.hasActiveCanvas) ...[
-                  const SizedBox(width: 10),
+                  SizedBox(width: 10),
                   InkWell(
                     onTap: c.resumeCanvas,
                     borderRadius: BorderRadius.circular(12),
                     child: Container(
                       height: 42,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      padding: EdgeInsets.symmetric(horizontal: 16),
                       decoration: BoxDecoration(
                         color: _accent,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
@@ -314,14 +366,14 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: Colors.white,
+                              color: KromiaPalette.onAccent,
                             ),
                           ),
                           SizedBox(width: 8),
                           Icon(
                             LucideIcons.arrowRight,
                             size: 16,
-                            color: Colors.white,
+                            color: KromiaPalette.onAccent,
                           ),
                         ],
                       ),
@@ -348,7 +400,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             final compact = constraints.maxWidth < 520;
             final titleRow = Row(
               children: [
-                const Flexible(
+                Flexible(
                   child: Text(
                     'Saved Projects',
                     maxLines: 1,
@@ -356,14 +408,14 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w600,
-                      color: Colors.white,
+                      color: KromiaPalette.white,
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
+                SizedBox(width: 12),
                 Text(
                   '${projects.length} ${projects.length == 1 ? 'project' : 'projects'}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     color: _muted,
                     fontFamily: 'JetBrains Mono',
@@ -376,25 +428,25 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               height: 40,
               child: TextField(
                 onChanged: (v) => setState(() => _projectSearch = v),
-                style: const TextStyle(fontSize: 12, color: Colors.white),
+                style: TextStyle(fontSize: 12, color: KromiaPalette.white),
                 decoration: InputDecoration(
                   hintText: 'Search saved projects...',
-                  hintStyle: const TextStyle(color: Color(0xFF64748B)),
-                  prefixIcon: const Icon(
+                  hintStyle: TextStyle(color: KromiaPalette.adapt(Color(0xFF64748B))),
+                  prefixIcon: Icon(
                     LucideIcons.search,
                     size: 18,
                     color: _muted,
                   ),
                   filled: true,
                   fillColor: _panel,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                  contentPadding: EdgeInsets.symmetric(vertical: 8),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0x1AFFFFFF)),
+                    borderSide: BorderSide(color: KromiaPalette.adapt(Color(0x1AFFFFFF))),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: _accent),
+                    borderSide: BorderSide(color: _accent),
                   ),
                 ),
               ),
@@ -405,7 +457,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 children: [
                   titleRow,
                   if (projects.length > 3) ...[
-                    const SizedBox(height: 12),
+                    SizedBox(height: 12),
                     searchField,
                   ],
                 ],
@@ -415,28 +467,28 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               children: [
                 Expanded(child: titleRow),
                 if (projects.length > 3) ...[
-                  const SizedBox(width: 12),
+                  SizedBox(width: 12),
                   searchField,
                 ],
               ],
             );
           },
         ),
-        const SizedBox(height: 16),
+        SizedBox(height: 16),
         if (projects.isEmpty)
           Builder(
             builder: (context) => Container(
               width: double.infinity,
-              padding: const EdgeInsets.all(32),
+              padding: EdgeInsets.all(32),
               decoration: BoxDecoration(
                 color: _panel,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0x1AFFFFFF)),
+                border: Border.all(color: KromiaPalette.adapt(Color(0x1AFFFFFF))),
               ),
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final compact = constraints.maxWidth < 360;
-                  const description = Column(
+                  final description = Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
@@ -444,7 +496,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
-                          color: Colors.white,
+                          color: KromiaPalette.white,
                         ),
                       ),
                       SizedBox(height: 4),
@@ -464,15 +516,15 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         description,
-                        const SizedBox(height: 16),
+                        SizedBox(height: 16),
                         importButton,
                       ],
                     );
                   }
                   return Row(
                     children: [
-                      const Expanded(child: description),
-                      const SizedBox(width: 12),
+                      Expanded(child: description),
+                      SizedBox(width: 12),
                       importButton,
                     ],
                   );
@@ -481,24 +533,22 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             ),
           )
         else if (filteredProjects.isEmpty)
-          Container(
+          GlassSurface(
             width: double.infinity,
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: _panel,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0x1AFFFFFF)),
-            ),
+            padding: EdgeInsets.all(24),
+            color: _panel,
+            borderRadius: BorderRadius.circular(16),
+            blurSigma: 16,
             child: Row(
               children: [
                 Text(
-                  'No saved projects match “$_projectSearch”.',
-                  style: const TextStyle(fontSize: 13, color: _muted),
+                  'No saved projects match "$_projectSearch".',
+                  style: TextStyle(fontSize: 13, color: _muted),
                 ),
-                const Spacer(),
+                Spacer(),
                 TextButton(
                   onPressed: () => setState(() => _projectSearch = ''),
-                  child: const Text('Clear search'),
+                  child: Text('Clear search'),
                 ),
               ],
             ),
@@ -515,7 +565,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   (constraints.maxWidth - 16 * (columns - 1)) / columns;
               return GridView.builder(
                 shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
+                physics: NeverScrollableScrollPhysics(),
                 itemCount: filteredProjects.length,
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: columns,
@@ -555,11 +605,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         SizedBox(
           width: double.infinity,
           child: Padding(
-            padding: const EdgeInsets.only(top: 8),
+            padding: EdgeInsets.only(top: 8),
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final compact = constraints.maxWidth < 520;
-                const title = Column(
+                final title = Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
@@ -567,7 +617,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w600,
-                        color: Colors.white,
+                        color: KromiaPalette.white,
                       ),
                     ),
                     SizedBox(height: 2),
@@ -589,13 +639,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   label: 'Custom Canvas',
                   onTap: () => setState(() => _templateMode = false),
                 );
-                final toggle = Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: _panel,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0x1AFFFFFF)),
-                  ),
+                final toggle = GlassSurface(
+                  padding: EdgeInsets.all(4),
+                  color: _panel,
+                  borderRadius: BorderRadius.circular(12),
+                  blurSigma: 16,
                   child: Row(
                     mainAxisSize: compact ? MainAxisSize.max : MainAxisSize.min,
                     children: [
@@ -615,7 +663,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       title,
-                      const SizedBox(height: 12),
+                      SizedBox(height: 12),
                       toggle,
                     ],
                   );
@@ -631,7 +679,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 20),
+        SizedBox(height: 20),
         if (_templateMode)
           _buildTemplates(filteredTemplates)
         else
@@ -660,12 +708,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   selected: _templateCategory == category,
                   onTap: () => setState(() => _templateCategory = category),
                 ),
-                const SizedBox(width: 8),
+                SizedBox(width: 8),
               ],
             ],
           ),
         ),
-        const SizedBox(height: 16),
+        SizedBox(height: 16),
         LayoutBuilder(
           builder: (context, constraints) {
             final columns = constraints.maxWidth >= 1080
@@ -677,7 +725,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 (constraints.maxWidth - 16 * (columns - 1)) / columns;
             return GridView.builder(
               shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
+              physics: NeverScrollableScrollPhysics(),
               itemCount: filteredTemplates.length,
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: columns,
@@ -722,13 +770,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       ('Studio Dark', '#111317', false),
       ('Transparent', '#FFFFFF', true),
     ];
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: _panel,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0x1AFFFFFF)),
-      ),
+    return GlassSurface(
+      padding: EdgeInsets.all(24),
+      color: _panel,
+      borderRadius: BorderRadius.circular(16),
+      blurSigma: 20,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final wide = constraints.maxWidth >= 900;
@@ -736,15 +782,15 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           final unitSelector = Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Length Unit',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFFCBD5E1),
+                  color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
                 ),
               ),
-              const SizedBox(height: 6),
+              SizedBox(height: 6),
               Row(
                 children: [
                   for (final unit in LengthUnit.values) ...[
@@ -756,7 +802,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         onTap: () => _selectCustomUnit(unit),
                       ),
                     ),
-                    if (unit != LengthUnit.inch) const SizedBox(width: 6),
+                    if (unit != LengthUnit.inch) SizedBox(width: 6),
                   ],
                 ],
               ),
@@ -765,17 +811,17 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           final dpiField = Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Resolution (DPI)',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFFCBD5E1),
+                  color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
                 ),
               ),
-              const SizedBox(height: 6),
+              SizedBox(height: 6),
               _DarkTextField(
-                fieldKey: const ValueKey('custom-dpi-field'),
+                fieldKey: ValueKey('custom-dpi-field'),
                 controller: _dpiController,
                 keyboardType: TextInputType.number,
                 mono: true,
@@ -787,25 +833,25 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           final controls = Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Project Name',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFFCBD5E1),
+                  color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
                 ),
               ),
-              const SizedBox(height: 6),
+              SizedBox(height: 6),
               _DarkTextField(
                 controller: _nameController,
                 hintText: 'Untitled Artwork',
                 fontSize: 14,
                 onChanged: (_) => setState(() {}),
               ),
-              const SizedBox(height: 20),
+              SizedBox(height: 20),
               if (compactForm) ...[
                 unitSelector,
-                const SizedBox(height: 16),
+                SizedBox(height: 16),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: SizedBox(width: 160, child: dpiField),
@@ -815,20 +861,20 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Expanded(child: unitSelector),
-                    const SizedBox(width: 14),
+                    SizedBox(width: 14),
                     SizedBox(width: 124, child: dpiField),
                   ],
                 ),
-              const SizedBox(height: 20),
-              const Text(
+              SizedBox(height: 20),
+              Text(
                 'Quick Dimensions',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFFCBD5E1),
+                  color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
                 ),
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: 8),
               Column(
                 children: [
                   for (var row = 0; row < quickPresets.length; row += 3) ...[
@@ -849,16 +895,16 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                             ),
                           ),
                           if (i < row + 2 && i < quickPresets.length - 1)
-                            const SizedBox(width: 8),
+                            SizedBox(width: 8),
                         ],
                       ],
                     ),
                     if (row + 3 < quickPresets.length)
-                      const SizedBox(height: 8),
+                      SizedBox(height: 8),
                   ],
                 ],
               ),
-              const SizedBox(height: 20),
+              SizedBox(height: 20),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -868,15 +914,15 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       children: [
                         Text(
                           'Width (${_customUnit.label})',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFFCBD5E1),
+                            color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
                           ),
                         ),
-                        const SizedBox(height: 6),
+                        SizedBox(height: 6),
                         _DarkTextField(
-                          fieldKey: const ValueKey('custom-width-field'),
+                          fieldKey: ValueKey('custom-width-field'),
                           controller: _widthController,
                           keyboardType: TextInputType.number,
                           mono: true,
@@ -886,7 +932,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  SizedBox(width: 10),
                   InkWell(
                     onTap: () {
                       final w = _customWidth;
@@ -899,32 +945,32 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       height: 44,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: const Color(0x14FFFFFF),
+                        color: KromiaPalette.adapt(Color(0x14FFFFFF)),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         LucideIcons.arrowLeftRight,
                         size: 17,
-                        color: Color(0xFFE2E8F0),
+                        color: KromiaPalette.adapt(Color(0xFFE2E8F0)),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           'Height (${_customUnit.label})',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFFCBD5E1),
+                            color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
                           ),
                         ),
-                        const SizedBox(height: 6),
+                        SizedBox(height: 6),
                         _DarkTextField(
-                          fieldKey: const ValueKey('custom-height-field'),
+                          fieldKey: ValueKey('custom-height-field'),
                           controller: _heightController,
                           keyboardType: TextInputType.number,
                           mono: true,
@@ -936,25 +982,25 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: 8),
               Text(
                 '≈ ${previewWidthPx.round()} × ${previewHeightPx.round()} px at ${dpi.round()} DPI',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
                   color: _muted,
                   fontFamily: 'JetBrains Mono',
                 ),
               ),
-              const SizedBox(height: 20),
-              const Text(
+              SizedBox(height: 20),
+              Text(
                 'Artboard Background',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFFCBD5E1),
+                  color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
                 ),
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -1012,11 +1058,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 height: 340,
                 child: Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.all(24),
+                  padding: EdgeInsets.all(24),
                   decoration: BoxDecoration(
                     color: _surface,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0x1AFFFFFF)),
+                    border: Border.all(color: KromiaPalette.adapt(Color(0x1AFFFFFF))),
                   ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -1031,30 +1077,30 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                           transparent: _customTransparent,
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      SizedBox(height: 8),
                       Text(
                         '${formatDimensionValue(widthValue)} × ${formatDimensionValue(heightValue)} ${_customUnit.label}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
-                          color: Color(0xFFCBD5E1),
+                          color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
                           fontFamily: 'JetBrains Mono',
                         ),
                       ),
-                      const SizedBox(height: 2),
+                      SizedBox(height: 2),
                       Text(
                         '${previewWidthPx.round()} × ${previewHeightPx.round()} px · ${dpi.round()} DPI',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10.5,
                           color: _muted,
                           fontFamily: 'JetBrains Mono',
                         ),
                       ),
-                      const SizedBox(height: 2),
+                      SizedBox(height: 2),
                       Text(
                         'Max per side: ${formatArtboardLimitValue(maxArtboardPixels, _customUnit, dpi: dpi)} (${maxArtboardPixels.round()} px)',
-                        key: const ValueKey('custom-max-size-hint'),
+                        key: ValueKey('custom-max-size-hint'),
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10,
                           color: _muted,
                           fontFamily: 'Plus Jakarta Sans',
@@ -1064,7 +1110,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 20),
+              SizedBox(height: 20),
               SizedBox(
                 width: double.infinity,
                 height: 48,
@@ -1116,20 +1162,20 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   },
                   style: FilledButton.styleFrom(
                     backgroundColor: _accent,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    foregroundColor: KromiaPalette.onAccent,
+                    padding: EdgeInsets.symmetric(horizontal: 20),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  icon: const Icon(LucideIcons.filePlus2, size: 16),
-                  label: const Text(
+                  icon: Icon(LucideIcons.filePlus2, size: 16),
+                  label: Text(
                     'Create Custom Project',
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
-                      color: Colors.white,
+                      color: KromiaPalette.onAccent,
                     ),
                   ),
                 ),
@@ -1144,12 +1190,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SizedBox(width: leftWidth, child: controls),
-                const SizedBox(width: 24),
+                SizedBox(width: 24),
                 Container(
                   width: rightWidth,
-                  padding: const EdgeInsets.only(left: 24),
-                  decoration: const BoxDecoration(
-                    border: Border(left: BorderSide(color: Color(0x1AFFFFFF))),
+                  padding: EdgeInsets.only(left: 24),
+                  decoration: BoxDecoration(
+                    border: Border(left: BorderSide(color: KromiaPalette.adapt(Color(0x1AFFFFFF)))),
                   ),
                   child: preview,
                 ),
@@ -1160,7 +1206,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               controls,
-              const SizedBox(height: 22),
+              SizedBox(height: 22),
               preview,
             ],
           );
@@ -1172,6 +1218,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
 class _HeaderIconButton extends StatelessWidget {
   const _HeaderIconButton({
+    super.key,
     required this.icon,
     required this.tooltip,
     required this.onPressed,
@@ -1195,13 +1242,13 @@ class _HeaderIconButton extends StatelessWidget {
           height: 42,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: accent ? _accent : const Color(0x14FFFFFF),
+            color: accent ? _accent : KromiaPalette.adapt(Color(0x14FFFFFF)),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Icon(
             icon,
             size: 18,
-            color: accent ? Colors.white : _accentSoft,
+            color: accent ? KromiaPalette.onAccent : _accentSoft,
           ),
         ),
       ),
@@ -1225,17 +1272,17 @@ class _HeaderButton extends StatelessWidget {
     return TextButton.icon(
       onPressed: onPressed,
       style: TextButton.styleFrom(
-        backgroundColor: const Color(0x14FFFFFF),
-        foregroundColor: const Color(0xFFE2E8F0),
-        minimumSize: const Size(0, 42),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        backgroundColor: KromiaPalette.adapt(Color(0x14FFFFFF)),
+        foregroundColor: KromiaPalette.adapt(Color(0xFFE2E8F0)),
+        minimumSize: Size(0, 42),
+        padding: EdgeInsets.symmetric(horizontal: 16),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       icon: Icon(icon, size: 16, color: _accentSoft),
       label: Text(
         label,
-        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
       ),
     );
   }
@@ -1261,7 +1308,7 @@ class _ModeTab extends StatelessWidget {
       borderRadius: BorderRadius.circular(9),
       child: Container(
         height: 40,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+        padding: EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
           color: selected ? _accent : Colors.transparent,
           borderRadius: BorderRadius.circular(9),
@@ -1272,9 +1319,9 @@ class _ModeTab extends StatelessWidget {
             Icon(
               icon,
               size: 16,
-              color: selected ? Colors.white : const Color(0xFFCBD5E1),
+              color: selected ? KromiaPalette.onAccent : KromiaPalette.adapt(Color(0xFFCBD5E1)),
             ),
-            const SizedBox(width: 7),
+            SizedBox(width: 7),
             Flexible(
               child: Text(
                 label,
@@ -1283,7 +1330,7 @@ class _ModeTab extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: selected ? Colors.white : const Color(0xFFCBD5E1),
+                  color: selected ? KromiaPalette.onAccent : KromiaPalette.adapt(Color(0xFFCBD5E1)),
                 ),
               ),
             ),
@@ -1312,13 +1359,13 @@ class _CategoryChip extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       child: Container(
         height: 38,
-        padding: const EdgeInsets.symmetric(horizontal: 13),
+        padding: EdgeInsets.symmetric(horizontal: 13),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? const Color(0x24FFFFFF) : _panel,
+          color: selected ? KromiaPalette.adapt(Color(0x24FFFFFF)) : _panel,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: selected ? const Color(0x2EFFFFFF) : const Color(0x14FFFFFF),
+            color: selected ? KromiaPalette.adapt(Color(0x2EFFFFFF)) : KromiaPalette.adapt(Color(0x14FFFFFF)),
           ),
         ),
         child: Text(
@@ -1326,7 +1373,7 @@ class _CategoryChip extends StatelessWidget {
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w500,
-            color: selected ? Colors.white : _muted,
+            color: selected ? KromiaPalette.white : _muted,
           ),
         ),
       ),
@@ -1351,13 +1398,10 @@ class _ProjectCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: _panel,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0x1AFFFFFF)),
-      ),
-      clipBehavior: Clip.antiAlias,
+    return GlassSurface(
+      color: _panel,
+      borderRadius: BorderRadius.circular(16),
+      blurSigma: 16,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1369,16 +1413,16 @@ class _ProjectCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.all(12),
+                      padding: EdgeInsets.all(12),
                       child: _DocumentThumbnail(
                         doc: project.doc,
                         padding: 0,
-                        background: const Color(0xFF0D0F14),
+                        background: KromiaPalette.adapt(Color(0xFF0D0F14)),
                       ),
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+                    padding: EdgeInsets.fromLTRB(14, 14, 14, 8),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -1386,19 +1430,19 @@ class _ProjectCard extends StatelessWidget {
                           project.doc.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
-                            color: Colors.white,
+                            color: KromiaPalette.white,
                             height: 1.25,
                           ),
                         ),
-                        const SizedBox(height: 4),
+                        SizedBox(height: 4),
                         Text(
                           '${project.doc.artboard.width.round()}×${project.doc.artboard.height.round()}  ·  ${project.doc.layers.length} ${project.doc.layers.length == 1 ? 'layer' : 'layers'}  ·  ${formatRelativeTime(project.updatedAt)}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             color: _muted,
                             fontFamily: 'JetBrains Mono',
@@ -1413,22 +1457,22 @@ class _ProjectCard extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 4, 12, 12),
+            padding: EdgeInsets.fromLTRB(14, 4, 12, 12),
             child: Row(
               children: [
                 TextButton(
                   onPressed: onOpen,
                   style: TextButton.styleFrom(
-                    backgroundColor: const Color(0x0FFFFFFF),
-                    foregroundColor: const Color(0xFFE2E8F0),
-                    minimumSize: const Size(0, 38),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    backgroundColor: KromiaPalette.adapt(Color(0x0FFFFFFF)),
+                    foregroundColor: KromiaPalette.adapt(Color(0xFFE2E8F0)),
+                    minimumSize: Size(0, 38),
+                    padding: EdgeInsets.symmetric(horizontal: 12),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(8),
                     ),
                   ),
-                  child: const Text(
+                  child: Text(
                     'Open',
                     style: TextStyle(
                       fontSize: 12,
@@ -1437,16 +1481,16 @@ class _ProjectCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                const Spacer(),
+                Spacer(),
                 IconButton(
                   onPressed: onDuplicate,
                   tooltip: 'Duplicate project',
-                  icon: const Icon(LucideIcons.copy, size: 16),
+                  icon: Icon(LucideIcons.copy, size: 16),
                   color: _muted,
                   style: IconButton.styleFrom(
-                    fixedSize: const Size(40, 40),
-                    minimumSize: const Size(40, 40),
-                    maximumSize: const Size(40, 40),
+                    fixedSize: Size(40, 40),
+                    minimumSize: Size(40, 40),
+                    maximumSize: Size(40, 40),
                     padding: EdgeInsets.zero,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
@@ -1455,25 +1499,25 @@ class _ProjectCard extends StatelessWidget {
                   TextButton.icon(
                     onPressed: onDelete,
                     style: TextButton.styleFrom(
-                      backgroundColor: const Color(0x40F43F5E),
-                      foregroundColor: const Color(0xFFFDA4AF),
-                      minimumSize: const Size(0, 38),
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      backgroundColor: KromiaPalette.adapt(Color(0x40F43F5E)),
+                      foregroundColor: KromiaPalette.adapt(Color(0xFFFDA4AF)),
+                      minimumSize: Size(0, 38),
+                      padding: EdgeInsets.symmetric(horizontal: 10),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                    icon: const Icon(LucideIcons.check, size: 14),
-                    label: const Text('Delete', style: TextStyle(fontSize: 12)),
+                    icon: Icon(LucideIcons.check, size: 14),
+                    label: Text('Delete', style: TextStyle(fontSize: 12)),
                   )
                 else
                   IconButton(
                     onPressed: onDelete,
                     tooltip: 'Delete project',
-                    icon: const Icon(LucideIcons.trash2, size: 16),
+                    icon: Icon(LucideIcons.trash2, size: 16),
                     color: _muted,
                     style: IconButton.styleFrom(
-                      fixedSize: const Size(40, 40),
-                      minimumSize: const Size(40, 40),
-                      maximumSize: const Size(40, 40),
+                      fixedSize: Size(40, 40),
+                      minimumSize: Size(40, 40),
+                      maximumSize: Size(40, 40),
                       padding: EdgeInsets.zero,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
@@ -1500,17 +1544,14 @@ class _TemplateCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
+    return GlassSurface(
       color: _panel,
       borderRadius: BorderRadius.circular(16),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0x1AFFFFFF)),
-          ),
+      blurSigma: 16,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1518,23 +1559,23 @@ class _TemplateCard extends StatelessWidget {
                 aspectRatio: 16 / 10,
                 child: Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: const BoxDecoration(
-                    color: Color(0xFF0D0F14),
+                  padding: EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: KromiaPalette.adapt(Color(0xFF0D0F14)),
                     border: Border(
-                      bottom: BorderSide(color: Color(0x14FFFFFF)),
+                      bottom: BorderSide(color: KromiaPalette.adapt(Color(0x14FFFFFF))),
                     ),
                   ),
                   child: _DocumentThumbnail(
                     doc: previewDoc,
                     padding: 0,
-                    background: const Color(0xFF0D0F14),
+                    background: KromiaPalette.adapt(Color(0xFF0D0F14)),
                   ),
                 ),
               ),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.all(16),
+                  padding: EdgeInsets.all(16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1549,22 +1590,22 @@ class _TemplateCard extends StatelessWidget {
                                   template.title,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w600,
-                                    color: Colors.white,
+                                    color: KromiaPalette.white,
                                     height: 1.25,
                                   ),
                                 ),
                               ),
-                              const Icon(
+                              Icon(
                                 LucideIcons.plus,
                                 size: 16,
                                 color: _muted,
                               ),
                             ],
                           ),
-                          const SizedBox(height: 6),
+                          SizedBox(height: 6),
                           Row(
                             children: [
                               Flexible(
@@ -1572,14 +1613,14 @@ class _TemplateCard extends StatelessWidget {
                                   template.categoryLabel,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12,
                                     color: _muted,
                                     height: 1.2,
                                   ),
                                 ),
                               ),
-                              const Padding(
+                              Padding(
                                 padding: EdgeInsets.symmetric(horizontal: 6),
                                 child: Text(
                                   '·',
@@ -1588,7 +1629,7 @@ class _TemplateCard extends StatelessWidget {
                               ),
                               Text(
                                 '${template.width.round()}×${template.height.round()}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
                                   color: _muted,
                                   fontFamily: 'JetBrains Mono',
@@ -1600,12 +1641,12 @@ class _TemplateCard extends StatelessWidget {
                         ],
                       ),
                       Padding(
-                        padding: const EdgeInsets.only(top: 6),
+                        padding: EdgeInsets.only(top: 6),
                         child: Text(
                           template.description,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             height: 1.4,
                             color: _muted,
@@ -1645,10 +1686,10 @@ class _CustomUnitButton extends StatelessWidget {
         height: 44,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? _accent : const Color(0x40000000),
+          color: selected ? _accent : KromiaPalette.adapt(Color(0x40000000)),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: selected ? _accent : const Color(0x14FFFFFF),
+            color: selected ? _accent : KromiaPalette.adapt(Color(0x14FFFFFF)),
           ),
         ),
         child: Center(
@@ -1659,7 +1700,7 @@ class _CustomUnitButton extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: selected ? Colors.white : const Color(0xFFCBD5E1),
+                color: selected ? KromiaPalette.onAccent : KromiaPalette.adapt(Color(0xFFCBD5E1)),
                 fontFamily: 'JetBrains Mono',
               ),
             ),
@@ -1690,14 +1731,14 @@ class _PresetButton extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(
-        constraints: const BoxConstraints(minHeight: 48),
+        constraints: BoxConstraints(minHeight: 48),
         width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: selected ? const Color(0x2E4F7DF3) : const Color(0x40000000),
+          color: selected ? KromiaPalette.adapt(Color(0x2E4F7DF3)) : KromiaPalette.adapt(Color(0x40000000)),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: selected ? _accent : const Color(0x14FFFFFF),
+            color: selected ? _accent : KromiaPalette.adapt(Color(0x14FFFFFF)),
           ),
         ),
         child: Column(
@@ -1708,19 +1749,19 @@ class _PresetButton extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
-                color: Color(0xFFCBD5E1),
+                color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
                 height: 1.2,
               ),
             ),
-            const SizedBox(height: 2),
+            SizedBox(height: 2),
             Text(
               detail,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
                 color: _muted,
                 fontFamily: 'JetBrains Mono',
@@ -1764,22 +1805,22 @@ class _DarkTextField extends StatelessWidget {
         onChanged: onChanged,
         style: TextStyle(
           fontSize: fontSize,
-          color: Colors.white,
+          color: KromiaPalette.white,
           fontFamily: mono ? 'JetBrains Mono' : 'Plus Jakarta Sans',
         ),
         decoration: InputDecoration(
           hintText: hintText,
-          hintStyle: const TextStyle(color: Color(0xFF64748B)),
+          hintStyle: TextStyle(color: KromiaPalette.adapt(Color(0xFF64748B))),
           filled: true,
-          fillColor: const Color(0x4D000000),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+          fillColor: KromiaPalette.adapt(Color(0x4D000000)),
+          contentPadding: EdgeInsets.symmetric(horizontal: 14),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: Color(0x1FFFFFFF)),
+            borderSide: BorderSide(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: _accent),
+            borderSide: BorderSide(color: _accent),
           ),
         ),
       ),
@@ -1809,12 +1850,12 @@ class _BackgroundButton extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       child: Container(
         height: 40,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
-          color: selected ? const Color(0x334F7DF3) : const Color(0x40000000),
+          color: selected ? KromiaPalette.adapt(Color(0x334F7DF3)) : KromiaPalette.adapt(Color(0x40000000)),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: selected ? _accent : const Color(0x1AFFFFFF),
+            color: selected ? _accent : KromiaPalette.adapt(Color(0x1AFFFFFF)),
           ),
         ),
         child: Row(
@@ -1826,19 +1867,19 @@ class _BackgroundButton extends StatelessWidget {
               decoration: BoxDecoration(
                 color: transparent ? null : parseColor(color),
                 borderRadius: BorderRadius.circular(4),
-                border: Border.all(color: const Color(0x33FFFFFF)),
+                border: Border.all(color: KromiaPalette.adapt(Color(0x33FFFFFF))),
               ),
               child: transparent
-                  ? const CustomPaint(painter: _CheckerPainter())
+                  ? CustomPaint(painter: _CheckerPainter())
                   : null,
             ),
-            const SizedBox(width: 8),
+            SizedBox(width: 8),
             Text(
               label,
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
-                color: selected ? Colors.white : const Color(0xFFCBD5E1),
+                color: selected ? KromiaPalette.adapt(Color(0xFFE2E8F0)) : KromiaPalette.adapt(Color(0xFFCBD5E1)),
               ),
             ),
           ],
@@ -1849,7 +1890,7 @@ class _BackgroundButton extends StatelessWidget {
 }
 
 class _CheckerPainter extends CustomPainter {
-  const _CheckerPainter();
+  _CheckerPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1861,7 +1902,7 @@ class _CheckerPainter extends CustomPainter {
 }
 
 class _CustomPreviewPainter extends CustomPainter {
-  const _CustomPreviewPainter({required this.color, required this.transparent});
+  _CustomPreviewPainter({required this.color, required this.transparent});
 
   final String color;
   final bool transparent;

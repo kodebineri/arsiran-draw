@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'app_palette.dart';
 
 import '../core/units.dart';
 import '../models/vector.dart';
@@ -12,24 +13,25 @@ Future<void> showArtboardSizeLimitDialog(
   return showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
-      backgroundColor: const Color(0xFF191C23),
+      backgroundColor: KromiaPalette.dialogSurface,
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: Color(0x1FFFFFFF)),
+        side: BorderSide(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
       ),
-      title: const Row(
+      title: Row(
         children: [
           Icon(
             Icons.warning_amber_rounded,
             size: 20,
-            color: Color(0xFFFCD34D),
+            color: KromiaPalette.adapt(Color(0xFFFCD34D)),
           ),
           SizedBox(width: 8),
           Expanded(
             child: Text(
               'Canvas Size Limit',
               style: TextStyle(
-                color: Colors.white,
+                color: KromiaPalette.white,
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
                 fontFamily: 'Plus Jakarta Sans',
@@ -39,7 +41,7 @@ Future<void> showArtboardSizeLimitDialog(
         ],
       ),
       content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
+        constraints: BoxConstraints(maxWidth: 420),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -47,29 +49,29 @@ Future<void> showArtboardSizeLimitDialog(
             if (detail != null) ...[
               Text(
                 detail,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
-                  color: Color(0xFFE2E8F0),
+                  color: KromiaPalette.adapt(Color(0xFFE2E8F0)),
                   height: 1.4,
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
             ],
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.all(12),
+              padding: EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: const Color(0x1AF59E0B),
+                color: KromiaPalette.adapt(Color(0x1AF59E0B)),
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0x33F59E0B)),
+                border: Border.all(color: KromiaPalette.adapt(Color(0x33F59E0B))),
               ),
               child: Text(
                 artboardSizeLimitSummary(unit: unit, dpi: dpi),
-                key: const ValueKey('artboard-size-limit-details'),
-                style: const TextStyle(
+                key: ValueKey('artboard-size-limit-details'),
+                style: TextStyle(
                   fontSize: 12,
-                  color: Color(0xFFFDE68A),
+                  color: KromiaPalette.adapt(Color(0xFFFDE68A)),
                   height: 1.4,
                   fontFamily: 'Plus Jakarta Sans',
                 ),
@@ -80,16 +82,16 @@ Future<void> showArtboardSizeLimitDialog(
       ),
       actions: [
         FilledButton(
-          key: const ValueKey('artboard-size-limit-ok'),
+          key: ValueKey('artboard-size-limit-ok'),
           onPressed: () => Navigator.of(context).pop(),
           style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFF4F7DF3),
-            foregroundColor: Colors.white,
+            backgroundColor: KromiaPalette.adapt(Color(0xFF4F7DF3)),
+            foregroundColor: KromiaPalette.onAccent,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
           ),
-          child: const Text('OK'),
+          child: Text('OK'),
         ),
       ],
     ),

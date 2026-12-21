@@ -17,6 +17,7 @@ import '../core/object_trace.dart';
 import '../core/project_store.dart';
 import '../core/renderer.dart' show cloneGradient;
 import '../core/sample_document.dart';
+import '../core/settings_store.dart';
 import '../core/svg_import.dart';
 import '../core/templates.dart';
 import '../core/text_layout.dart';
@@ -66,14 +67,21 @@ class StudioController extends ChangeNotifier {
     ProjectStore? store,
     ProjectFileService? fileService,
     FreeAssetService? assetService,
+    SettingsStore? settingsStore,
   })  : _store = store ?? ProjectStore(),
         _files = fileService ?? ProjectFileService(),
-        _assets = assetService ?? FreeAssetService();
+        _assets = assetService ?? FreeAssetService(),
+        _settingsStore = settingsStore ?? SettingsStore();
 
   final ProjectStore _store;
   final ProjectFileService _files;
   final FreeAssetService _assets;
+  final SettingsStore _settingsStore;
+  final ValueNotifier<AppSettings> settingsNotifier =
+      ValueNotifier(const AppSettings());
 
+  AppSettings settings = const AppSettings();
+  bool _previewActive = false;
   List<SavedProject> projects = [];
   VectorDocument doc = createBlankDocument();
   bool showWelcome = true;
@@ -370,10 +378,46 @@ class StudioController extends ChangeNotifier {
 
   Future<void> init() async {
     projects = await _store.loadSavedProjects();
+    settings = await _settingsStore.loadSettings();
+    settingsNotifier.value = settings;
     doc = projects.isNotEmpty ? projects.first.doc : createBlankDocument();
     activeLayerId = doc.layers.isNotEmpty ? doc.layers.last.id : '';
     initialized = true;
     notifyListeners();
+  }
+
+  Future<void> updateSettings(AppSettings next) async {
+    settings = next;
+    settingsNotifier.value = next;
+    notifyListeners();
+    await _settingsStore.persistSettings(settings);
+  }
+
+  Future<void> setDefaultUnit(LengthUnit? unit) => updateSettings(
+        settings.copyWith(
+          defaultUnit: unit,
+          clearDefaultUnit: unit == null,
+        ),
+      );
+
+  Future<void> setDefaultDpi(int? dpi) => updateSettings(
+        settings.copyWith(
+          defaultDpi: dpi,
+          clearDefaultDpi: dpi == null,
+        ),
+      );
+
+  Future<void> setThemePreference(AppThemePreference theme) =>
+      updateSettings(settings.copyWith(theme: theme));
+
+  Future<void> setAccentColor(String? color) {
+    final normalized = normalizeAccentHex(color);
+    return updateSettings(
+      settings.copyWith(
+        accentColor: normalized,
+        clearAccentColor: normalized == null,
+      ),
+    );
   }
 
   void showToast(String message) {
@@ -402,8 +446,21 @@ class StudioController extends ChangeNotifier {
     notifyListeners();
   }
 
+  @override
+  void notifyListeners() {
+    if (_previewActive) return;
+    super.notifyListeners();
+  }
+
   void _setDoc(VectorDocument next, {bool recordHistory = true, bool autosave = true}) {
     final synced = next.syncActivePage();
+    if (_previewActive) {
+      doc = synced;
+      _ensureActiveLayer();
+      if (autosave) _scheduleAutosave();
+      _requestCanvasRepaint();
+      return;
+    }
     if (recordHistory) {
       historyPast = [...historyPast, doc];
       if (historyPast.length > maxHistory) {
@@ -447,21 +504,30 @@ class StudioController extends ChangeNotifier {
     _requestCanvasRepaint();
   }
 
+  void beginHistoryBatch() {
+    _batchSnapshot ??= doc;
+    _previewActive = true;
+  }
+
   void finishHistoryBatch() {
-    if (_batchSnapshot == null) return;
-    historyPast = [...historyPast, _batchSnapshot!];
-    if (historyPast.length > maxHistory) {
-      historyPast = historyPast.sublist(historyPast.length - maxHistory);
-    }
-    historyFuture = [];
+    final snapshot = _batchSnapshot;
     _batchSnapshot = null;
+    _previewActive = false;
+    if (snapshot != null && !identical(snapshot, doc)) {
+      historyPast = [...historyPast, snapshot];
+      if (historyPast.length > maxHistory) {
+        historyPast = historyPast.sublist(historyPast.length - maxHistory);
+      }
+      historyFuture = [];
+    }
     notifyListeners();
   }
 
   void cancelHistoryBatch() {
-    if (_batchSnapshot == null) return;
-    doc = _batchSnapshot!;
+    final snapshot = _batchSnapshot;
     _batchSnapshot = null;
+    _previewActive = false;
+    if (snapshot != null) doc = snapshot;
     _scheduleAutosave();
     notifyListeners();
   }
@@ -757,13 +823,91 @@ class StudioController extends ChangeNotifier {
     }
   }
 
+  TextObject? _buildCreditCaption(BoundingBox bounds, String creditLine) {
+    final content = creditLine.trim();
+    if (content.isEmpty) return null;
+    final margin = math.min(16.0, doc.artboard.width * 0.05);
+    final maxWidth = math.max(60.0, doc.artboard.width - margin * 2);
+    final preferredWidth = math.max(180.0, math.min(bounds.width, 360.0));
+    final width = preferredWidth
+        .clamp(math.min(60.0, maxWidth), maxWidth)
+        .toDouble();
+    final maxLeft = math.max(margin, doc.artboard.width - margin - width);
+    final left = (bounds.centerX - width / 2).clamp(margin, maxLeft).toDouble();
+    const padding = 10.0;
+    var caption = createTextObject(
+      id: uid('text'),
+      layerId: activeLayerId,
+      textMode: TextMode.frame,
+      x: left,
+      y: bounds.bottom + 12,
+      width: width,
+      height: 32,
+      content: content,
+      fillColor: '#F8FAFC',
+      fillOpacity: 1,
+      opacity: 1,
+      blendMode: BlendModeType.normal,
+    ).copyWith(
+      name: 'Credit Caption',
+      fontFamily: 'Plus Jakarta Sans',
+      fontSize: 13,
+      fontWeight: '500',
+      textAlign: TextAlignType.center,
+      lineHeight: 1.35,
+      letterSpacing: 0,
+      padding: padding,
+      frameFillEnabled: true,
+      frameFillColor: '#0F172A',
+      frameFillOpacity: 0.88,
+      frameStrokeEnabled: true,
+      frameStrokeColor: '#4F7DF3',
+      frameStrokeWidth: 1,
+      frameRadius: 8,
+    );
+    final metrics = layoutTextObject(caption);
+    final height = math.max(28.0, metrics.contentHeight + padding * 2);
+    var top = bounds.bottom + 12;
+    final bottomLimit = doc.artboard.height - margin;
+    if (top + height > bottomLimit) {
+      final above = bounds.y - 12 - height;
+      top = above >= margin ? above : math.max(margin, bottomLimit - height);
+    }
+    return caption.copyWith(y: top, height: height);
+  }
+
+  AssetAttribution? _prepareAttribution(
+    AssetAttribution? attribution,
+    String objectId,
+  ) {
+    if (attribution == null) return null;
+    return attribution.copyWith(
+      id: attribution.id.trim().isEmpty ? uid('attr') : attribution.id,
+      creditLine: attribution.creditLine.trim(),
+      pageId: doc.activePage.id,
+      objectId: objectId,
+    );
+  }
+
   void _insertSvgObjects(
     List<VectorObject> objects, {
     required String name,
     required String toastMessage,
+    String? creditLine,
+    AssetAttribution? attribution,
   }) {
+    final captionText = creditLine?.trim() ?? '';
+    final caption = captionText.isEmpty
+        ? null
+        : _buildCreditCaption(_combinedBounds(objects), captionText);
     if (objects.length == 1) {
-      _setDoc(doc.copyWith(objects: [...doc.objects, objects.first]));
+      final record = _prepareAttribution(attribution, objects.first.id);
+      _setDoc(
+        doc.copyWith(
+          objects: [...doc.objects, objects.first, ?caption],
+          attributions: [...doc.attributions, ?record],
+        ),
+      );
       selectedObjectIds = [objects.first.id];
       selectedNodeId = null;
       showToast(toastMessage);
@@ -786,7 +930,18 @@ class StudioController extends ChangeNotifier {
     final grouped = objects
         .map((o) => o.copyBase(groupParentId: groupId))
         .toList();
-    _setDoc(doc.copyWith(objects: [...doc.objects, ...grouped, group]));
+    final record = _prepareAttribution(attribution, groupId);
+    _setDoc(
+      doc.copyWith(
+        objects: [
+          ...doc.objects,
+          ...grouped,
+          group,
+          ?caption,
+        ],
+        attributions: [...doc.attributions, ?record],
+      ),
+    );
     selectedObjectIds = [groupId];
     selectedNodeId = null;
     showToast(toastMessage);
@@ -811,7 +966,12 @@ class StudioController extends ChangeNotifier {
     _insertSvgObjects(objects, name: name, toastMessage: 'Inserted icon');
   }
 
-  void insertSvgVector(String svg, {required String name}) {
+  void insertSvgVector(
+    String svg, {
+    required String name,
+    String? creditLine,
+    AssetAttribution? attribution,
+  }) {
     final size = math.min(doc.artboard.width, doc.artboard.height) * 0.48;
     final targetSize = size.clamp(120.0, 480.0).toDouble();
     final center = Point(doc.artboard.width / 2, doc.artboard.height / 2);
@@ -832,10 +992,17 @@ class StudioController extends ChangeNotifier {
       objects,
       name: cleanName,
       toastMessage: 'Inserted vector design',
+      creditLine: creditLine,
+      attribution: attribution,
     );
   }
 
-  Future<bool> insertImageFromUrl(String url, String name) async {
+  Future<bool> insertImageFromUrl(
+    String url,
+    String name, {
+    String? creditLine,
+    AssetAttribution? attribution,
+  }) async {
     try {
       showToast('Downloading image…');
       final bytes = await _assets.fetchBytes(url);
@@ -845,7 +1012,25 @@ class StudioController extends ChangeNotifier {
         return false;
       }
       final imageObj = _createImageObject(asset);
-      _setDoc(doc.copyWith(objects: [...doc.objects, imageObj]));
+      final captionText = creditLine?.trim() ?? '';
+      final caption = captionText.isEmpty
+          ? null
+          : _buildCreditCaption(
+              BoundingBox(
+                imageObj.x,
+                imageObj.y,
+                imageObj.width,
+                imageObj.height,
+              ),
+              captionText,
+            );
+      final record = _prepareAttribution(attribution, imageObj.id);
+      _setDoc(
+        doc.copyWith(
+          objects: [...doc.objects, imageObj, ?caption],
+          attributions: [...doc.attributions, ?record],
+        ),
+      );
       selectedObjectIds = [imageObj.id];
       selectedNodeId = null;
       showToast('Inserted ${asset.name}');
@@ -920,74 +1105,68 @@ class StudioController extends ChangeNotifier {
     );
   }
 
-  Future<void> exportJson() async {
+  String _exportLabel(ExportFormat format) => switch (format) {
+        ExportFormat.json => 'JSON',
+        ExportFormat.svg => 'SVG',
+        ExportFormat.png => 'PNG',
+        ExportFormat.jpg => 'JPG',
+        ExportFormat.html => 'HTML',
+        ExportFormat.pdf => 'PDF',
+      };
+
+  Future<void> _saveArtwork(
+    ExportFormat format, {
+    double? dpi,
+  }) async {
     try {
-      await _files.exportDocumentAsJson(doc);
+      final saved = await _files.saveDocument(
+        doc,
+        format,
+        exportDpi: dpi,
+      );
+      if (saved) showToast('Saved ${_exportLabel(format)} to device');
     } catch (_) {
-      showToast('Could not export project');
+      showToast('Could not export ${_exportLabel(format)}');
     }
   }
 
-  Future<void> exportSvg({double? dpi}) async {
+  Future<void> shareArtwork(
+    ExportFormat format, {
+    double? dpi,
+  }) async {
     try {
-      await _files.exportDocumentAsSvg(doc, exportDpi: dpi);
+      await _files.shareDocument(doc, format, exportDpi: dpi);
     } catch (_) {
-      showToast('Could not export SVG');
+      showToast('Could not share ${_exportLabel(format)}');
     }
   }
 
-  Future<void> exportPng({double? dpi}) async {
-    try {
-      await _files.exportDocumentAsPng(doc, exportDpi: dpi);
-    } catch (_) {
-      showToast('Could not export PNG');
-    }
-  }
+  Future<void> exportJson() => _saveArtwork(ExportFormat.json);
 
-  Future<void> exportJpg({double? dpi}) async {
-    try {
-      await _files.exportDocumentAsJpg(doc, exportDpi: dpi);
-    } catch (_) {
-      showToast('Could not export JPG');
-    }
-  }
+  Future<void> exportSvg({double? dpi}) =>
+      _saveArtwork(ExportFormat.svg, dpi: dpi);
 
-  Future<void> exportHtml({double? dpi}) async {
-    try {
-      await _files.exportDocumentAsHtml(doc, exportDpi: dpi);
-    } catch (_) {
-      showToast('Could not export HTML');
-    }
-  }
+  Future<void> exportPng({double? dpi}) =>
+      _saveArtwork(ExportFormat.png, dpi: dpi);
 
-  Future<void> exportPdf({double? dpi}) async {
-    try {
-      await _files.exportDocumentAsPdf(doc, exportDpi: dpi);
-    } catch (_) {
-      showToast('Could not export PDF');
-    }
-  }
+  Future<void> exportJpg({double? dpi}) =>
+      _saveArtwork(ExportFormat.jpg, dpi: dpi);
 
-  Future<void> exportArtwork(ExportFormat format, {double? dpi}) async {
-    switch (format) {
-      case ExportFormat.json:
-        await exportJson();
-        break;
-      case ExportFormat.svg:
-        await exportSvg(dpi: dpi);
-        break;
-      case ExportFormat.png:
-        await exportPng(dpi: dpi);
-        break;
-      case ExportFormat.jpg:
-        await exportJpg(dpi: dpi);
-        break;
-      case ExportFormat.pdf:
-        await exportPdf(dpi: dpi);
-        break;
-      case ExportFormat.html:
-        await exportHtml(dpi: dpi);
-        break;
+  Future<void> exportHtml({double? dpi}) =>
+      _saveArtwork(ExportFormat.html, dpi: dpi);
+
+  Future<void> exportPdf({double? dpi}) =>
+      _saveArtwork(ExportFormat.pdf, dpi: dpi);
+
+  Future<void> exportArtwork(
+    ExportFormat format, {
+    double? dpi,
+    ExportAction action = ExportAction.save,
+  }) async {
+    if (action == ExportAction.share) {
+      await shareArtwork(format, dpi: dpi);
+    } else {
+      await _saveArtwork(format, dpi: dpi);
     }
   }
 
@@ -2636,6 +2815,7 @@ class StudioController extends ChangeNotifier {
   void dispose() {
     _toastTimer?.cancel();
     _autosaveTimer?.cancel();
+    settingsNotifier.dispose();
     canvasRepaint.dispose();
     super.dispose();
   }

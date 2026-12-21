@@ -20,6 +20,20 @@ import 'units.dart';
 
 enum ExportFormat { svg, pdf, png, jpg, json, html }
 
+enum ExportAction { save, share }
+
+class _ExportPayload {
+  const _ExportPayload({
+    required this.bytes,
+    required this.filename,
+    required this.mimeType,
+  });
+
+  final Uint8List bytes;
+  final String filename;
+  final String mimeType;
+}
+
 class LoadedImageAsset {
   const LoadedImageAsset({
     required this.src,
@@ -146,28 +160,101 @@ class ProjectFileService {
     );
   }
 
-  Future<void> exportDocumentAsJson(VectorDocument doc) async {
-    final bytes = Uint8List.fromList(
-      utf8.encode(const JsonEncoder.withIndent('  ').convert(doc.toJson())),
+  Future<bool> _saveBytes(Uint8List bytes, String filename, String mime) async {
+    final uri = await FilePicker.saveFile(
+      dialogTitle: 'Save $filename',
+      fileName: filename,
+      bytes: bytes,
+      mimeType: mime,
     );
-    await _shareBytes(
-      bytes,
-      _safeName(doc.name, '.kromia.json'),
-      'application/json',
-    );
+    return uri != null;
   }
+
+  Future<_ExportPayload> _buildExportPayload(
+    VectorDocument doc,
+    ExportFormat format, {
+    double? exportDpi,
+  }) async {
+    switch (format) {
+      case ExportFormat.json:
+        return _ExportPayload(
+          bytes: Uint8List.fromList(
+            utf8.encode(const JsonEncoder.withIndent('  ').convert(doc.toJson())),
+          ),
+          filename: _safeName(doc.name, '.kromia.json'),
+          mimeType: 'application/json',
+        );
+      case ExportFormat.svg:
+        return _ExportPayload(
+          bytes: Uint8List.fromList(
+            utf8.encode(serializeDocumentToSvg(doc, exportDpi: exportDpi)),
+          ),
+          filename: _safeName(doc.name, '.svg'),
+          mimeType: 'image/svg+xml',
+        );
+      case ExportFormat.png:
+        return _ExportPayload(
+          bytes: await renderDocumentToPngBytes(doc, exportDpi: exportDpi),
+          filename: _safeName(doc.name, '.png'),
+          mimeType: 'image/png',
+        );
+      case ExportFormat.jpg:
+        return _ExportPayload(
+          bytes: await renderDocumentToJpgBytes(doc, exportDpi: exportDpi),
+          filename: _safeName(doc.name, '.jpg'),
+          mimeType: 'image/jpeg',
+        );
+      case ExportFormat.html:
+        return _ExportPayload(
+          bytes: Uint8List.fromList(
+            utf8.encode(serializeDocumentToHtml(doc, exportDpi: exportDpi)),
+          ),
+          filename: _safeName(doc.name, '.html'),
+          mimeType: 'text/html',
+        );
+      case ExportFormat.pdf:
+        return _ExportPayload(
+          bytes: await renderDocumentToPdfBytes(doc, exportDpi: exportDpi),
+          filename: _safeName(doc.name, '.pdf'),
+          mimeType: 'application/pdf',
+        );
+    }
+  }
+
+  Future<bool> saveDocument(
+    VectorDocument doc,
+    ExportFormat format, {
+    double? exportDpi,
+  }) async {
+    final payload = await _buildExportPayload(
+      doc,
+      format,
+      exportDpi: exportDpi,
+    );
+    return _saveBytes(payload.bytes, payload.filename, payload.mimeType);
+  }
+
+  Future<void> shareDocument(
+    VectorDocument doc,
+    ExportFormat format, {
+    double? exportDpi,
+  }) async {
+    final payload = await _buildExportPayload(
+      doc,
+      format,
+      exportDpi: exportDpi,
+    );
+    await _shareBytes(payload.bytes, payload.filename, payload.mimeType);
+  }
+
+  Future<void> exportDocumentAsJson(VectorDocument doc) =>
+      shareDocument(doc, ExportFormat.json);
 
   Future<void> exportDocumentAsSvg(
     VectorDocument doc, {
     double? exportDpi,
-  }) async {
-    final svg = serializeDocumentToSvg(doc, exportDpi: exportDpi);
-    await _shareBytes(
-      Uint8List.fromList(utf8.encode(svg)),
-      _safeName(doc.name, '.svg'),
-      'image/svg+xml',
-    );
-  }
+  }) =>
+      shareDocument(doc, ExportFormat.svg, exportDpi: exportDpi);
 
   Future<ui.Image> _renderDocumentImage(
     VectorDocument doc, {
@@ -290,45 +377,24 @@ class ProjectFileService {
   Future<void> exportDocumentAsPng(
     VectorDocument doc, {
     double? exportDpi,
-  }) async {
-    final bytes = await renderDocumentToPngBytes(
-      doc,
-      exportDpi: exportDpi,
-    );
-    await _shareBytes(bytes, _safeName(doc.name, '.png'), 'image/png');
-  }
+  }) =>
+      shareDocument(doc, ExportFormat.png, exportDpi: exportDpi);
 
   Future<void> exportDocumentAsJpg(
     VectorDocument doc, {
     double? exportDpi,
-  }) async {
-    final bytes = await renderDocumentToJpgBytes(
-      doc,
-      exportDpi: exportDpi,
-    );
-    await _shareBytes(bytes, _safeName(doc.name, '.jpg'), 'image/jpeg');
-  }
+  }) =>
+      shareDocument(doc, ExportFormat.jpg, exportDpi: exportDpi);
 
   Future<void> exportDocumentAsHtml(
     VectorDocument doc, {
     double? exportDpi,
-  }) async {
-    final html = serializeDocumentToHtml(doc, exportDpi: exportDpi);
-    await _shareBytes(
-      Uint8List.fromList(utf8.encode(html)),
-      _safeName(doc.name, '.html'),
-      'text/html',
-    );
-  }
+  }) =>
+      shareDocument(doc, ExportFormat.html, exportDpi: exportDpi);
 
   Future<void> exportDocumentAsPdf(
     VectorDocument doc, {
     double? exportDpi,
-  }) async {
-    final bytes = await renderDocumentToPdfBytes(
-      doc,
-      exportDpi: exportDpi,
-    );
-    await _shareBytes(bytes, _safeName(doc.name, '.pdf'), 'application/pdf');
-  }
+  }) =>
+      shareDocument(doc, ExportFormat.pdf, exportDpi: exportDpi);
 }

@@ -10,6 +10,7 @@ import 'package:flutter/gestures.dart'
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'app_palette.dart';
 
 import '../core/brush_engine.dart';
 import '../core/geometry.dart';
@@ -72,10 +73,10 @@ class _StudioCanvasState extends State<StudioCanvas> {
   _DragKind _dragKind = _DragKind.none;
   int? _activePointer;
   Offset _startScreen = Offset.zero;
-  Point _startWorld = const Point(0, 0);
+  Point _startWorld = Point(0, 0);
   late ViewportState _startViewport;
   List<VectorObject> _initialObjects = [];
-  BoundingBox _initialBounds = const BoundingBox(0, 0, 1, 1);
+  BoundingBox _initialBounds = BoundingBox(0, 0, 1, 1);
   String? _activeObjId;
   String? _activeNodeId;
   bool _handleIn = false;
@@ -137,7 +138,7 @@ class _StudioCanvasState extends State<StudioCanvas> {
 
   void _armTouchPulse(Offset local) {
     _pulseTimer?.cancel();
-    _pulseTimer = Timer(const Duration(milliseconds: 140), () {
+    _pulseTimer = Timer(Duration(milliseconds: 140), () {
       _pulseTimer = null;
       if (!mounted) return;
       if (_pointers.length != 1) return;
@@ -376,7 +377,7 @@ class _StudioCanvasState extends State<StudioCanvas> {
           y1: vertical ? spanStart : snapped,
           x2: vertical ? snapped : spanEnd,
           y2: vertical ? spanEnd : snapped,
-          anchorPoints: const [],
+          anchorPoints: [],
           label: 'Guide',
         ),
       ];
@@ -425,7 +426,7 @@ class _StudioCanvasState extends State<StudioCanvas> {
     }
 
     if (c.showRulers) {
-      const rulerThickness = 22.0;
+      final rulerThickness = 22.0;
       final rulerLocal = e.localPosition;
       final fromTop = rulerLocal.dy <= rulerThickness &&
           rulerLocal.dx > rulerThickness;
@@ -496,7 +497,7 @@ class _StudioCanvasState extends State<StudioCanvas> {
     _longPressStartLocal = e.localPosition;
     final pressPointer = e.pointer;
     final pressLocal = e.localPosition;
-    _longPressTimer = Timer(const Duration(milliseconds: 460), () {
+    _longPressTimer = Timer(Duration(milliseconds: 460), () {
       _longPressTimer = null;
       if (!mounted) return;
       if (!_pointers.containsKey(pressPointer) || _pointers.length != 1) return;
@@ -1036,8 +1037,8 @@ class _StudioCanvasState extends State<StudioCanvas> {
         if (n.mode == NodeHandleMode.smooth) {
           final existing = _handleIn ? n.outHandle : n.inHandle;
           if (existing != null) {
-            final existingLen = existing.distanceTo(const Point(0, 0));
-            final len = vec.distanceTo(const Point(0, 0));
+            final existingLen = existing.distanceTo(Point(0, 0));
+            final len = vec.distanceTo(Point(0, 0));
             final safeLen = len == 0 ? 1.0 : len;
             final adjusted = Point(
               -vec.x / safeLen * existingLen,
@@ -1647,7 +1648,7 @@ class _StudioCanvasState extends State<StudioCanvas> {
       return KeyEventResult.handled;
     }
     if (!ctrl) {
-      const map = {
+      final map = {
         'v': ToolId.select,
         'a': ToolId.node,
         'p': ToolId.pen,
@@ -1725,7 +1726,7 @@ class _StudioCanvasState extends State<StudioCanvas> {
                     Positioned.fill(
                       child: IgnorePointer(
                         child: CustomPaint(
-                          key: const ValueKey('ruler-guides-overlay'),
+                          key: ValueKey('ruler-guides-overlay'),
                           painter: _RulerGuidesPainter(
                             controller: c,
                             guideVertical: _guideVertical,
@@ -1747,7 +1748,7 @@ class _StudioCanvasState extends State<StudioCanvas> {
                     Positioned(
                       left: _pulseLocal!.dx - kTouchPulseDiameter / 2,
                       top: _pulseLocal!.dy - kTouchPulseDiameter / 2,
-                      child: const TouchPulseIndicator(),
+                      child: TouchPulseIndicator(),
                     ),
                 ],
               ),
@@ -1798,7 +1799,7 @@ class _CanvasPainter extends CustomPainter {
     final invZ = 1 / vp.zoom;
     canvas.drawRect(
       Offset.zero & size,
-      Paint()..color = const Color(0xFF111317),
+      Paint()..color = KromiaPalette.adapt(Color(0xFF111317)),
     );
 
     canvas.save();
@@ -1810,7 +1811,7 @@ class _CanvasPainter extends CustomPainter {
     canvas.drawRect(
       Rect.fromLTWH(6 * invZ, 10 * invZ, artboard.width, artboard.height),
       Paint()
-        ..color = const Color(0x73000000)
+        ..color = KromiaPalette.adapt(Color(0x73000000))
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, 8 * invZ),
     );
     if (artboard.transparentBackground) {
@@ -1826,7 +1827,7 @@ class _CanvasPainter extends CustomPainter {
 
     if (controller.showGrid) {
       final paint = Paint()
-        ..color = const Color(0x33A8B4C8)
+        ..color = KromiaPalette.adapt(Color(0x33A8B4C8))
         ..strokeWidth = 1 * invZ;
       for (var x = 0.0; x <= artboard.width; x += controller.gridSize) {
         canvas.drawLine(Offset(x, 0), Offset(x, artboard.height), paint);
@@ -1841,7 +1842,7 @@ class _CanvasPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5 * invZ
-        ..color = const Color(0x29FFFFFF),
+        ..color = KromiaPalette.adapt(Color(0x29FFFFFF)),
     );
 
     // Pen draft
@@ -1872,7 +1873,7 @@ class _CanvasPainter extends CustomPainter {
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.5 * invZ
-            ..color = const Color(0xFF7DA2FF),
+            ..color = KromiaPalette.adapt(Color(0xFF7DA2FF)),
         );
         final first = penDraft.nodes.first;
         if (penDraft.closingHover) {
@@ -1882,7 +1883,7 @@ class _CanvasPainter extends CustomPainter {
             Paint()
               ..style = PaintingStyle.stroke
               ..strokeWidth = 2 * invZ
-              ..color = const Color(0xFF38BDF8),
+              ..color = KromiaPalette.adapt(Color(0xFF38BDF8)),
           );
         }
       } else {
@@ -1896,14 +1897,14 @@ class _CanvasPainter extends CustomPainter {
       }
       for (final node in penDraft.nodes) {
         final r = 4 * invZ;
-        canvas.drawCircle(Offset(node.x, node.y), r, Paint()..color = Colors.white);
+        canvas.drawCircle(Offset(node.x, node.y), r, Paint()..color = KromiaPalette.onAccent);
         canvas.drawCircle(
           Offset(node.x, node.y),
           r,
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.5 * invZ
-            ..color = const Color(0xFF4F7DF3),
+            ..color = KromiaPalette.adapt(Color(0xFF4F7DF3)),
         );
       }
     }
@@ -1949,7 +1950,7 @@ class _CanvasPainter extends CustomPainter {
       final outline = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.25 * invZ
-        ..color = const Color(0xFF4F7DF3);
+        ..color = KromiaPalette.adapt(Color(0xFF4F7DF3));
       canvas.drawRect(
         Rect.fromLTWH(bounds.x, bounds.y, bounds.width, bounds.height),
         outline,
@@ -1972,14 +1973,14 @@ class _CanvasPainter extends CustomPainter {
           final rect = Rect.fromLTWH(pos.x - hs, pos.y - hs, handleSize, handleSize);
           canvas.drawRRect(
             RRect.fromRectAndRadius(rect, Radius.circular(2 * invZ)),
-            Paint()..color = Colors.white,
+            Paint()..color = KromiaPalette.onAccent,
           );
           canvas.drawRRect(
             RRect.fromRectAndRadius(rect, Radius.circular(2 * invZ)),
             Paint()
               ..style = PaintingStyle.stroke
               ..strokeWidth = 1.5 * invZ
-              ..color = const Color(0xFF4F7DF3),
+              ..color = KromiaPalette.adapt(Color(0xFF4F7DF3)),
           );
         }
         final rotatePos = Point(bounds.centerX, bounds.y - 28 * invZ);
@@ -1991,7 +1992,7 @@ class _CanvasPainter extends CustomPainter {
         canvas.drawCircle(
           Offset(rotatePos.x, rotatePos.y),
           5 * invZ,
-          Paint()..color = const Color(0xFF4F7DF3),
+          Paint()..color = KromiaPalette.adapt(Color(0xFF4F7DF3)),
         );
       }
     }
@@ -2006,14 +2007,14 @@ class _CanvasPainter extends CustomPainter {
             Offset(node.x, node.y),
             Offset(h.x, h.y),
             Paint()
-              ..color = const Color(0x99FFFFFF)
+              ..color = KromiaPalette.adapt(Color(0x99FFFFFF))
               ..strokeWidth = 1 * invZ,
           );
           canvas.drawCircle(
             Offset(h.x, h.y),
             4.5 * invZ,
             Paint()
-              ..color = isSelected ? const Color(0xFF7DA2FF) : const Color(0xCCFFFFFF),
+              ..color = isSelected ? KromiaPalette.adapt(Color(0xFF7DA2FF)) : KromiaPalette.adapt(Color(0xCCFFFFFF)),
           );
         }
         if (node.outHandle != null) {
@@ -2022,20 +2023,20 @@ class _CanvasPainter extends CustomPainter {
             Offset(node.x, node.y),
             Offset(h.x, h.y),
             Paint()
-              ..color = const Color(0x99FFFFFF)
+              ..color = KromiaPalette.adapt(Color(0x99FFFFFF))
               ..strokeWidth = 1 * invZ,
           );
           canvas.drawCircle(
             Offset(h.x, h.y),
             4.5 * invZ,
             Paint()
-              ..color = isSelected ? const Color(0xFF7DA2FF) : const Color(0xCCFFFFFF),
+              ..color = isSelected ? KromiaPalette.adapt(Color(0xFF7DA2FF)) : KromiaPalette.adapt(Color(0xCCFFFFFF)),
           );
         }
         canvas.drawCircle(
           Offset(node.x, node.y),
           4.5 * invZ,
-          Paint()..color = isSelected ? const Color(0xFF4F7DF3) : Colors.white,
+          Paint()..color = isSelected ? KromiaPalette.adapt(Color(0xFF4F7DF3)) : KromiaPalette.onAccent,
         );
         canvas.drawCircle(
           Offset(node.x, node.y),
@@ -2043,7 +2044,7 @@ class _CanvasPainter extends CustomPainter {
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.5 * invZ
-            ..color = const Color(0xFF0F172A),
+            ..color = KromiaPalette.adapt(Color(0xFF0F172A)),
         );
       }
     }
@@ -2052,8 +2053,8 @@ class _CanvasPainter extends CustomPainter {
     for (final guide in guides) {
       final paint = Paint()
         ..color = guide.kind == SnapTargetKind.pageCenter
-            ? const Color(0xFFF472B6)
-            : const Color(0xFF38BDF8)
+            ? KromiaPalette.adapt(Color(0xFFF472B6))
+            : KromiaPalette.adapt(Color(0xFF38BDF8))
         ..strokeWidth = 1.25 * invZ;
       canvas.drawLine(
         Offset(guide.x1, guide.y1),
@@ -2074,14 +2075,14 @@ class _CanvasPainter extends CustomPainter {
       );
       canvas.drawRect(
         worldRect,
-        Paint()..color = const Color(0x224F7DF3),
+        Paint()..color = KromiaPalette.adapt(Color(0x224F7DF3)),
       );
       canvas.drawRect(
         worldRect,
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.25 * invZ
-          ..color = const Color(0xFF4F7DF3),
+          ..color = KromiaPalette.adapt(Color(0xFF4F7DF3)),
       );
     }
 
@@ -2110,10 +2111,10 @@ class _RulerGuidesPainter extends CustomPainter {
   final double? guidePreview;
   final String? draggingGuideId;
 
-  static const double rulerThickness = 22;
+  static final double rulerThickness = 22;
 
   double _niceStep(double zoom) {
-    const steps = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
+    final steps = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
     for (final step in steps) {
       if (step * zoom >= 52) return step.toDouble();
     }
@@ -2124,9 +2125,9 @@ class _RulerGuidesPainter extends CustomPainter {
     final painter = TextPainter(
       text: TextSpan(
         text: text,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 8,
-          color: Color(0xFFCBD5E1),
+          color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
           fontFamily: 'JetBrains Mono',
         ),
       ),
@@ -2141,21 +2142,21 @@ class _RulerGuidesPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final c = controller;
     final vp = c.viewport;
-    const t = rulerThickness;
+    final t = rulerThickness;
 
     if (c.showRulers) {
-      final panelPaint = Paint()..color = const Color(0xF2191C23);
+      final panelPaint = Paint()..color = KromiaPalette.adapt(Color(0xF2191C23));
       canvas.drawRect(Rect.fromLTWH(0, 0, size.width, t), panelPaint);
       canvas.drawRect(Rect.fromLTWH(0, 0, t, size.height), panelPaint);
       final borderPaint = Paint()
-        ..color = const Color(0x33FFFFFF)
+        ..color = KromiaPalette.adapt(Color(0x33FFFFFF))
         ..strokeWidth = 1;
       canvas.drawLine(Offset(t, 0), Offset(t, size.height), borderPaint);
       canvas.drawLine(Offset(0, t), Offset(size.width, t), borderPaint);
 
       final step = _niceStep(vp.zoom);
       final tickPaint = Paint()
-        ..color = const Color(0x66FFFFFF)
+        ..color = KromiaPalette.adapt(Color(0x66FFFFFF))
         ..strokeWidth = 1;
       final startXWorld =
           ((0 - vp.panX) / vp.zoom / step).floor() * step;
@@ -2178,12 +2179,12 @@ class _RulerGuidesPainter extends CustomPainter {
       }
       canvas.drawRect(
         Rect.fromLTWH(0, 0, t, t),
-        Paint()..color = const Color(0xFF4F7DF3),
+        Paint()..color = KromiaPalette.adapt(Color(0xFF4F7DF3)),
       );
     }
 
     final guidePaint = Paint()
-      ..color = const Color(0xFF22D3EE)
+      ..color = KromiaPalette.adapt(Color(0xFF22D3EE))
       ..strokeWidth = 1.2;
     for (final guide in c.doc.guides) {
       if (guide.id == draggingGuideId) continue;
@@ -2203,7 +2204,7 @@ class _RulerGuidesPainter extends CustomPainter {
     }
     if (guidePreview != null) {
       final previewPaint = Paint()
-        ..color = const Color(0xFF7DA2FF)
+        ..color = KromiaPalette.adapt(Color(0xFF7DA2FF))
         ..strokeWidth = 1.5;
       if (guideVertical) {
         final x = vp.panX + guidePreview! * vp.zoom;
@@ -2256,12 +2257,12 @@ class _GuideDeleteButton extends StatelessWidget {
               width: 20,
               height: 20,
               decoration: BoxDecoration(
-                color: const Color(0xF2191C23),
+                color: KromiaPalette.adapt(Color(0xF2191C23)),
                 shape: BoxShape.circle,
-                border: Border.all(color: const Color(0xFF22D3EE), width: 1.2),
-                boxShadow: const [
+                border: Border.all(color: KromiaPalette.adapt(Color(0xFF22D3EE)), width: 1.2),
+                boxShadow: [
                   BoxShadow(
-                    color: Color(0x66000000),
+                    color: KromiaPalette.adapt(Color(0x66000000)),
                     blurRadius: 6,
                     offset: Offset(0, 2),
                   ),
@@ -2270,7 +2271,7 @@ class _GuideDeleteButton extends StatelessWidget {
               child: Icon(
                 LucideIcons.x,
                 size: 12,
-                color: const Color(0xFF67E8F9),
+                color: KromiaPalette.adapt(Color(0xFF67E8F9)),
               ),
             ),
           ),

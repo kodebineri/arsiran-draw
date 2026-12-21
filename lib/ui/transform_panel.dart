@@ -1,14 +1,14 @@
 import 'package:material_ui/material_ui.dart';
+import 'app_palette.dart';
 
 import '../core/units.dart';
 import '../models/vector.dart';
 import '../state/studio_controller.dart';
 
-const _transformAccent = Color(0xFF4F7DF3);
-const _transformAccentSoft = Color(0xFF7DA2FF);
-const _transformMuted = Color(0xFF94A3B8);
-const _transformSlate300 = Color(0xFFCBD5E1);
-
+Color get _transformAccent => KromiaPalette.adapt(Color(0xFF4F7DF3));
+Color get _transformAccentSoft => KromiaPalette.adapt(Color(0xFF7DA2FF));
+Color get _transformMuted => KromiaPalette.adapt(Color(0xFF94A3B8));
+Color get _transformSlate300 => KromiaPalette.adapt(Color(0xFFCBD5E1));
 class PreciseTransformPanel extends StatelessWidget {
   const PreciseTransformPanel({super.key, required this.controller});
 
@@ -18,7 +18,7 @@ class PreciseTransformPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = controller;
     final bounds = c.selectedBounds;
-    if (bounds == null) return const SizedBox.shrink();
+    if (bounds == null) return SizedBox.shrink();
     final selectionKey = c.selectedObjectIds.join(',');
     final x = c.selectedAnchorX;
     final y = c.selectedAnchorY;
@@ -58,25 +58,25 @@ class PreciseTransformPanel extends StatelessWidget {
           children: [
             Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 10.5,
                 fontWeight: FontWeight.w600,
                 color: _transformMuted,
                 fontFamily: 'Plus Jakarta Sans',
               ),
             ),
-            const SizedBox(height: 4),
+            SizedBox(height: 4),
             TextFormField(
               key: ValueKey(
                 'transform-$valueKeySuffix-$selectionKey-$value-$suffix',
               ),
               initialValue: value,
-              keyboardType: const TextInputType.numberWithOptions(
+              keyboardType: TextInputType.numberWithOptions(
                 decimal: true,
                 signed: true,
               ),
               textInputAction: TextInputAction.done,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
                 color: _transformSlate300,
@@ -85,22 +85,22 @@ class PreciseTransformPanel extends StatelessWidget {
               decoration: InputDecoration(
                 isDense: true,
                 filled: true,
-                fillColor: const Color(0x14FFFFFF),
+                fillColor: KromiaPalette.adapt(Color(0x14FFFFFF)),
                 contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+                    EdgeInsets.symmetric(horizontal: 8, vertical: 9),
                 suffixText: suffix.isEmpty ? null : suffix,
-                suffixStyle: const TextStyle(
+                suffixStyle: TextStyle(
                   fontSize: 10.5,
                   color: _transformMuted,
                   fontFamily: 'JetBrains Mono',
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: Color(0x1FFFFFFF)),
+                  borderSide: BorderSide(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: _transformAccent),
+                  borderSide: BorderSide(color: _transformAccent),
                 ),
               ),
               onFieldSubmitted: (text) {
@@ -135,13 +135,13 @@ class PreciseTransformPanel extends StatelessWidget {
               height: 32,
               decoration: BoxDecoration(
                 color: active
-                    ? const Color(0x334F7DF3)
-                    : const Color(0x0DFFFFFF),
+                    ? KromiaPalette.adapt(Color(0x334F7DF3))
+                    : KromiaPalette.adapt(Color(0x0DFFFFFF)),
                 borderRadius: BorderRadius.circular(7),
                 border: Border.all(
                   color: active
                       ? _transformAccentSoft
-                      : const Color(0x1AFFFFFF),
+                      : KromiaPalette.adapt(Color(0x1AFFFFFF)),
                 ),
               ),
               child: Center(
@@ -153,7 +153,7 @@ class PreciseTransformPanel extends StatelessWidget {
                     border: Border.all(
                       color: active
                           ? _transformAccentSoft
-                          : const Color(0x66FFFFFF),
+                          : KromiaPalette.adapt(Color(0x66FFFFFF)),
                     ),
                   ),
                   child: Align(
@@ -162,7 +162,7 @@ class PreciseTransformPanel extends StatelessWidget {
                       width: 5,
                       height: 5,
                       decoration: BoxDecoration(
-                        color: active ? _transformAccentSoft : Colors.white,
+                        color: active ? _transformAccentSoft : KromiaPalette.white,
                         shape: BoxShape.circle,
                       ),
                     ),
@@ -176,19 +176,19 @@ class PreciseTransformPanel extends StatelessWidget {
     }
 
     return Container(
-      key: const ValueKey('precise-transform-panel'),
-      padding: const EdgeInsets.all(10),
+      key: ValueKey('precise-transform-panel'),
+      padding: EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: const Color(0x33000000),
+        color: KromiaPalette.adapt(Color(0x33000000)),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0x14FFFFFF)),
+        border: Border.all(color: KromiaPalette.adapt(Color(0x14FFFFFF))),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Precise Transform',
                   style: TextStyle(
@@ -201,7 +201,7 @@ class PreciseTransformPanel extends StatelessWidget {
               ),
               Text(
                 'Anchor: ${c.transformAnchor.name}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 10,
                   color: _transformMuted,
                   fontFamily: 'Plus Jakarta Sans',
@@ -209,7 +209,7 @@ class PreciseTransformPanel extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: 8),
           Row(
             children: [
               field(
@@ -221,7 +221,7 @@ class PreciseTransformPanel extends StatelessWidget {
                   x: pxFromUnit(v, lengthUnit, dpi: dpi),
                 ),
               ),
-              const SizedBox(width: 8),
+              SizedBox(width: 8),
               field(
                 valueKeySuffix: 'y',
                 label: 'Y',
@@ -233,7 +233,7 @@ class PreciseTransformPanel extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 7),
+          SizedBox(height: 7),
           Row(
             children: [
               field(
@@ -251,7 +251,7 @@ class PreciseTransformPanel extends StatelessWidget {
                   );
                 },
               ),
-              const SizedBox(width: 8),
+              SizedBox(width: 8),
               field(
                 valueKeySuffix: 'height',
                 label: 'Height',
@@ -269,7 +269,7 @@ class PreciseTransformPanel extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 7),
+          SizedBox(height: 7),
           Row(
             children: [
               field(
@@ -280,7 +280,7 @@ class PreciseTransformPanel extends StatelessWidget {
                 onChanged: (v) =>
                     c.setSelectedRotation(degreesFromAngle(v, rotationUnit)),
               ),
-              const SizedBox(width: 8),
+              SizedBox(width: 8),
               field(
                 valueKeySuffix: 'shear',
                 label: 'Shear',
@@ -291,8 +291,8 @@ class PreciseTransformPanel extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 9),
-          const Text(
+          SizedBox(height: 9),
+          Text(
             'Anchor Point',
             style: TextStyle(
               fontSize: 10.5,
@@ -301,10 +301,10 @@ class PreciseTransformPanel extends StatelessWidget {
               fontFamily: 'Plus Jakarta Sans',
             ),
           ),
-          const SizedBox(height: 5),
+          SizedBox(height: 5),
           Column(
             children: [
-              for (final row in const [
+              for (final row in [
                 [
                   TransformAnchor.topLeft,
                   TransformAnchor.topCenter,
@@ -324,18 +324,18 @@ class PreciseTransformPanel extends StatelessWidget {
                 Row(
                   children: [
                     anchorCell(row[0]),
-                    const SizedBox(width: 5),
+                    SizedBox(width: 5),
                     anchorCell(row[1]),
-                    const SizedBox(width: 5),
+                    SizedBox(width: 5),
                     anchorCell(row[2]),
                   ],
                 ),
-                if (row != const [
+                if (row != [
                   TransformAnchor.bottomLeft,
                   TransformAnchor.bottomCenter,
                   TransformAnchor.bottomRight,
                 ])
-                  const SizedBox(height: 5),
+                  SizedBox(height: 5),
               ],
             ],
           ),

@@ -3,15 +3,16 @@ import 'dart:typed_data';
 
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'app_palette.dart';
+import 'slider_batch_scope.dart';
 
 import '../models/vector.dart';
 import '../state/studio_controller.dart';
 
-const _fillAccent = Color(0xFF4F7DF3);
-const _fillAccentSoft = Color(0xFF7DA2FF);
-const _fillMuted = Color(0xFF94A3B8);
-const _fillSlate300 = Color(0xFFCBD5E1);
-
+Color get _fillAccent => KromiaPalette.adapt(Color(0xFF4F7DF3));
+Color get _fillAccentSoft => KromiaPalette.adapt(Color(0xFF7DA2FF));
+Color get _fillMuted => KromiaPalette.adapt(Color(0xFF94A3B8));
+Color get _fillSlate300 => KromiaPalette.adapt(Color(0xFFCBD5E1));
 Uint8List? _decodeDataUri(String src) {
   if (!src.startsWith('data:')) return null;
   final comma = src.indexOf(',');
@@ -59,12 +60,12 @@ class ImageFillControls extends StatelessWidget {
                 child: Container(
                   width: 36,
                   height: 36,
-                  color: const Color(0x22000000),
+                  color: KromiaPalette.adapt(Color(0x22000000)),
                   child: Builder(
                     builder: (context) {
                       final bytes = _decodeDataUri(src);
                       if (bytes == null) {
-                        return const Icon(
+                        return Icon(
                           LucideIcons.image,
                           size: 16,
                           color: _fillAccentSoft,
@@ -73,7 +74,7 @@ class ImageFillControls extends StatelessWidget {
                       return Image.memory(
                         bytes,
                         fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => const Icon(
+                        errorBuilder: (_, _, _) => Icon(
                           LucideIcons.image,
                           size: 16,
                           color: _fillAccentSoft,
@@ -83,8 +84,8 @@ class ImageFillControls extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-              const Expanded(
+              SizedBox(width: 8),
+              Expanded(
                 child: Text(
                   'Image Fill',
                   style: TextStyle(
@@ -96,7 +97,7 @@ class ImageFillControls extends StatelessWidget {
                 ),
               ),
               _MiniButton(
-                key: const ValueKey('fill-image-import'),
+                key: ValueKey('fill-image-import'),
                 icon: LucideIcons.imagePlus,
                 label: 'Replace',
                 onTap: c.importFillImage,
@@ -104,15 +105,15 @@ class ImageFillControls extends StatelessWidget {
             ],
           ),
           if (canUseSelected) ...[
-            const SizedBox(height: 6),
+            SizedBox(height: 6),
             _MiniButton(
-              key: const ValueKey('fill-image-use-selected'),
+              key: ValueKey('fill-image-use-selected'),
               icon: LucideIcons.image,
               label: 'Use Selected Image',
               onTap: c.useSelectedImageAsFill,
             ),
           ],
-          const SizedBox(height: 8),
+          SizedBox(height: 8),
           Row(
             children: [
               for (final mode in ImageFillMode.values) ...[
@@ -131,47 +132,49 @@ class ImageFillControls extends StatelessWidget {
                   ),
                 ),
                 if (mode != ImageFillMode.values.last)
-                  const SizedBox(width: 4),
+                  SizedBox(width: 4),
               ],
             ],
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: 8),
           _FillSlider(
-            sliderKey: const ValueKey('fill-image-scale'),
+            sliderKey: ValueKey('fill-image-scale'),
             label: 'Image Scale',
             value: style.fillImageScale.clamp(0.1, 4.0),
             min: 0.1,
             max: 4.0,
             display: '${style.fillImageScale.toStringAsFixed(style.fillImageScale < 10 ? 2 : 0)}x',
+            displayBuilder: (v) => '${v.toStringAsFixed(v < 10 ? 2 : 0)}x',
             onChanged: (v) => c.updateActiveStyle(fillImageScale: v),
           ),
           _FillSlider(
-            sliderKey: const ValueKey('fill-image-rotation'),
+            sliderKey: ValueKey('fill-image-rotation'),
             label: 'Image Rotation',
             value: style.fillImageRotation.clamp(0.0, 360.0),
             min: 0,
             max: 360,
             display: '${style.fillImageRotation.round()}°',
+            displayBuilder: (v) => '${v.round()}°',
             onChanged: (v) => c.updateActiveStyle(fillImageRotation: v),
           ),
         ] else ...[
           _MiniButton(
-            key: const ValueKey('fill-image-import'),
+            key: ValueKey('fill-image-import'),
             icon: LucideIcons.imagePlus,
             label: 'Import Image Fill',
             onTap: c.importFillImage,
           ),
           if (canUseSelected) ...[
-            const SizedBox(height: 6),
+            SizedBox(height: 6),
             _MiniButton(
-              key: const ValueKey('fill-image-use-selected'),
+              key: ValueKey('fill-image-use-selected'),
               icon: LucideIcons.image,
               label: 'Use Selected Image',
               onTap: c.useSelectedImageAsFill,
             ),
           ],
-          const SizedBox(height: 6),
-          const Text(
+          SizedBox(height: 6),
+          Text(
             'Choose an image to use as a tile, cover, fit, or stretched shape fill.',
             style: TextStyle(
               fontSize: 10,
@@ -205,24 +208,24 @@ class _MiniButton extends StatelessWidget {
       borderRadius: BorderRadius.circular(10),
       child: Container(
         height: 34,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        padding: EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
-          color: const Color(0x1F4F7DF3),
+          color: KromiaPalette.adapt(Color(0x1F4F7DF3)),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0x4D4F7DF3)),
+          border: Border.all(color: KromiaPalette.adapt(Color(0x4D4F7DF3))),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(icon, size: 14, color: _fillAccentSoft),
-            const SizedBox(width: 6),
+            SizedBox(width: 6),
             Flexible(
               child: Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
                   color: _fillAccentSoft,
@@ -258,10 +261,10 @@ class _ModeChip extends StatelessWidget {
         height: 30,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: active ? _fillAccent : const Color(0x14FFFFFF),
+          color: active ? _fillAccent : KromiaPalette.adapt(Color(0x14FFFFFF)),
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
-            color: active ? _fillAccent : const Color(0x1FFFFFFF),
+            color: active ? _fillAccent : KromiaPalette.adapt(Color(0x1FFFFFFF)),
           ),
         ),
         child: Text(
@@ -271,7 +274,7 @@ class _ModeChip extends StatelessWidget {
           style: TextStyle(
             fontSize: 10,
             fontWeight: FontWeight.w600,
-            color: active ? Colors.white : _fillSlate300,
+            color: active ? KromiaPalette.onAccent : _fillSlate300,
             fontFamily: 'Plus Jakarta Sans',
           ),
         ),
@@ -280,7 +283,7 @@ class _ModeChip extends StatelessWidget {
   }
 }
 
-class _FillSlider extends StatelessWidget {
+class _FillSlider extends StatefulWidget {
   const _FillSlider({
     required this.sliderKey,
     required this.label,
@@ -289,6 +292,7 @@ class _FillSlider extends StatelessWidget {
     required this.max,
     required this.display,
     required this.onChanged,
+    this.displayBuilder,
   });
 
   final Key sliderKey;
@@ -297,10 +301,46 @@ class _FillSlider extends StatelessWidget {
   final double min;
   final double max;
   final String display;
+  final String Function(double value)? displayBuilder;
   final ValueChanged<double> onChanged;
 
   @override
+  State<_FillSlider> createState() => _FillSliderState();
+}
+
+class _FillSliderState extends State<_FillSlider> {
+  double? _preview;
+
+  void _handleDrag(double? value) {
+    if (!mounted) return;
+    if (value == null) {
+      if (_preview != null) setState(() => _preview = null);
+    } else {
+      setState(() => _preview = value);
+    }
+  }
+
+  String _displayFor(double value) {
+    final builder = widget.displayBuilder;
+    if (builder != null) return builder(value);
+    final template = widget.display.trim();
+    final match = RegExp(
+      r'^\s*-?\d+(?:\.(\d+))?\s*([^\d\s]*)\s*$',
+    ).firstMatch(template);
+    if (match != null) {
+      final decimals = match.group(1)?.length ?? 0;
+      final suffix = match.group(2) ?? '';
+      if (suffix == '%') return '${(value * 100).round()}%';
+      if (suffix == 'px') return '${value.round()}px';
+      if (decimals > 0) return '${value.toStringAsFixed(decimals)}$suffix';
+      return '${value.round()}$suffix';
+    }
+    return widget.display;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final shownValue = _preview ?? widget.value;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -308,8 +348,8 @@ class _FillSlider extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                label,
-                style: const TextStyle(
+                widget.label,
+                style: TextStyle(
                   fontSize: 11,
                   color: _fillMuted,
                   fontFamily: 'Plus Jakarta Sans',
@@ -317,8 +357,8 @@ class _FillSlider extends StatelessWidget {
               ),
             ),
             Text(
-              display,
-              style: const TextStyle(
+              _displayFor(shownValue),
+              style: TextStyle(
                 fontSize: 11,
                 color: _fillSlate300,
                 fontFamily: 'JetBrains Mono',
@@ -332,17 +372,18 @@ class _FillSlider extends StatelessWidget {
             data: SliderTheme.of(context).copyWith(
               trackHeight: 3,
               activeTrackColor: _fillAccent,
-              inactiveTrackColor: const Color(0x33FFFFFF),
-              thumbColor: Colors.white,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+              inactiveTrackColor: KromiaPalette.adapt(Color(0x33FFFFFF)),
+              thumbColor: KromiaPalette.white,
+              thumbShape: RoundSliderThumbShape(enabledThumbRadius: 6),
+              overlayShape: RoundSliderOverlayShape(overlayRadius: 12),
             ),
-            child: Slider(
-              key: sliderKey,
-              value: value,
-              min: min,
-              max: max,
-              onChanged: onChanged,
+            child: BatchedSlider(
+              sliderKey: widget.sliderKey,
+              value: widget.value,
+              min: widget.min,
+              max: widget.max,
+              onDragValueChanged: _handleDrag,
+              onChanged: widget.onChanged,
             ),
           ),
         ),

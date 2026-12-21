@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'app_palette.dart';
 
 const double kTouchPulseDiameter = 68;
 
@@ -20,7 +21,7 @@ class _TouchPulseIndicatorState extends State<TouchPulseIndicator>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 900),
+    duration: Duration(milliseconds: 900),
   )..repeat();
 
   @override
@@ -56,7 +57,7 @@ class _TouchPulsePainter extends CustomPainter {
     canvas.drawCircle(
       center,
       maxRadius,
-      Paint()..color = const Color(0x1F4F7DF3),
+      Paint()..color = KromiaPalette.adapt(Color(0x1F4F7DF3)),
     );
 
     // Two staggered expanding rings.
@@ -83,12 +84,12 @@ class _TouchPulsePainter extends CustomPainter {
     canvas.drawCircle(
       center,
       15,
-      Paint()..color = const Color(0x334F7DF3),
+      Paint()..color = KromiaPalette.adapt(Color(0x334F7DF3)),
     );
     canvas.drawCircle(
       center,
       7,
-      Paint()..color = const Color(0xFF7DA2FF),
+      Paint()..color = KromiaPalette.adapt(Color(0xFF7DA2FF)),
     );
     canvas.drawCircle(
       center,
@@ -96,7 +97,7 @@ class _TouchPulsePainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5
-        ..color = const Color(0xCCFFFFFF),
+        ..color = KromiaPalette.adapt(Color(0xCCFFFFFF)),
     );
   }
 

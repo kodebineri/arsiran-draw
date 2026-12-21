@@ -1,18 +1,18 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'app_palette.dart';
 
 import '../core/units.dart';
 import '../models/vector.dart';
 import '../state/studio_controller.dart';
 import 'artboard_limit_dialog.dart';
+import 'glass_surface.dart';
 import 'rename_dialog.dart';
 
-const _panel = Color(0xFF191C23);
-const _accent = Color(0xFF4F7DF3);
-const _accentSoft = Color(0xFF7DA2FF);
-const _muted = Color(0xFF94A3B8);
-const _slate300 = Color(0xFFCBD5E1);
-
+Color get _accent => KromiaPalette.adapt(Color(0xFF4F7DF3));
+Color get _accentSoft => KromiaPalette.adapt(Color(0xFF7DA2FF));
+Color get _muted => KromiaPalette.adapt(Color(0xFF94A3B8));
+Color get _slate300 => KromiaPalette.adapt(Color(0xFFCBD5E1));
 class PageNavigator extends StatelessWidget {
   const PageNavigator({super.key, required this.controller});
 
@@ -26,60 +26,65 @@ class PageNavigator extends StatelessWidget {
     final pageNumber = index + 1;
     final activeName =
         c.doc.pages.isNotEmpty ? c.doc.pages[index].name : 'Page $pageNumber';
-    return Container(
+    return GlassSurface(
       height: 40,
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: const Color(0xF2191C23),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0x26FFFFFF)),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x66000000),
-            blurRadius: 14,
-            offset: Offset(0, 5),
-          ),
-        ],
+      padding: EdgeInsets.all(3),
+      color: KromiaPalette.adapt(Color(0xF2191C23)),
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(
+        color: KromiaPalette.adapt(
+          KromiaPalette.isLiquid
+              ? Color(0x66FFFFFF)
+              : Color(0x26FFFFFF),
+        ),
       ),
+      boxShadow: [
+        BoxShadow(
+          color: KromiaPalette.adapt(Color(0x66000000)),
+          blurRadius: 14,
+          offset: Offset(0, 5),
+        ),
+      ],
+      blurSigma: 18,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           _PageNavIcon(
-            key: const ValueKey('page-prev'),
+            key: ValueKey('page-prev'),
             icon: LucideIcons.chevronLeft,
             tooltip: 'Previous page',
             enabled: index > 0,
             onTap: c.selectPreviousPage,
           ),
           InkWell(
-            key: const ValueKey('page-overview-button'),
+            key: ValueKey('page-overview-button'),
             onTap: () => showPagesDialog(context, c),
             borderRadius: BorderRadius.circular(8),
             child: Container(
               height: 32,
-              padding: const EdgeInsets.symmetric(horizontal: 9),
+              padding: EdgeInsets.symmetric(horizontal: 9),
               alignment: Alignment.center,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(
+                  Icon(
                     LucideIcons.files,
                     size: 13,
                     color: _accentSoft,
                   ),
-                  const SizedBox(width: 5),
+                  SizedBox(width: 5),
                   ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 130),
+                    constraints: BoxConstraints(maxWidth: 130),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           activeName,
-                          key: const ValueKey('page-active-name'),
+                          key: ValueKey('page-active-name'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w600,
                             color: _slate300,
@@ -91,7 +96,7 @@ class PageNavigator extends StatelessWidget {
                           'Page $pageNumber / $total',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 8.5,
                             color: _muted,
                             height: 1.1,
@@ -106,15 +111,15 @@ class PageNavigator extends StatelessWidget {
             ),
           ),
           _PageNavIcon(
-            key: const ValueKey('page-next'),
+            key: ValueKey('page-next'),
             icon: LucideIcons.chevronRight,
             tooltip: 'Next page',
             enabled: index < total - 1,
             onTap: c.selectNextPage,
           ),
-          const SizedBox(width: 2),
+          SizedBox(width: 2),
           _PageNavIcon(
-            key: const ValueKey('new-page-button'),
+            key: ValueKey('new-page-button'),
             icon: LucideIcons.plus,
             tooltip: 'New page',
             highlighted: true,
@@ -162,7 +167,7 @@ class _PageNavIcon extends StatelessWidget {
             child: Icon(
               icon,
               size: 15,
-              color: highlighted ? Colors.white : _slate300,
+              color: highlighted ? KromiaPalette.onAccent : _slate300,
             ),
           ),
         ),
@@ -172,7 +177,7 @@ class _PageNavIcon extends StatelessWidget {
 }
 
 class _NewPageSpec {
-  const _NewPageSpec({
+  _NewPageSpec({
     required this.name,
     required this.width,
     required this.height,
@@ -310,14 +315,14 @@ class _NewPageDialogState extends State<_NewPageDialog> {
       children: [
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 11.5,
             fontWeight: FontWeight.w600,
             color: _slate300,
             fontFamily: 'Plus Jakarta Sans',
           ),
         ),
-        const SizedBox(height: 6),
+        SizedBox(height: 6),
         TextField(
           key: fieldKey,
           controller: controller,
@@ -328,29 +333,29 @@ class _NewPageDialogState extends State<_NewPageDialog> {
           onSubmitted: (_) => _create(),
           style: TextStyle(
             fontSize: 13,
-            color: Colors.white,
+            color: KromiaPalette.white,
             fontFamily: numeric ? 'JetBrains Mono' : 'Plus Jakarta Sans',
           ),
           decoration: InputDecoration(
             filled: true,
-            fillColor: const Color(0x4D000000),
+            fillColor: KromiaPalette.adapt(Color(0x4D000000)),
             helperText: helper,
-            helperStyle: const TextStyle(
+            helperStyle: TextStyle(
               fontSize: 10.5,
               color: _muted,
               fontFamily: 'Plus Jakarta Sans',
             ),
-            contentPadding: const EdgeInsets.symmetric(
+            contentPadding: EdgeInsets.symmetric(
               horizontal: 12,
               vertical: 11,
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: Color(0x1FFFFFFF)),
+              borderSide: BorderSide(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: _accent),
+              borderSide: BorderSide(color: _accent),
             ),
           ),
         ),
@@ -366,15 +371,16 @@ class _NewPageDialogState extends State<_NewPageDialog> {
         ? 'Enter valid dimensions'
         : '${pxW.round()} × ${pxH.round()} px';
     return AlertDialog(
-      backgroundColor: _panel,
+      backgroundColor: KromiaPalette.dialogSurface,
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: Color(0x1FFFFFFF)),
+        side: BorderSide(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
       ),
-      title: const Text(
+      title: Text(
         'New Page',
         style: TextStyle(
-          color: Colors.white,
+          color: KromiaPalette.white,
           fontSize: 16,
           fontWeight: FontWeight.w600,
           fontFamily: 'Plus Jakarta Sans',
@@ -390,35 +396,35 @@ class _NewPageDialogState extends State<_NewPageDialog> {
               _field(
                 label: 'Page Name',
                 controller: _nameController,
-                fieldKey: const ValueKey('new-page-name-field'),
+                fieldKey: ValueKey('new-page-name-field'),
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(
                     child: _field(
                       label: 'Width (${_unit.label})',
                       controller: _widthController,
-                      fieldKey: const ValueKey('new-page-width-field'),
+                      fieldKey: ValueKey('new-page-width-field'),
                       numeric: true,
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  SizedBox(width: 10),
                   Expanded(
                     child: _field(
                       label: 'Height (${_unit.label})',
                       controller: _heightController,
-                      fieldKey: const ValueKey('new-page-height-field'),
+                      fieldKey: ValueKey('new-page-height-field'),
                       numeric: true,
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
               Text(
                 'Default size matches the current page. '
                 'Uses current background and DPI · $summary',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 10.5,
                   color: _muted,
                   height: 1.35,
@@ -426,13 +432,13 @@ class _NewPageDialogState extends State<_NewPageDialog> {
                 ),
               ),
               if (_error != null) ...[
-                const SizedBox(height: 8),
+                SizedBox(height: 8),
                 Text(
                   _error!,
-                  key: const ValueKey('new-page-error'),
-                  style: const TextStyle(
+                  key: ValueKey('new-page-error'),
+                  style: TextStyle(
                     fontSize: 11,
-                    color: Color(0xFFFDA4AF),
+                    color: KromiaPalette.adapt(Color(0xFFFDA4AF)),
                     fontFamily: 'Plus Jakarta Sans',
                   ),
                 ),
@@ -450,19 +456,19 @@ class _NewPageDialogState extends State<_NewPageDialog> {
               borderRadius: BorderRadius.circular(10),
             ),
           ),
-          child: const Text('Cancel'),
+          child: Text('Cancel'),
         ),
         FilledButton(
-          key: const ValueKey('new-page-create-button'),
+          key: ValueKey('new-page-create-button'),
           onPressed: () => _create(),
           style: FilledButton.styleFrom(
             backgroundColor: _accent,
-            foregroundColor: Colors.white,
+            foregroundColor: KromiaPalette.onAccent,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
           ),
-          child: const Text('Create Page'),
+          child: Text('Create Page'),
         ),
       ],
     );
@@ -497,15 +503,16 @@ class _PagesDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: _panel,
+      backgroundColor: KromiaPalette.dialogSurface,
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: Color(0x1FFFFFFF)),
+        side: BorderSide(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
       ),
-      title: const Text(
+      title: Text(
         'Pages',
         style: TextStyle(
-          color: Colors.white,
+          color: KromiaPalette.white,
           fontSize: 16,
           fontWeight: FontWeight.w600,
           fontFamily: 'Plus Jakarta Sans',
@@ -524,7 +531,7 @@ class _PagesDialog extends StatelessWidget {
                 children: [
                   for (var index = 0; index < pages.length; index++)
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
+                      padding: EdgeInsets.only(bottom: 8),
                       child: _PageRow(
                         key: ValueKey('page-row-${pages[index].id}'),
                         page: pages[index],
@@ -554,7 +561,7 @@ class _PagesDialog extends StatelessWidget {
               borderRadius: BorderRadius.circular(10),
             ),
           ),
-          child: const Text('Close'),
+          child: Text('Close'),
         ),
       ],
     );
@@ -587,12 +594,12 @@ class _PageRow extends StatelessWidget {
       onTap: onSelect,
       borderRadius: BorderRadius.circular(10),
       child: Container(
-        padding: const EdgeInsets.all(10),
+        padding: EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: active ? const Color(0x334F7DF3) : const Color(0x40000000),
+          color: active ? KromiaPalette.adapt(Color(0x334F7DF3)) : KromiaPalette.adapt(Color(0x40000000)),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: active ? _accentSoft : const Color(0x1FFFFFFF),
+            color: active ? _accentSoft : KromiaPalette.adapt(Color(0x1FFFFFFF)),
           ),
         ),
         child: Row(
@@ -602,20 +609,20 @@ class _PageRow extends StatelessWidget {
               height: 34,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: active ? _accent : const Color(0x14FFFFFF),
+                color: active ? _accent : KromiaPalette.adapt(Color(0x14FFFFFF)),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
                 '${index + 1}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: Colors.white,
+                  color: active ? KromiaPalette.onAccent : KromiaPalette.white,
                   fontFamily: 'JetBrains Mono',
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -624,17 +631,17 @@ class _PageRow extends StatelessWidget {
                     page.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
                       color: _slate300,
                       fontFamily: 'Plus Jakarta Sans',
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  SizedBox(height: 2),
                   Text(
                     formatPhysicalDimensions(page.artboard),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 10,
                       color: _muted,
                       fontFamily: 'JetBrains Mono',
@@ -692,16 +699,16 @@ class _PageRowButton extends StatelessWidget {
           child: Container(
             width: 28,
             height: 28,
-            margin: const EdgeInsets.only(left: 4),
+            margin: EdgeInsets.only(left: 4),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: danger ? const Color(0x26F43F5E) : const Color(0x14FFFFFF),
+              color: danger ? KromiaPalette.adapt(Color(0x26F43F5E)) : KromiaPalette.adapt(Color(0x14FFFFFF)),
               borderRadius: BorderRadius.circular(7),
             ),
             child: Icon(
               icon,
               size: 13,
-              color: danger ? const Color(0xFFFDA4AF) : _slate300,
+              color: danger ? KromiaPalette.adapt(Color(0xFFFDA4AF)) : _slate300,
             ),
           ),
         ),

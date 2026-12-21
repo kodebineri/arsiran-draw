@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'app_palette.dart';
 
 import '../core/color_palette.dart';
 import '../core/ids.dart';
@@ -10,13 +11,11 @@ import '../models/vector.dart';
 import '../state/studio_controller.dart';
 import 'rename_dialog.dart';
 
-const _panel = Color(0xFF191C23);
-const _accent = Color(0xFF4F7DF3);
-const _accentSoft = Color(0xFF7DA2FF);
-const _muted = Color(0xFF94A3B8);
-const _slate300 = Color(0xFFCBD5E1);
-
-const List<PalettePreset> _creatorPresets = [
+Color get _accent => KromiaPalette.adapt(Color(0xFF4F7DF3));
+Color get _accentSoft => KromiaPalette.adapt(Color(0xFF7DA2FF));
+Color get _muted => KromiaPalette.adapt(Color(0xFF94A3B8));
+Color get _slate300 => KromiaPalette.adapt(Color(0xFFCBD5E1));
+List<PalettePreset> _creatorPresets = [
   PalettePreset.custom,
   PalettePreset.analogous,
   PalettePreset.complementary,
@@ -35,7 +34,7 @@ PalettePreset _presetFromName(String name) {
 }
 
 class _PaletteDraft {
-  const _PaletteDraft({
+  _PaletteDraft({
     required this.name,
     required this.preset,
     required this.baseColor,
@@ -121,13 +120,13 @@ class PaletteManagerPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final palettes = controller.doc.palettes;
     return ListView(
-      key: const ValueKey('inspector-palette-list'),
-      padding: const EdgeInsets.all(16),
+      key: ValueKey('inspector-palette-list'),
+      padding: EdgeInsets.all(16),
       children: [
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Expanded(
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -136,7 +135,7 @@ class PaletteManagerPanel extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
-                      color: Colors.white,
+                      color: KromiaPalette.white,
                       fontFamily: 'Plus Jakarta Sans',
                     ),
                   ),
@@ -152,9 +151,9 @@ class PaletteManagerPanel extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(width: 8),
+            SizedBox(width: 8),
             _PaletteActionButton(
-              key: const ValueKey('new-palette-button'),
+              key: ValueKey('new-palette-button'),
               icon: LucideIcons.plus,
               label: 'New Palette',
               emphasized: true,
@@ -162,25 +161,25 @@ class PaletteManagerPanel extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 14),
+        SizedBox(height: 14),
         if (palettes.isEmpty)
           Container(
-            key: const ValueKey('palette-empty-state'),
-            padding: const EdgeInsets.all(16),
+            key: ValueKey('palette-empty-state'),
+            padding: EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: const Color(0x40000000),
+              color: KromiaPalette.adapt(Color(0x40000000)),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0x14FFFFFF)),
+              border: Border.all(color: KromiaPalette.adapt(Color(0x14FFFFFF))),
             ),
             child: Column(
               children: [
-                const Icon(
+                Icon(
                   LucideIcons.palette,
                   size: 24,
                   color: _accentSoft,
                 ),
-                const SizedBox(height: 8),
-                const Text(
+                SizedBox(height: 8),
+                Text(
                   'No palettes yet',
                   style: TextStyle(
                     fontSize: 12,
@@ -189,8 +188,8 @@ class PaletteManagerPanel extends StatelessWidget {
                     fontFamily: 'Plus Jakarta Sans',
                   ),
                 ),
-                const SizedBox(height: 4),
-                const Text(
+                SizedBox(height: 4),
+                Text(
                   'Create a palette with color harmony presets or pick your own custom colors.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
@@ -200,7 +199,7 @@ class PaletteManagerPanel extends StatelessWidget {
                     fontFamily: 'Plus Jakarta Sans',
                   ),
                 ),
-                const SizedBox(height: 10),
+                SizedBox(height: 10),
                 _PaletteActionButton(
                   icon: LucideIcons.plus,
                   label: 'Create Palette',
@@ -220,7 +219,7 @@ class PaletteManagerPanel extends StatelessWidget {
               onEdit: () => _editPalette(context, palette),
               onDelete: () => controller.deletePalette(palette.id),
             ),
-            const SizedBox(height: 12),
+            SizedBox(height: 12),
           ],
       ],
     );
@@ -247,11 +246,11 @@ class _PaletteCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final preset = _presetFromName(palette.preset);
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0x40000000),
+        color: KromiaPalette.adapt(Color(0x40000000)),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0x14FFFFFF)),
+        border: Border.all(color: KromiaPalette.adapt(Color(0x14FFFFFF))),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -264,10 +263,10 @@ class _PaletteCard extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: parseColor(palette.baseColor),
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: const Color(0x33FFFFFF)),
+                  border: Border.all(color: KromiaPalette.adapt(Color(0x33FFFFFF))),
                 ),
               ),
-              const SizedBox(width: 9),
+              SizedBox(width: 9),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -276,19 +275,19 @@ class _PaletteCard extends StatelessWidget {
                       palette.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
                         color: _slate300,
                         fontFamily: 'Plus Jakarta Sans',
                       ),
                     ),
-                    const SizedBox(height: 1),
+                    SizedBox(height: 1),
                     Text(
                       preset.label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 10,
                         color: _muted,
                         fontFamily: 'Plus Jakarta Sans',
@@ -318,7 +317,7 @@ class _PaletteCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: 10),
           Wrap(
             spacing: 5,
             runSpacing: 5,
@@ -338,17 +337,17 @@ class _PaletteCard extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: parseColor(hex),
                         borderRadius: BorderRadius.circular(7),
-                        border: Border.all(color: const Color(0x33FFFFFF)),
+                        border: Border.all(color: KromiaPalette.adapt(Color(0x33FFFFFF))),
                       ),
                     ),
                   ),
                 ),
             ],
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: 8),
           Text(
             '${palette.colors.length} colors · tap a swatch to apply',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 10,
               color: _muted,
               fontFamily: 'Plus Jakarta Sans',
@@ -386,13 +385,13 @@ class _PaletteIconButton extends StatelessWidget {
           height: 28,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: danger ? const Color(0x26F43F5E) : const Color(0x14FFFFFF),
+            color: danger ? KromiaPalette.adapt(Color(0x26F43F5E)) : KromiaPalette.adapt(Color(0x14FFFFFF)),
             borderRadius: BorderRadius.circular(7),
           ),
           child: Icon(
             icon,
             size: 13,
-            color: danger ? const Color(0xFFFDA4AF) : _slate300,
+            color: danger ? KromiaPalette.adapt(Color(0xFFFDA4AF)) : _slate300,
           ),
         ),
       ),
@@ -423,9 +422,9 @@ class _PaletteActionButton extends StatelessWidget {
     final foreground = disabled
         ? _muted.withValues(alpha: 0.5)
         : emphasized
-            ? Colors.white
+            ? KromiaPalette.onAccent
             : danger
-                ? const Color(0xFFFDA4AF)
+                ? KromiaPalette.adapt(Color(0xFFFDA4AF))
                 : _slate300;
     return Opacity(
       opacity: disabled ? 0.5 : 1,
@@ -434,20 +433,20 @@ class _PaletteActionButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         child: Container(
           height: 32,
-          padding: const EdgeInsets.symmetric(horizontal: 9),
+          padding: EdgeInsets.symmetric(horizontal: 9),
           decoration: BoxDecoration(
             color: emphasized
                 ? _accent
                 : danger
-                    ? const Color(0x26F43F5E)
-                    : const Color(0x14FFFFFF),
+                    ? KromiaPalette.adapt(Color(0x26F43F5E))
+                    : KromiaPalette.adapt(Color(0x14FFFFFF)),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(icon, size: 13, color: foreground),
-              const SizedBox(width: 4),
+              SizedBox(width: 4),
               Text(
                 label,
                 style: TextStyle(
@@ -479,8 +478,8 @@ class _PaletteEditorDialog extends StatefulWidget {
 }
 
 class _PaletteEditorDialogState extends State<_PaletteEditorDialog> {
-  static const double _wheelSize = 240;
-  static const double _wheelRadiusPadding = 26;
+  static final double _wheelSize = 240;
+  static final double _wheelRadiusPadding = 26;
 
   late final TextEditingController _nameController;
   late HSVColor _baseHsv;
@@ -523,8 +522,8 @@ class _PaletteEditorDialogState extends State<_PaletteEditorDialog> {
   }
 
   void _updateBaseFromWheel(Offset local) {
-    const center = Offset(_wheelSize / 2, _wheelSize / 2);
-    const radius = _wheelSize / 2 - _wheelRadiusPadding;
+    final center = Offset(_wheelSize / 2, _wheelSize / 2);
+    final radius = _wheelSize / 2 - _wheelRadiusPadding;
     final dx = local.dx - center.dx;
     final dy = local.dy - center.dy;
     final distance = math.sqrt(dx * dx + dy * dy);
@@ -572,15 +571,16 @@ class _PaletteEditorDialogState extends State<_PaletteEditorDialog> {
     final colors = _colors;
     final isCustom = _preset == PalettePreset.custom;
     return AlertDialog(
-      backgroundColor: _panel,
+      backgroundColor: KromiaPalette.dialogSurface,
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: Color(0x1FFFFFFF)),
+        side: BorderSide(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
       ),
       title: Text(
         widget.initial == null ? 'New Palette' : 'Edit Palette',
-        style: const TextStyle(
-          color: Colors.white,
+        style: TextStyle(
+          color: KromiaPalette.white,
           fontSize: 16,
           fontWeight: FontWeight.w600,
           fontFamily: 'Plus Jakarta Sans',
@@ -593,7 +593,7 @@ class _PaletteEditorDialogState extends State<_PaletteEditorDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
+              Text(
                 'Palette Name',
                 style: TextStyle(
                   fontSize: 11.5,
@@ -602,34 +602,34 @@ class _PaletteEditorDialogState extends State<_PaletteEditorDialog> {
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
-              const SizedBox(height: 6),
+              SizedBox(height: 6),
               TextField(
-                key: const ValueKey('palette-name-field'),
+                key: ValueKey('palette-name-field'),
                 controller: _nameController,
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: KromiaPalette.white,
                   fontSize: 13,
                   fontFamily: 'Plus Jakarta Sans',
                 ),
                 decoration: InputDecoration(
                   filled: true,
-                  fillColor: const Color(0x4D000000),
-                  contentPadding: const EdgeInsets.symmetric(
+                  fillColor: KromiaPalette.adapt(Color(0x4D000000)),
+                  contentPadding: EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 11,
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
-                    borderSide: const BorderSide(color: Color(0x1FFFFFFF)),
+                    borderSide: BorderSide(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
-                    borderSide: const BorderSide(color: _accent),
+                    borderSide: BorderSide(color: _accent),
                   ),
                 ),
               ),
-              const SizedBox(height: 14),
-              const Text(
+              SizedBox(height: 14),
+              Text(
                 'Palette Type',
                 style: TextStyle(
                   fontSize: 11.5,
@@ -638,7 +638,7 @@ class _PaletteEditorDialogState extends State<_PaletteEditorDialog> {
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
-              const SizedBox(height: 6),
+              SizedBox(height: 6),
               Wrap(
                 spacing: 6,
                 runSpacing: 6,
@@ -649,19 +649,19 @@ class _PaletteEditorDialogState extends State<_PaletteEditorDialog> {
                       borderRadius: BorderRadius.circular(8),
                       onTap: () => setState(() => _preset = preset),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(
+                        padding: EdgeInsets.symmetric(
                           horizontal: 9,
                           vertical: 6,
                         ),
                         decoration: BoxDecoration(
                           color: _preset == preset
-                              ? const Color(0x334F7DF3)
-                              : const Color(0x14FFFFFF),
+                              ? KromiaPalette.adapt(Color(0x334F7DF3))
+                              : KromiaPalette.adapt(Color(0x14FFFFFF)),
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
                             color: _preset == preset
                                 ? _accentSoft
-                                : const Color(0x1FFFFFFF),
+                                : KromiaPalette.adapt(Color(0x1FFFFFFF)),
                           ),
                         ),
                         child: Text(
@@ -671,7 +671,7 @@ class _PaletteEditorDialogState extends State<_PaletteEditorDialog> {
                             fontWeight: _preset == preset
                                 ? FontWeight.w600
                                 : FontWeight.w500,
-                            color: _preset == preset ? Colors.white : _slate300,
+                            color: _preset == preset ? KromiaPalette.white : _slate300,
                             fontFamily: 'Plus Jakarta Sans',
                           ),
                         ),
@@ -679,22 +679,22 @@ class _PaletteEditorDialogState extends State<_PaletteEditorDialog> {
                     ),
                 ],
               ),
-              const SizedBox(height: 6),
+              SizedBox(height: 6),
               Text(
                 _preset.description,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 10.5,
                   color: _muted,
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: 12),
               Center(
                 child: SizedBox(
                   width: _wheelSize,
                   height: _wheelSize,
                   child: Listener(
-                    key: const ValueKey('palette-color-wheel'),
+                    key: ValueKey('palette-color-wheel'),
                     behavior: HitTestBehavior.opaque,
                     onPointerDown: (e) => _updateBaseFromWheel(e.localPosition),
                     onPointerMove: (e) => _updateBaseFromWheel(e.localPosition),
@@ -703,12 +703,12 @@ class _PaletteEditorDialogState extends State<_PaletteEditorDialog> {
                         baseHsv: _baseHsv,
                         colors: colors.isEmpty ? [baseHex] : colors,
                       ),
-                      size: const Size.square(_wheelSize),
+                      size: Size.square(_wheelSize),
                     ),
                   ),
                 ),
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
               Row(
                 children: [
                   ClipRRect(
@@ -719,12 +719,12 @@ class _PaletteEditorDialogState extends State<_PaletteEditorDialog> {
                       color: baseColor,
                     ),
                   ),
-                  const SizedBox(width: 9),
+                  SizedBox(width: 9),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
+                        Text(
                           'Base Color',
                           style: TextStyle(
                             fontSize: 10.5,
@@ -732,11 +732,11 @@ class _PaletteEditorDialogState extends State<_PaletteEditorDialog> {
                             fontFamily: 'Plus Jakarta Sans',
                           ),
                         ),
-                        const SizedBox(height: 1),
+                        SizedBox(height: 1),
                         Text(
                           baseHex,
-                          key: const ValueKey('palette-base-hex'),
-                          style: const TextStyle(
+                          key: ValueKey('palette-base-hex'),
+                          style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                             color: _slate300,
@@ -751,7 +751,7 @@ class _PaletteEditorDialogState extends State<_PaletteEditorDialog> {
                     child: Text(
                       '${(_baseHsv.value * 100).round()}%',
                       textAlign: TextAlign.right,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
                         color: _slate300,
                         fontFamily: 'JetBrains Mono',
@@ -760,7 +760,7 @@ class _PaletteEditorDialogState extends State<_PaletteEditorDialog> {
                   ),
                 ],
               ),
-              const SizedBox(height: 4),
+              SizedBox(height: 4),
               SliderTheme(
                 data: SliderTheme.of(context).copyWith(
                   trackHeight: 4,
@@ -770,10 +770,10 @@ class _PaletteEditorDialogState extends State<_PaletteEditorDialog> {
                     _baseHsv.saturation,
                     1,
                   ).toColor(),
-                  inactiveTrackColor: const Color(0x40000000),
-                  thumbColor: Colors.white,
-                  thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
-                  overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+                  inactiveTrackColor: KromiaPalette.adapt(Color(0x40000000)),
+                  thumbColor: KromiaPalette.white,
+                  thumbShape: RoundSliderThumbShape(enabledThumbRadius: 7),
+                  overlayShape: RoundSliderOverlayShape(overlayRadius: 14),
                 ),
                 child: Slider(
                   value: _baseHsv.value.clamp(0, 1),
@@ -783,21 +783,21 @@ class _PaletteEditorDialogState extends State<_PaletteEditorDialog> {
                       setState(() => _baseHsv = _baseHsv.withValue(v)),
                 ),
               ),
-              const SizedBox(height: 4),
+              SizedBox(height: 4),
               Text(
                 isCustom
                     ? 'Custom Colors (${_customColors.length})'
                     : 'Mapped Colors (${colors.length})',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,
                   color: _slate300,
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
-              const SizedBox(height: 7),
+              SizedBox(height: 7),
               if (isCustom && _customColors.isEmpty)
-                const Text(
+                Text(
                   'Pick a color on the wheel and add it to build your custom palette.',
                   style: TextStyle(
                     fontSize: 11,
@@ -833,19 +833,19 @@ class _PaletteEditorDialogState extends State<_PaletteEditorDialog> {
                         decoration: BoxDecoration(
                           color: parseColor(hex),
                           borderRadius: BorderRadius.circular(7),
-                          border: Border.all(color: const Color(0x33FFFFFF)),
+                          border: Border.all(color: KromiaPalette.adapt(Color(0x33FFFFFF))),
                         ),
                       ),
                   ],
                 ),
               if (isCustom) ...[
-                const SizedBox(height: 9),
+                SizedBox(height: 9),
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
                   children: [
                     _PaletteActionButton(
-                      key: const ValueKey('palette-editor-add-current'),
+                      key: ValueKey('palette-editor-add-current'),
                       icon: LucideIcons.plus,
                       label: 'Add Current Color',
                       emphasized: true,
@@ -853,7 +853,7 @@ class _PaletteEditorDialogState extends State<_PaletteEditorDialog> {
                       onTap: _addCurrentColor,
                     ),
                     _PaletteActionButton(
-                      key: const ValueKey('palette-editor-clear'),
+                      key: ValueKey('palette-editor-clear'),
                       icon: LucideIcons.trash2,
                       label: 'Clear',
                       danger: true,
@@ -876,14 +876,14 @@ class _PaletteEditorDialogState extends State<_PaletteEditorDialog> {
               borderRadius: BorderRadius.circular(10),
             ),
           ),
-          child: const Text('Cancel'),
+          child: Text('Cancel'),
         ),
         FilledButton(
-          key: const ValueKey('palette-save-button'),
+          key: ValueKey('palette-save-button'),
           onPressed: _save,
           style: FilledButton.styleFrom(
             backgroundColor: _accent,
-            foregroundColor: Colors.white,
+            foregroundColor: KromiaPalette.onAccent,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
@@ -911,11 +911,11 @@ class _CustomPaletteColorChip extends StatelessWidget {
     return Container(
       key: ValueKey('palette-editor-swatch-$hex'),
       height: 30,
-      padding: const EdgeInsets.only(left: 5, right: 3),
+      padding: EdgeInsets.only(left: 5, right: 3),
       decoration: BoxDecoration(
-        color: const Color(0x40000000),
+        color: KromiaPalette.adapt(Color(0x40000000)),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0x1FFFFFFF)),
+        border: Border.all(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -929,25 +929,25 @@ class _CustomPaletteColorChip extends StatelessWidget {
               decoration: BoxDecoration(
                 color: parseColor(hex),
                 borderRadius: BorderRadius.circular(5),
-                border: Border.all(color: const Color(0x33FFFFFF)),
+                border: Border.all(color: KromiaPalette.adapt(Color(0x33FFFFFF))),
               ),
             ),
           ),
-          const SizedBox(width: 4),
+          SizedBox(width: 4),
           Text(
             hex,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 10,
               color: _slate300,
               fontFamily: 'JetBrains Mono',
             ),
           ),
-          const SizedBox(width: 2),
+          SizedBox(width: 2),
           InkWell(
             key: ValueKey('palette-editor-remove-$hex'),
             onTap: onRemove,
             borderRadius: BorderRadius.circular(8),
-            child: const Padding(
+            child: Padding(
               padding: EdgeInsets.all(4),
               child: Icon(LucideIcons.x, size: 12, color: _muted),
             ),
@@ -959,7 +959,7 @@ class _CustomPaletteColorChip extends StatelessWidget {
 }
 
 class _PaletteWheelPainter extends CustomPainter {
-  const _PaletteWheelPainter({
+  _PaletteWheelPainter({
     required this.baseHsv,
     required this.colors,
   });
@@ -980,15 +980,15 @@ class _PaletteWheelPainter extends CustomPainter {
     canvas.drawRect(
       rect,
       Paint()
-        ..shader = const SweepGradient(
+        ..shader = SweepGradient(
           colors: [
-            Color(0xFFFF0000),
-            Color(0xFFFFFF00),
-            Color(0xFF00FF00),
-            Color(0xFF00FFFF),
-            Color(0xFF0000FF),
-            Color(0xFFFF00FF),
-            Color(0xFFFF0000),
+            KromiaPalette.adapt(Color(0xFFFF0000)),
+            KromiaPalette.adapt(Color(0xFFFFFF00)),
+            KromiaPalette.adapt(Color(0xFF00FF00)),
+            KromiaPalette.adapt(Color(0xFF00FFFF)),
+            KromiaPalette.adapt(Color(0xFF0000FF)),
+            KromiaPalette.adapt(Color(0xFFFF00FF)),
+            KromiaPalette.adapt(Color(0xFFFF0000)),
           ],
           stops: [0.0, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6, 1.0],
         ).createShader(rect),
@@ -998,7 +998,7 @@ class _PaletteWheelPainter extends CustomPainter {
       Paint()
         ..shader = RadialGradient(
           colors: [Colors.white, Colors.white.withValues(alpha: 0)],
-          stops: const [0.0, 1.0],
+          stops: [0.0, 1.0],
         ).createShader(rect),
     );
     if (baseHsv.value < 1) {
@@ -1015,7 +1015,7 @@ class _PaletteWheelPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2
-        ..color = const Color(0x33FFFFFF),
+        ..color = KromiaPalette.adapt(Color(0x33FFFFFF)),
     );
 
     // Map markers by their hue/saturation position on the wheel. Shades and
@@ -1044,7 +1044,7 @@ class _PaletteWheelPainter extends CustomPainter {
         canvas.drawCircle(
           group.pos,
           8.5,
-          Paint()..color = const Color(0x80000000),
+          Paint()..color = KromiaPalette.adapt(Color(0x80000000)),
         );
         canvas.drawCircle(group.pos, 7.5, Paint()..color = Colors.white);
         canvas.drawCircle(group.pos, 5.8, Paint()..color = color);
@@ -1058,7 +1058,7 @@ class _PaletteWheelPainter extends CustomPainter {
             Paint()
               ..style = PaintingStyle.stroke
               ..strokeWidth = 4.2
-              ..color = const Color(0x80000000),
+              ..color = KromiaPalette.adapt(Color(0x80000000)),
           );
           canvas.drawCircle(
             group.pos,

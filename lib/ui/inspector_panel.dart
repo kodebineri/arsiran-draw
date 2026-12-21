@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'app_palette.dart';
 
 import '../core/boolean_ops.dart';
 import '../core/brush_engine.dart';
@@ -15,22 +16,23 @@ import '../state/studio_controller.dart';
 import 'boolean_icon.dart';
 import 'font_catalog_dialog.dart';
 import 'image_fill_controls.dart';
+import 'glass_surface.dart';
 import 'palette_panel.dart';
 import 'rename_dialog.dart';
+import 'slider_batch_scope.dart';
 import 'spiral_icon.dart';
 import 'text_edit_dialog.dart';
 import 'touch_pulse.dart';
 import 'trace_image_dialog.dart';
 import 'transform_panel.dart';
 
-const _panel = Color(0xFF191C23);
-const _accent = Color(0xFF4F7DF3);
-const _accentSoft = Color(0xFF7DA2FF);
-const _muted = Color(0xFF94A3B8);
-const _slate300 = Color(0xFFCBD5E1);
-const _slate400 = Color(0xFF94A3B8);
-
-const _swatches = [
+Color get _panel => KromiaPalette.adapt(Color(0xFF191C23));
+Color get _accent => KromiaPalette.adapt(Color(0xFF4F7DF3));
+Color get _accentSoft => KromiaPalette.adapt(Color(0xFF7DA2FF));
+Color get _muted => KromiaPalette.adapt(Color(0xFF94A3B8));
+Color get _slate300 => KromiaPalette.adapt(Color(0xFFCBD5E1));
+Color get _slate400 => KromiaPalette.adapt(Color(0xFF94A3B8));
+final _swatches = [
   '#0F172A',
   '#FFFFFF',
   '#EF4444',
@@ -43,14 +45,14 @@ const _swatches = [
   '#EC4899',
 ];
 
-const _blendModes = [
+final _blendModes = [
   (BlendModeType.normal, 'Normal'),
   (BlendModeType.multiply, 'Multiply'),
   (BlendModeType.screen, 'Screen'),
   (BlendModeType.overlay, 'Overlay'),
 ];
 
-const _gradientPresets = <({
+final _gradientPresets = <({
   String name,
   double angle,
   List<(double, String)> stops,
@@ -93,7 +95,7 @@ class _ColorPickerDialog extends StatefulWidget {
 }
 
 class _ColorPickerDialogState extends State<_ColorPickerDialog> {
-  static const double _wheelSize = 236;
+  static final double _wheelSize = 236;
   late final TextEditingController _controller;
   late HSVColor _hsv;
 
@@ -137,8 +139,8 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
   }
 
   void _updateFromWheel(Offset local) {
-    const center = Offset(_wheelSize / 2, _wheelSize / 2);
-    const radius = _wheelSize / 2 - 4;
+    final center = Offset(_wheelSize / 2, _wheelSize / 2);
+    final radius = _wheelSize / 2 - 4;
     final dx = local.dx - center.dx;
     final dy = local.dy - center.dy;
     final distance = math.sqrt(dx * dx + dy * dy);
@@ -160,15 +162,16 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
     ).toColor();
 
     return AlertDialog(
-      backgroundColor: _panel,
+      backgroundColor: KromiaPalette.dialogSurface,
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: Color(0x1FFFFFFF)),
+        side: BorderSide(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
       ),
-      title: const Text(
+      title: Text(
         'Color Picker',
         style: TextStyle(
-          color: Colors.white,
+          color: KromiaPalette.white,
           fontSize: 16,
           fontWeight: FontWeight.w600,
           fontFamily: 'Plus Jakarta Sans',
@@ -186,18 +189,18 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
                   width: _wheelSize,
                   height: _wheelSize,
                   child: Listener(
-                    key: const ValueKey('color-wheel'),
+                    key: ValueKey('color-wheel'),
                     behavior: HitTestBehavior.opaque,
                     onPointerDown: (e) => _updateFromWheel(e.localPosition),
                     onPointerMove: (e) => _updateFromWheel(e.localPosition),
                     child: CustomPaint(
                       painter: _ColorWheelPainter(hsv: _hsv),
-                      size: const Size.square(_wheelSize),
+                      size: Size.square(_wheelSize),
                     ),
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
+              SizedBox(height: 16),
               Row(
                 children: [
                   ClipRRect(
@@ -208,50 +211,50 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
-                          const CustomPaint(painter: _CheckerPainter()),
+                          CustomPaint(painter: _CheckerPainter()),
                           ColoredBox(color: selectedColor),
                         ],
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  SizedBox(width: 10),
                   Expanded(
                     child: TextField(
                       controller: _controller,
                       onChanged: _handleHexChanged,
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: KromiaPalette.white,
                         fontFamily: 'JetBrains Mono',
                         fontSize: 13,
                       ),
                       decoration: InputDecoration(
                         filled: true,
-                        fillColor: const Color(0x4D000000),
-                        contentPadding: const EdgeInsets.symmetric(
+                        fillColor: KromiaPalette.adapt(Color(0x4D000000)),
+                        contentPadding: EdgeInsets.symmetric(
                           horizontal: 12,
                           vertical: 11,
                         ),
                         enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: Color(0x1FFFFFFF)),
+                          borderSide: BorderSide(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: _accent),
+                          borderSide: BorderSide(color: _accent),
                         ),
                       ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: 12),
               Row(
                 children: [
                   SizedBox(
                     width: 78,
                     child: Text(
                       'Brightness',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         color: _slate400,
                         fontFamily: 'Plus Jakarta Sans',
@@ -265,10 +268,10 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
                         data: SliderTheme.of(context).copyWith(
                           trackHeight: 4,
                           activeTrackColor: fullBrightness,
-                          inactiveTrackColor: const Color(0x40000000),
-                          thumbColor: Colors.white,
-                          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
-                          overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+                          inactiveTrackColor: KromiaPalette.adapt(Color(0x40000000)),
+                          thumbColor: KromiaPalette.white,
+                          thumbShape: RoundSliderThumbShape(enabledThumbRadius: 7),
+                          overlayShape: RoundSliderOverlayShape(overlayRadius: 14),
                         ),
                         child: Slider(
                           value: _hsv.value.clamp(0, 1),
@@ -284,7 +287,7 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
                     child: Text(
                       '${(_hsv.value * 100).round()}%',
                       textAlign: TextAlign.right,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
                         color: _slate300,
                         fontFamily: 'JetBrains Mono',
@@ -293,8 +296,8 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
-              const Text(
+              SizedBox(height: 10),
+              Text(
                 'Presets',
                 style: TextStyle(
                   fontSize: 11,
@@ -302,7 +305,7 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
-              const SizedBox(height: 6),
+              SizedBox(height: 6),
               _SwatchGrid(
                 colors: _swatches,
                 selected: selectedHex,
@@ -322,18 +325,18 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
               borderRadius: BorderRadius.circular(10),
             ),
           ),
-          child: const Text('Cancel'),
+          child: Text('Cancel'),
         ),
         FilledButton(
           onPressed: () => Navigator.of(context).pop(selectedHex),
           style: FilledButton.styleFrom(
             backgroundColor: _accent,
-            foregroundColor: Colors.white,
+            foregroundColor: KromiaPalette.onAccent,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
           ),
-          child: const Text('Apply'),
+          child: Text('Apply'),
         ),
       ],
     );
@@ -341,7 +344,7 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
 }
 
 class _ColorWheelPainter extends CustomPainter {
-  const _ColorWheelPainter({required this.hsv});
+  _ColorWheelPainter({required this.hsv});
 
   final HSVColor hsv;
 
@@ -357,15 +360,15 @@ class _ColorWheelPainter extends CustomPainter {
     canvas.drawRect(
       rect,
       Paint()
-        ..shader = const SweepGradient(
+        ..shader = SweepGradient(
           colors: [
-            Color(0xFFFF0000),
-            Color(0xFFFFFF00),
-            Color(0xFF00FF00),
-            Color(0xFF00FFFF),
-            Color(0xFF0000FF),
-            Color(0xFFFF00FF),
-            Color(0xFFFF0000),
+            KromiaPalette.adapt(Color(0xFFFF0000)),
+            KromiaPalette.adapt(Color(0xFFFFFF00)),
+            KromiaPalette.adapt(Color(0xFF00FF00)),
+            KromiaPalette.adapt(Color(0xFF00FFFF)),
+            KromiaPalette.adapt(Color(0xFF0000FF)),
+            KromiaPalette.adapt(Color(0xFFFF00FF)),
+            KromiaPalette.adapt(Color(0xFFFF0000)),
           ],
           stops: [0.0, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6, 1.0],
         ).createShader(rect),
@@ -375,7 +378,7 @@ class _ColorWheelPainter extends CustomPainter {
       Paint()
         ..shader = RadialGradient(
           colors: [Colors.white, Colors.white.withValues(alpha: 0)],
-          stops: const [0.0, 1.0],
+          stops: [0.0, 1.0],
         ).createShader(rect),
     );
     if (hsv.value < 1) {
@@ -392,7 +395,7 @@ class _ColorWheelPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2
-        ..color = const Color(0x33FFFFFF),
+        ..color = KromiaPalette.adapt(Color(0x33FFFFFF)),
     );
 
     final angle = hsv.hue * math.pi / 180;
@@ -400,7 +403,7 @@ class _ColorWheelPainter extends CustomPainter {
       center.dx + math.cos(angle) * radius * hsv.saturation,
       center.dy + math.sin(angle) * radius * hsv.saturation,
     );
-    canvas.drawCircle(marker, 10.5, Paint()..color = const Color(0x66000000));
+    canvas.drawCircle(marker, 10.5, Paint()..color = KromiaPalette.adapt(Color(0x66000000)));
     canvas.drawCircle(
       marker,
       9,
@@ -415,7 +418,7 @@ class _ColorWheelPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 0.8
-        ..color = const Color(0x99000000),
+        ..color = KromiaPalette.adapt(Color(0x99000000)),
     );
   }
 
@@ -438,7 +441,7 @@ class InspectorPanel extends StatefulWidget {
 }
 
 class _LayerDragPayload {
-  const _LayerDragPayload({required this.objectId, required this.layerId});
+  _LayerDragPayload({required this.objectId, required this.layerId});
 
   final String objectId;
   final String layerId;
@@ -486,7 +489,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
     _layerPulseStartGlobal = e.position;
     _layerPulseTimer?.cancel();
     final pointer = e.pointer;
-    _layerPulseTimer = Timer(const Duration(milliseconds: 140), () {
+    _layerPulseTimer = Timer(Duration(milliseconds: 140), () {
       _layerPulseTimer = null;
       if (!mounted || _layerPulsePointer != pointer) return;
       setState(() => _layerPulseLocal = _panelLocalFor(e.position));
@@ -513,15 +516,15 @@ class _InspectorPanelState extends State<InspectorPanel> {
     return Material(
       color: Colors.transparent,
       child: Container(
-        constraints: const BoxConstraints(maxWidth: 210),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        constraints: BoxConstraints(maxWidth: 210),
+        padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
-          color: const Color(0xF2191C23),
+          color: KromiaPalette.adapt(Color(0xF2191C23)),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0x804F7DF3)),
-          boxShadow: const [
+          border: Border.all(color: KromiaPalette.adapt(Color(0x804F7DF3))),
+          boxShadow: [
             BoxShadow(
-              color: Color(0x99000000),
+              color: KromiaPalette.adapt(Color(0x99000000)),
               blurRadius: 18,
               offset: Offset(0, 8),
             ),
@@ -531,13 +534,13 @@ class _InspectorPanelState extends State<InspectorPanel> {
           mainAxisSize: MainAxisSize.min,
           children: [
             _objectPreview(obj),
-            const SizedBox(width: 8),
+            SizedBox(width: 8),
             Flexible(
               child: Text(
                 obj.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                   color: _slate300,
@@ -585,11 +588,19 @@ class _InspectorPanelState extends State<InspectorPanel> {
     return Stack(
       key: _panelStackKey,
       children: [
-        Container(
-          decoration: const BoxDecoration(
-            color: _panel,
-            border: Border(left: BorderSide(color: Color(0x1AFFFFFF))),
+        GlassSurface(
+          color: _panel,
+          borderRadius: BorderRadius.zero,
+          border: Border(
+            left: BorderSide(
+              color: KromiaPalette.adapt(
+                KromiaPalette.isLiquid
+                    ? Color(0x66FFFFFF)
+                    : Color(0x1AFFFFFF),
+              ),
+            ),
           ),
+          blurSigma: 24,
           child: switch (widget.tab) {
             'layers' => _buildLayersTab(),
             'palette' => PaletteManagerPanel(controller: c),
@@ -600,7 +611,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
           Positioned(
             left: _layerPulseLocal!.dx - kTouchPulseDiameter / 2,
             top: _layerPulseLocal!.dy - kTouchPulseDiameter / 2,
-            child: const TouchPulseIndicator(),
+            child: TouchPulseIndicator(),
           ),
       ],
     );
@@ -643,8 +654,8 @@ class _InspectorPanelState extends State<InspectorPanel> {
     }
 
     return ListView(
-      key: const ValueKey('inspector-style-list'),
-      padding: const EdgeInsets.all(16),
+      key: ValueKey('inspector-style-list'),
+      padding: EdgeInsets.all(16),
       children: [
         // Context header
         _DividedSection(
@@ -660,20 +671,20 @@ class _InspectorPanelState extends State<InspectorPanel> {
                           : single != null
                               ? 'Selected Object'
                               : 'Default Drawing Style',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
                         color: _slate400,
                         fontFamily: 'Plus Jakarta Sans',
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    SizedBox(height: 2),
                     if (single != null)
                       InkWell(
                         onTap: () => _renameObject(single),
                         borderRadius: BorderRadius.circular(6),
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 1),
+                          padding: EdgeInsets.symmetric(vertical: 1),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -682,16 +693,16 @@ class _InspectorPanelState extends State<InspectorPanel> {
                                   single.name,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w600,
-                                    color: Colors.white,
+                                    color: KromiaPalette.white,
                                     fontFamily: 'Plus Jakarta Sans',
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 5),
-                              const Icon(
+                              SizedBox(width: 5),
+                              Icon(
                                 LucideIcons.pencil,
                                 size: 11,
                                 color: _slate400,
@@ -707,10 +718,10 @@ class _InspectorPanelState extends State<InspectorPanel> {
                             : 'New Paths & Shapes',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
-                          color: Colors.white,
+                          color: KromiaPalette.white,
                           fontFamily: 'Plus Jakarta Sans',
                         ),
                       ),
@@ -779,10 +790,10 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 emphasized: true,
                 onChanged: (v) => c.updateActiveStyle(opacity: v),
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: 8),
               Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Blend Mode',
                       style: TextStyle(
@@ -822,7 +833,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               children: [
                 Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         'Fill',
                         style: TextStyle(
@@ -834,7 +845,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                       ),
                     ),
                     _EnabledButton(
-                      key: const ValueKey('fill-enabled'),
+                      key: ValueKey('fill-enabled'),
                       enabled: style.fillEnabled,
                       onTap: () => c.updateActiveStyle(
                         fillEnabled: !style.fillEnabled,
@@ -843,7 +854,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   ],
                 ),
                 if (style.fillEnabled) ...[
-                  const SizedBox(height: 12),
+                  SizedBox(height: 12),
                   _SegmentedGrid(
                     columns: 5,
                     selectedLabelStyle: true,
@@ -888,7 +899,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  SizedBox(height: 12),
                   if (fillType == FillType.solid)
                     Row(
                       children: [
@@ -898,7 +909,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                           onChanged: (hex) =>
                               c.updateActiveStyle(fillColor: hex),
                         ),
-                        const SizedBox(width: 10),
+                        SizedBox(width: 10),
                         Expanded(
                           child: _SwatchGrid(
                             colors: _swatches,
@@ -911,7 +922,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     )
                   else if (fillType == FillType.image)
                     ImageFillControls(
-                      key: const ValueKey('inspector-image-fill-controls'),
+                      key: ValueKey('inspector-image-fill-controls'),
                       controller: c,
                       showUseSelected: true,
                     )
@@ -921,7 +932,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                       activeStopId: activeStop?.id,
                       onSelectStop: (id) => setState(() => _selectedStopId = id),
                     ),
-                    const SizedBox(height: 8),
+                    SizedBox(height: 8),
                     Row(
                       children: [
                         Expanded(
@@ -929,14 +940,14 @@ class _InspectorPanelState extends State<InspectorPanel> {
                             'Stops (${sortedStops.length})',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
                               color: _slate400,
                               fontFamily: 'Plus Jakarta Sans',
                             ),
                           ),
                         ),
-                        const SizedBox(width: 5),
+                        SizedBox(width: 5),
                         _SmallPillButton(
                           icon: LucideIcons.plus,
                           label: 'Add',
@@ -967,7 +978,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                             setState(() => _selectedStopId = newId);
                           },
                         ),
-                        const SizedBox(width: 5),
+                        SizedBox(width: 5),
                         _SmallPillButton(
                           icon: LucideIcons.minus,
                           label: 'Remove',
@@ -994,13 +1005,13 @@ class _InspectorPanelState extends State<InspectorPanel> {
                       ],
                     ),
                     if (activeStop != null) ...[
-                      const SizedBox(height: 8),
+                      SizedBox(height: 8),
                       Container(
-                        padding: const EdgeInsets.all(10),
+                        padding: EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: const Color(0x40000000),
+                          color: KromiaPalette.adapt(Color(0x40000000)),
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0x14FFFFFF)),
+                          border: Border.all(color: KromiaPalette.adapt(Color(0x14FFFFFF))),
                         ),
                         child: Column(
                           children: [
@@ -1020,7 +1031,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                                         ));
                                   },
                                 ),
-                                const SizedBox(width: 10),
+                                SizedBox(width: 10),
                                 Expanded(
                                   child: _SwatchGrid(
                                     colors: _swatches,
@@ -1039,7 +1050,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 10),
+                            SizedBox(height: 10),
                             Row(
                               children: [
                                 Expanded(
@@ -1062,7 +1073,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 10),
+                                SizedBox(width: 10),
                                 Expanded(
                                   child: _ValueSlider(
                                     label: 'Stop Alpha',
@@ -1089,7 +1100,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                         ),
                       ),
                     ],
-                    const SizedBox(height: 12),
+                    SizedBox(height: 12),
                     if (fillType == FillType.radial) ...[
                       Row(
                         children: [
@@ -1106,7 +1117,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 10),
+                          SizedBox(width: 10),
                           Expanded(
                             child: _ValueSlider(
                               label: 'Center Y',
@@ -1142,7 +1153,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                         onChanged: (v) =>
                             updateGradient((g) => g.copyWith(angle: v)),
                       ),
-                      const SizedBox(height: 4),
+                      SizedBox(height: 4),
                       Row(
                         children: [
                           for (final deg in [0.0, 45.0, 90.0, 135.0]) ...[
@@ -1157,8 +1168,8 @@ class _InspectorPanelState extends State<InspectorPanel> {
                                   alignment: Alignment.center,
                                   decoration: BoxDecoration(
                                     color: grad.angle.round() == deg
-                                        ? const Color(0x404F7DF3)
-                                        : const Color(0x0FFFFFFF),
+                                        ? KromiaPalette.adapt(Color(0x404F7DF3))
+                                        : KromiaPalette.adapt(Color(0x0FFFFFFF)),
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: Text(
@@ -1174,13 +1185,13 @@ class _InspectorPanelState extends State<InspectorPanel> {
                                 ),
                               ),
                             ),
-                            if (deg != 135) const SizedBox(width: 4),
+                            if (deg != 135) SizedBox(width: 4),
                           ],
                         ],
                       ),
                     ],
-                    const SizedBox(height: 12),
-                    const Text(
+                    SizedBox(height: 12),
+                    Text(
                       'Gradient Presets',
                       style: TextStyle(
                         fontSize: 11,
@@ -1188,7 +1199,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                         fontFamily: 'Plus Jakarta Sans',
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    SizedBox(height: 6),
                     Row(
                       children: [
                         for (var i = 0; i < _gradientPresets.length; i++) ...[
@@ -1220,7 +1231,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                                   decoration: BoxDecoration(
                                     borderRadius: BorderRadius.circular(8),
                                     border: Border.all(
-                                      color: const Color(0x33FFFFFF),
+                                      color: KromiaPalette.adapt(Color(0x33FFFFFF)),
                                     ),
                                     gradient: LinearGradient(
                                       begin: Alignment.topLeft,
@@ -1240,12 +1251,12 @@ class _InspectorPanelState extends State<InspectorPanel> {
                             ),
                           ),
                           if (i < _gradientPresets.length - 1)
-                            const SizedBox(width: 6),
+                            SizedBox(width: 6),
                         ],
                       ],
                     ),
                   ],
-                  const SizedBox(height: 12),
+                  SizedBox(height: 12),
                   _ValueSlider(
                     label: 'Fill Transparency',
                     value: style.fillOpacity.clamp(0, 1),
@@ -1266,7 +1277,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
             children: [
               Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Stroke',
                       style: TextStyle(
@@ -1278,7 +1289,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     ),
                   ),
                   _EnabledButton(
-                    key: const ValueKey('stroke-enabled'),
+                    key: ValueKey('stroke-enabled'),
                     enabled: style.strokeEnabled,
                     onTap: () => c.updateActiveStyle(
                       strokeEnabled: !style.strokeEnabled,
@@ -1287,7 +1298,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 ],
               ),
               if (style.strokeEnabled) ...[
-                const SizedBox(height: 12),
+                SizedBox(height: 12),
                 Row(
                   children: [
                     _ColorPreviewSquare(
@@ -1296,7 +1307,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                       onChanged: (hex) =>
                           c.updateActiveStyle(strokeColor: hex),
                     ),
-                    const SizedBox(width: 10),
+                    SizedBox(width: 10),
                     Expanded(
                       child: _SwatchGrid(
                         colors: _swatches,
@@ -1308,7 +1319,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                SizedBox(height: 12),
                 _ValueSlider(
                   label: 'Stroke Width',
                   value: style.strokeWidth.clamp(0.5, 48),
@@ -1317,6 +1328,8 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   display: style.strokeWidth < 10
                       ? style.strokeWidth.toStringAsFixed(1)
                       : style.strokeWidth.toStringAsFixed(0),
+                  displayBuilder: (v) =>
+                      '${v.toStringAsFixed(v < 10 ? 1 : 0)}px',
                   onChanged: (v) => c.updateActiveStyle(strokeWidth: v),
                 ),
                 _ValueSlider(
@@ -1327,7 +1340,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   display: '${(style.strokeOpacity * 100).round()}%',
                   onChanged: (v) => c.updateActiveStyle(strokeOpacity: v),
                 ),
-                const SizedBox(height: 6),
+                SizedBox(height: 6),
                 _SegmentedGrid(
                   columns: 3,
                   items: [
@@ -1343,7 +1356,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                       ),
                   ],
                 ),
-                const SizedBox(height: 8),
+                SizedBox(height: 8),
                 _SegmentedGrid(
                   columns: 3,
                   neutralSelected: true,
@@ -1360,7 +1373,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                       ),
                   ],
                 ),
-                const SizedBox(height: 8),
+                SizedBox(height: 8),
                 _SegmentedGrid(
                   columns: 3,
                   neutralSelected: true,
@@ -1387,7 +1400,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
         if (single != null && single is! GroupObject)
           _DividedSection(
             child: _SectionActionButton(
-              key: const ValueKey('stroke-to-curve'),
+              key: ValueKey('stroke-to-curve'),
               icon: LucideIcons.spline,
               label: 'Stroke to Curve',
               disabled: !single.style.strokeEnabled ||
@@ -1458,7 +1471,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Row(
+          Row(
             children: [
               Icon(LucideIcons.sparkles, size: 15, color: _accentSoft),
               SizedBox(width: 8),
@@ -1475,7 +1488,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: 8),
           for (var r = 0; r < addRows.length; r++) ...[
             Row(
               children: [
@@ -1491,25 +1504,25 @@ class _InspectorPanelState extends State<InspectorPanel> {
                         height: 34,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: const Color(0x14FFFFFF),
+                          color: KromiaPalette.adapt(Color(0x14FFFFFF)),
                           borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: const Color(0x1AFFFFFF)),
+                          border: Border.all(color: KromiaPalette.adapt(Color(0x1AFFFFFF))),
                         ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            const Icon(
+                            Icon(
                               LucideIcons.plus,
                               size: 12,
                               color: _accentSoft,
                             ),
-                            const SizedBox(width: 4),
+                            SizedBox(width: 4),
                             Flexible(
                               child: Text(
                                 _effectLabel(addRows[r][i]),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w600,
                                   color: _slate300,
@@ -1522,15 +1535,15 @@ class _InspectorPanelState extends State<InspectorPanel> {
                       ),
                     ),
                   ),
-                  if (i < addRows[r].length - 1) const SizedBox(width: 6),
+                  if (i < addRows[r].length - 1) SizedBox(width: 6),
                 ],
               ],
             ),
-            if (r < addRows.length - 1) const SizedBox(height: 6),
+            if (r < addRows.length - 1) SizedBox(height: 6),
           ],
           if (style.effects.isEmpty) ...[
-            const SizedBox(height: 10),
-            const Text(
+            SizedBox(height: 10),
+            Text(
               'Add glow, inner/outer shadow, or blur effects to this object.',
               style: TextStyle(
                 fontSize: 10.5,
@@ -1539,19 +1552,19 @@ class _InspectorPanelState extends State<InspectorPanel> {
               ),
             ),
           ] else ...[
-            const SizedBox(height: 10),
+            SizedBox(height: 10),
             for (var index = 0; index < style.effects.length; index++) ...[
               Builder(
                 builder: (context) {
                   final effect = style.effects[index];
                   final showOffset = !effect.isBlur;
                   return Container(
-                    padding: const EdgeInsets.all(9),
-                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: EdgeInsets.all(9),
+                    margin: EdgeInsets.only(bottom: 8),
                     decoration: BoxDecoration(
-                      color: const Color(0x33000000),
+                      color: KromiaPalette.adapt(Color(0x33000000)),
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0x14FFFFFF)),
+                      border: Border.all(color: KromiaPalette.adapt(Color(0x14FFFFFF))),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1561,7 +1574,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                             Expanded(
                               child: Text(
                                 _effectLabel(effect.kind),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
                                   color: _slate300,
@@ -1583,7 +1596,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                           ],
                         ),
                         if (!effect.isBlur) ...[
-                          const SizedBox(height: 4),
+                          SizedBox(height: 4),
                           Row(
                             children: [
                               _ColorPreviewSquare(
@@ -1595,7 +1608,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                                   (e) => e.copyWith(color: hex),
                                 ),
                               ),
-                              const SizedBox(width: 8),
+                              SizedBox(width: 8),
                               Expanded(
                                 child: _SwatchGrid(
                                   colors: _swatches,
@@ -1610,7 +1623,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                             ],
                           ),
                         ],
-                        const SizedBox(height: 6),
+                        SizedBox(height: 6),
                         _ValueSlider(
                           label:
                               effect.isBlur ? 'Blur Amount' : 'Effect Radius',
@@ -1653,7 +1666,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 10),
+                              SizedBox(width: 10),
                               Expanded(
                                 child: _ValueSlider(
                                   label: 'Offset Y',
@@ -1705,7 +1718,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Group & Boolean',
                   style: TextStyle(
@@ -1718,7 +1731,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               ),
               Text(
                 '${selected.length} selected',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
                   color: _slate400,
                   fontFamily: 'JetBrains Mono',
@@ -1726,7 +1739,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: 10),
           Row(
             children: [
               Expanded(
@@ -1739,7 +1752,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 ),
               ),
               if (canUngroup) ...[
-                const SizedBox(width: 6),
+                SizedBox(width: 6),
                 Expanded(
                   child: _SectionActionButton(
                     icon: LucideIcons.ungroup,
@@ -1751,26 +1764,26 @@ class _InspectorPanelState extends State<InspectorPanel> {
             ],
           ),
           if (c.canCreateTextOnPath) ...[
-            const SizedBox(height: 8),
+            SizedBox(height: 8),
             _SectionActionButton(
-              key: const ValueKey('text-follow-shape'),
+              key: ValueKey('text-follow-shape'),
               icon: LucideIcons.type,
               label: 'Text Follow Shape Path',
               onTap: c.createTextOnPath,
             ),
           ],
           if (!canGroup) ...[
-            const SizedBox(height: 8),
-            const Text(
+            SizedBox(height: 8),
+            Text(
               'Select 2 or more unlocked components in the same layer to group.',
               style: TextStyle(
                 fontSize: 11,
-                color: Color(0xCCFCD34D),
+                color: KromiaPalette.adapt(Color(0xCCFCD34D)),
                 fontFamily: 'Plus Jakarta Sans',
               ),
             ),
           ],
-          const SizedBox(height: 8),
+          SizedBox(height: 8),
           Column(
             children: [
               for (var i = 0; i < BooleanOpType.values.length; i += 2) ...[
@@ -1783,7 +1796,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                         onTap: () => c.booleanOp(BooleanOpType.values[i]),
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    SizedBox(width: 6),
                     if (i + 1 < BooleanOpType.values.length)
                       Expanded(
                         child: _BooleanSectionButton(
@@ -1794,21 +1807,21 @@ class _InspectorPanelState extends State<InspectorPanel> {
                         ),
                       )
                     else
-                      const Spacer(),
+                      Spacer(),
                   ],
                 ),
                 if (i + 2 < BooleanOpType.values.length)
-                  const SizedBox(height: 6),
+                  SizedBox(height: 6),
               ],
             ],
           ),
           if (!booleanReady) ...[
-            const SizedBox(height: 8),
-            const Text(
+            SizedBox(height: 8),
+            Text(
               'Select 2 or more unlocked shapes or paths (not text, lines, or images) to combine.',
               style: TextStyle(
                 fontSize: 11,
-                color: Color(0xCCFCD34D),
+                color: KromiaPalette.adapt(Color(0xCCFCD34D)),
                 fontFamily: 'Plus Jakarta Sans',
               ),
             ),
@@ -1823,7 +1836,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
+          Text(
             'Text Insertion Mode',
             style: TextStyle(
               fontSize: 12,
@@ -1832,7 +1845,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               fontFamily: 'Plus Jakarta Sans',
             ),
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: 10),
           _SegmentedGrid(
             columns: 2,
             selectedLabelStyle: true,
@@ -1859,7 +1872,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Row(
+          Row(
             children: [
               SpiralIcon(size: 15, color: _accentSoft),
               SizedBox(width: 8),
@@ -1874,7 +1887,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: 10),
           _ValueSlider(
             label: 'Turns',
             value: c.spiralTurns.clamp(0.25, 24),
@@ -1883,6 +1896,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
             display: c.spiralTurns.toStringAsFixed(
               c.spiralTurns % 1 == 0 ? 0 : 1,
             ),
+            displayBuilder: (v) => v.toStringAsFixed(v % 1 == 0 ? 0 : 1),
             emphasized: true,
             onChanged: c.setSpiralTurns,
           ),
@@ -1911,7 +1925,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
             display: '${c.spiralLayerDistance.round()}px',
             onChanged: c.setSpiralLayerDistance,
           ),
-          const SizedBox(height: 4),
+          SizedBox(height: 4),
           _SegmentedGrid(
             columns: 2,
             selectedLabelStyle: true,
@@ -1928,8 +1942,8 @@ class _InspectorPanelState extends State<InspectorPanel> {
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          const Text(
+          SizedBox(height: 6),
+          Text(
             'Drag on canvas from center outward to draw the spiral.',
             style: TextStyle(
               fontSize: 10.5,
@@ -1950,6 +1964,8 @@ class _InspectorPanelState extends State<InspectorPanel> {
         min: 1,
         max: 14,
         display: '${c.pencilSmoothing.toStringAsFixed(c.pencilSmoothing % 1 == 0 ? 0 : 1)}px',
+        displayBuilder: (v) =>
+            '${v.toStringAsFixed(v % 1 == 0 ? 0 : 1)}px',
         emphasized: true,
         onChanged: c.setPencilSmoothing,
       ),
@@ -1957,7 +1973,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
   }
 
   Widget _buildBrushOptions() {
-    const icons = <BrushType, IconData>{
+    final icons = <BrushType, IconData>{
       BrushType.ink: LucideIcons.penLine,
       BrushType.marker: LucideIcons.paintbrush,
       BrushType.highlighter: LucideIcons.highlighter,
@@ -1975,9 +1991,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
         children: [
           Row(
             children: [
-              const Icon(LucideIcons.brush, size: 15, color: _accentSoft),
-              const SizedBox(width: 8),
-              const Expanded(
+              Icon(LucideIcons.brush, size: 15, color: _accentSoft),
+              SizedBox(width: 8),
+              Expanded(
                 child: Text(
                   'Brush Library',
                   style: TextStyle(
@@ -1994,7 +2010,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     : brushTypeLabel(c.activeBrush),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
                   color: _slate400,
                   fontFamily: 'Plus Jakarta Sans',
@@ -2002,11 +2018,11 @@ class _InspectorPanelState extends State<InspectorPanel> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: 10),
           GridView.count(
             crossAxisCount: 4,
             shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
+            physics: NeverScrollableScrollPhysics(),
             mainAxisSpacing: 6,
             crossAxisSpacing: 6,
             childAspectRatio: 0.92,
@@ -2022,16 +2038,16 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     c.showToast('${brushTypeLabel(type)} brush');
                   },
                   child: Container(
-                    padding: const EdgeInsets.all(4),
+                    padding: EdgeInsets.all(4),
                     decoration: BoxDecoration(
                       color: c.activeBrush == type
-                          ? const Color(0x334F7DF3)
-                          : const Color(0x0DFFFFFF),
+                          ? KromiaPalette.adapt(Color(0x334F7DF3))
+                          : KromiaPalette.adapt(Color(0x0DFFFFFF)),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
                         color: c.activeBrush == type
-                            ? const Color(0xFF7DA2FF)
-                            : const Color(0x14FFFFFF),
+                            ? KromiaPalette.adapt(Color(0xFF7DA2FF))
+                            : KromiaPalette.adapt(Color(0x14FFFFFF)),
                       ),
                     ),
                     child: Column(
@@ -2041,10 +2057,10 @@ class _InspectorPanelState extends State<InspectorPanel> {
                           icons[type] ?? LucideIcons.brush,
                           size: 18,
                           color: c.activeBrush == type
-                              ? Colors.white
+                              ? KromiaPalette.white
                               : _slate300,
                         ),
-                        const SizedBox(height: 4),
+                        SizedBox(height: 4),
                         Text(
                           brushTypeLabel(type),
                           maxLines: 1,
@@ -2055,7 +2071,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                                 ? FontWeight.w600
                                 : FontWeight.w400,
                             color: c.activeBrush == type
-                                ? Colors.white
+                                ? KromiaPalette.white
                                 : _slate400,
                             fontFamily: 'Plus Jakarta Sans',
                           ),
@@ -2066,12 +2082,12 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 ),
             ],
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: 10),
           Row(
             children: [
               Expanded(
                 child: _SectionActionButton(
-                  key: const ValueKey('brush-import-image'),
+                  key: ValueKey('brush-import-image'),
                   icon: LucideIcons.imagePlus,
                   label: c.customBrushSrc == null
                       ? 'Import Image Brush'
@@ -2080,10 +2096,10 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 ),
               ),
               if (c.selectedObject is ImageObject) ...[
-                const SizedBox(width: 6),
+                SizedBox(width: 6),
                 Expanded(
                   child: _SectionActionButton(
-                    key: const ValueKey('brush-use-selected-image'),
+                    key: ValueKey('brush-use-selected-image'),
                     icon: LucideIcons.image,
                     label: 'Use Selected Image',
                     onTap: c.createCustomBrushFromSelectedImage,
@@ -2094,7 +2110,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
           ),
           if (c.activeBrush == BrushType.custom &&
               c.customBrushSrc != null) ...[
-            const SizedBox(height: 10),
+            SizedBox(height: 10),
             _ValueSlider(
               label: 'Brush Spacing',
               small: true,
@@ -2104,7 +2120,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               display: '${(c.customBrushSpacing * 100).round()}%',
               onChanged: c.setCustomBrushSpacing,
             ),
-            const SizedBox(height: 4),
+            SizedBox(height: 4),
             _SegmentedGrid(
               columns: 2,
               items: [
@@ -2120,12 +2136,12 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+            SizedBox(height: 6),
             Text(
               '${c.customBrushName} uses its original image colors',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 10.5,
                 color: _slate400,
                 fontFamily: 'Plus Jakarta Sans',
@@ -2134,7 +2150,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
           ],
           if (c.activeBrush != BrushType.custom ||
               c.customBrushSrc == null) ...[
-            const SizedBox(height: 12),
+            SizedBox(height: 12),
             Row(
               children: [
                 _ColorPreviewSquare(
@@ -2142,7 +2158,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   opacity: style.strokeOpacity,
                   onChanged: (hex) => c.updateActiveStyle(strokeColor: hex),
                 ),
-                const SizedBox(width: 10),
+                SizedBox(width: 10),
                 Expanded(
                   child: _SwatchGrid(
                     colors: _swatches,
@@ -2154,13 +2170,15 @@ class _InspectorPanelState extends State<InspectorPanel> {
               ],
             ),
           ],
-          const SizedBox(height: 10),
+          SizedBox(height: 10),
           _ValueSlider(
             label: 'Brush Size',
             value: style.strokeWidth.clamp(1, 64),
             min: 1,
             max: 64,
             display: '${style.strokeWidth.toStringAsFixed(style.strokeWidth < 10 ? 1 : 0)}px',
+            displayBuilder: (v) =>
+                '${v.toStringAsFixed(v < 10 ? 1 : 0)}px',
             emphasized: true,
             onChanged: (v) => c.updateActiveStyle(strokeWidth: v),
           ),
@@ -2179,6 +2197,8 @@ class _InspectorPanelState extends State<InspectorPanel> {
             max: 14,
             display:
                 '${c.brushSmoothing.toStringAsFixed(c.brushSmoothing % 1 == 0 ? 0 : 1)}px',
+            displayBuilder: (v) =>
+                '${v.toStringAsFixed(v % 1 == 0 ? 0 : 1)}px',
             onChanged: c.setBrushSmoothing,
           ),
         ],
@@ -2201,7 +2221,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
             onChanged: (v) => c.setPolygonSides(v.round()),
           ),
           if (c.activeTool == ToolId.star) ...[
-            const SizedBox(height: 8),
+            SizedBox(height: 8),
             _ValueSlider(
               label: 'Inner Depth',
               value: c.starInnerRatio.clamp(0.15, 0.85),
@@ -2224,7 +2244,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Image Properties',
                   style: TextStyle(
@@ -2237,7 +2257,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               ),
               Text(
                 '${obj.width.round()} x ${obj.height.round()}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
                   color: _slate400,
                   fontFamily: 'JetBrains Mono',
@@ -2245,7 +2265,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: 10),
           Row(
             children: [
               Expanded(
@@ -2260,7 +2280,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              SizedBox(width: 8),
               Expanded(
                 child: _SectionActionButton(
                   icon: LucideIcons.refreshCw,
@@ -2278,9 +2298,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: 10),
           _SectionActionButton(
-            key: const ValueKey('trace-image'),
+            key: ValueKey('trace-image'),
             icon: LucideIcons.spline,
             label: 'Trace Image to Vector',
             onTap: () async {
@@ -2289,8 +2309,8 @@ class _InspectorPanelState extends State<InspectorPanel> {
               await c.traceSelectedImage(settings);
             },
           ),
-          const SizedBox(height: 10),
-          const Text(
+          SizedBox(height: 10),
+          Text(
             'Crop & Fit',
             style: TextStyle(
               fontSize: 12,
@@ -2298,7 +2318,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               fontFamily: 'Plus Jakarta Sans',
             ),
           ),
-          const SizedBox(height: 6),
+          SizedBox(height: 6),
           _SegmentedGrid(
             columns: 3,
             selectedLabelStyle: true,
@@ -2320,7 +2340,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: 10),
           _ValueSlider(
             label: 'Corner Radius',
             value: obj.cornerRadius
@@ -2371,7 +2391,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
             ),
           ),
           if (obj.isStar) ...[
-            const SizedBox(height: 8),
+            SizedBox(height: 8),
             _ValueSlider(
               label: 'Inner Radius',
               value: (obj.innerRadius / (obj.radius < 1 ? 1 : obj.radius)).clamp(0.15, 0.85),
@@ -2396,10 +2416,10 @@ class _InspectorPanelState extends State<InspectorPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
-          padding: const EdgeInsets.only(bottom: 16),
-          margin: const EdgeInsets.only(bottom: 16),
-          decoration: const BoxDecoration(
-            border: Border(bottom: BorderSide(color: Color(0x1AFFFFFF))),
+          padding: EdgeInsets.only(bottom: 16),
+          margin: EdgeInsets.only(bottom: 16),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: KromiaPalette.adapt(Color(0x1AFFFFFF)))),
           ),
           child: Row(
             children: [
@@ -2408,7 +2428,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   spiral != null
                       ? 'Spiral (${obj.nodes.length} nodes, ${obj.subpaths.length + 1} layers)'
                       : 'Path (${obj.nodes.length} nodes)',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                     color: _slate300,
@@ -2434,7 +2454,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Row(
+          Row(
             children: [
               SpiralIcon(size: 15, color: _accentSoft),
               SizedBox(width: 8),
@@ -2449,7 +2469,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: 10),
           _ValueSlider(
             label: 'Turns',
             value: spiral.turns.clamp(0.25, 24),
@@ -2458,6 +2478,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
             display: spiral.turns.toStringAsFixed(
               spiral.turns % 1 == 0 ? 0 : 1,
             ),
+            displayBuilder: (v) => v.toStringAsFixed(v % 1 == 0 ? 0 : 1),
             emphasized: true,
             onChanged: (v) => c.updateSelectedSpiral(turns: v),
           ),
@@ -2494,7 +2515,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
             display: '${spiral.radius.round()}px',
             onChanged: (v) => c.updateSelectedSpiral(radius: v),
           ),
-          const SizedBox(height: 4),
+          SizedBox(height: 4),
           _SegmentedGrid(
             columns: 2,
             selectedLabelStyle: true,
@@ -2526,7 +2547,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
             children: [
               Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Text Type',
                       style: TextStyle(
@@ -2539,7 +2560,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   ),
                   Text(
                     obj.textMode == TextMode.frame ? 'Wrapped Box' : 'Free Point',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       color: _slate400,
                       fontFamily: 'Plus Jakarta Sans',
@@ -2547,7 +2568,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
               _SegmentedGrid(
                 columns: 2,
                 selectedLabelStyle: true,
@@ -2568,10 +2589,10 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
               TextContentEditor(controller: c, obj: obj),
-              const SizedBox(height: 10),
-              const Text(
+              SizedBox(height: 10),
+              Text(
                 'Font Family',
                 style: TextStyle(
                   fontSize: 12,
@@ -2579,7 +2600,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
-              const SizedBox(height: 6),
+              SizedBox(height: 6),
               _FontFamilyPickerButton(
                 currentFamily: obj.fontFamily,
                 onSelected: (family) {
@@ -2595,7 +2616,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   }
                 },
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
               _ValueSlider(
                 label: 'Font Size',
                 small: true,
@@ -2607,7 +2628,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   syncTextObjectDimensions(obj.copyWith(fontSize: v)),
                 ),
               ),
-              const SizedBox(height: 6),
+              SizedBox(height: 6),
               Row(
                 children: [
                   Expanded(
@@ -2630,7 +2651,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  SizedBox(width: 6),
                   InkWell(
                     onTap: () => c.commitObjectChange(
                       syncTextObjectDimensions(
@@ -2649,21 +2670,21 @@ class _InspectorPanelState extends State<InspectorPanel> {
                       decoration: BoxDecoration(
                         color: obj.fontStyle == TextFontStyle.italic
                             ? _accent
-                            : const Color(0x40000000),
+                            : KromiaPalette.adapt(Color(0x40000000)),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Icon(
                         LucideIcons.italic,
                         size: 17,
                         color: obj.fontStyle == TextFontStyle.italic
-                            ? Colors.white
+                            ? KromiaPalette.onAccent
                             : _slate400,
                       ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
               _SegmentedGrid(
                 columns: 3,
                 neutralSelected: true,
@@ -2702,7 +2723,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   _ => LucideIcons.alignLeft,
                 },
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
               Row(
                 children: [
                   Expanded(
@@ -2718,7 +2739,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  SizedBox(width: 10),
                   Expanded(
                     child: _ValueSlider(
                       label: 'Tracking',
@@ -2727,6 +2748,8 @@ class _InspectorPanelState extends State<InspectorPanel> {
                       min: -4,
                       max: 20,
                       display: '${obj.letterSpacing.toStringAsFixed(obj.letterSpacing % 1 == 0 ? 0 : 1)}px',
+                      displayBuilder: (v) =>
+                          '${v.toStringAsFixed(v % 1 == 0 ? 0 : 1)}px',
                       onChanged: (v) => c.commitObjectChange(
                         syncTextObjectDimensions(
                           obj.copyWith(letterSpacing: v),
@@ -2741,7 +2764,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
         ),
         _DividedSection(
           child: _SectionActionButton(
-            key: const ValueKey('text-to-curve'),
+            key: ValueKey('text-to-curve'),
             icon: LucideIcons.spline,
             label: 'Convert Text to Curve',
             onTap: c.convertSelectedTextToCurve,
@@ -2752,7 +2775,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
+                Text(
                   'Text Follows Shape Path',
                   style: TextStyle(
                     fontSize: 12,
@@ -2761,7 +2784,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     fontFamily: 'Plus Jakarta Sans',
                   ),
                 ),
-                const SizedBox(height: 8),
+                SizedBox(height: 8),
                 _ValueSlider(
                   label: 'Path Offset',
                   small: true,
@@ -2773,9 +2796,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     obj.copyWith(followPathOffset: v),
                   ),
                 ),
-                const SizedBox(height: 6),
+                SizedBox(height: 6),
                 _SectionActionButton(
-                  key: const ValueKey('detach-text-path'),
+                  key: ValueKey('detach-text-path'),
                   icon: LucideIcons.link2Off,
                   label: 'Detach from Path',
                   onTap: c.detachTextFromPath,
@@ -2788,7 +2811,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
+                Text(
                   'Frame Container',
                   style: TextStyle(
                     fontSize: 12,
@@ -2797,10 +2820,10 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     fontFamily: 'Plus Jakarta Sans',
                   ),
                 ),
-                const SizedBox(height: 10),
+                SizedBox(height: 10),
                 Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         'Frame Fill',
                         style: TextStyle(
@@ -2821,7 +2844,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   ],
                 ),
                 if (obj.frameFillEnabled) ...[
-                  const SizedBox(height: 8),
+                  SizedBox(height: 8),
                   Row(
                     children: [
                       _ColorPreviewSquare(
@@ -2832,7 +2855,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                           obj.copyWith(frameFillColor: hex),
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      SizedBox(width: 10),
                       Expanded(
                         child: _ValueSlider(
                           label: 'Bg Opacity',
@@ -2850,10 +2873,10 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     ],
                   ),
                 ],
-                const SizedBox(height: 8),
+                SizedBox(height: 8),
                 Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         'Frame Border',
                         style: TextStyle(
@@ -2874,7 +2897,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   ],
                 ),
                 if (obj.frameStrokeEnabled) ...[
-                  const SizedBox(height: 8),
+                  SizedBox(height: 8),
                   Row(
                     children: [
                       _ColorPreviewSquare(
@@ -2885,7 +2908,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                           obj.copyWith(frameStrokeColor: hex),
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      SizedBox(width: 10),
                       Expanded(
                         child: _ValueSlider(
                           label: 'Border Width',
@@ -2894,6 +2917,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                           min: 0.5,
                           max: 16,
                           display: '${obj.frameStrokeWidth}px',
+                          displayBuilder: (v) => '${v}px',
                           onChanged: (v) => c.commitObjectChange(
                             obj.copyWith(frameStrokeWidth: v),
                           ),
@@ -2902,7 +2926,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     ],
                   ),
                 ],
-                const SizedBox(height: 8),
+                SizedBox(height: 8),
                 Row(
                   children: [
                     Expanded(
@@ -2918,7 +2942,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    SizedBox(width: 10),
                     Expanded(
                       child: _ValueSlider(
                         label: 'Corner',
@@ -2947,7 +2971,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'Arrange & Transform',
           style: TextStyle(
             fontSize: 12,
@@ -2956,10 +2980,10 @@ class _InspectorPanelState extends State<InspectorPanel> {
             fontFamily: 'Plus Jakarta Sans',
           ),
         ),
-        const SizedBox(height: 10),
+        SizedBox(height: 10),
         PreciseTransformPanel(controller: c),
-        const SizedBox(height: 14),
-        const Text(
+        SizedBox(height: 14),
+        Text(
           'Resize Aspect Ratio',
           style: TextStyle(
             fontSize: 11,
@@ -2967,7 +2991,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
             fontFamily: 'Plus Jakarta Sans',
           ),
         ),
-        const SizedBox(height: 5),
+        SizedBox(height: 5),
         _SegmentedGrid(
           columns: 2,
           outerRadius: 12,
@@ -2996,7 +3020,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
             ),
           ],
         ),
-        const SizedBox(height: 10),
+        SizedBox(height: 10),
         Column(
           children: [
             Row(
@@ -3008,7 +3032,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     onTap: () => c.moveSelectedOrder('front'),
                   ),
                 ),
-                const SizedBox(width: 6),
+                SizedBox(width: 6),
                 Expanded(
                   child: _ArrangeButton(
                     icon: LucideIcons.arrowDown,
@@ -3016,7 +3040,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     onTap: () => c.moveSelectedOrder('back'),
                   ),
                 ),
-                const SizedBox(width: 6),
+                SizedBox(width: 6),
                 Expanded(
                   child: _ArrangeButton(
                     icon: LucideIcons.copy,
@@ -3026,7 +3050,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+            SizedBox(height: 6),
             Row(
               children: [
                 Expanded(
@@ -3036,7 +3060,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     onTap: () => c.flipSelected(true),
                   ),
                 ),
-                const SizedBox(width: 6),
+                SizedBox(width: 6),
                 Expanded(
                   child: _ArrangeButton(
                     icon: LucideIcons.flipHorizontal2,
@@ -3044,7 +3068,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     onTap: () => c.flipSelected(false),
                   ),
                 ),
-                const SizedBox(width: 6),
+                SizedBox(width: 6),
                 Expanded(
                   child: _ArrangeButton(
                     icon: LucideIcons.trash2,
@@ -3070,18 +3094,18 @@ class _InspectorPanelState extends State<InspectorPanel> {
 
   Widget _objectPreview(VectorObject obj) {
     if (obj is GroupObject) {
-      return const Icon(LucideIcons.folder, size: 16, color: Color(0xFFA78BFA));
+      return Icon(LucideIcons.folder, size: 16, color: KromiaPalette.adapt(Color(0xFFA78BFA)));
     }
     if (obj is ImageObject) {
       return Container(
         width: 16,
         height: 16,
         decoration: BoxDecoration(
-          color: const Color(0x4D000000),
+          color: KromiaPalette.adapt(Color(0x4D000000)),
           borderRadius: BorderRadius.circular(3),
-          border: Border.all(color: const Color(0x40FFFFFF)),
+          border: Border.all(color: KromiaPalette.adapt(Color(0x40FFFFFF))),
         ),
-        child: const Icon(LucideIcons.image, size: 11, color: _muted),
+        child: Icon(LucideIcons.image, size: 11, color: _muted),
       );
     }
     final style = obj.style;
@@ -3093,7 +3117,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
         : null;
     final borderColor = style.strokeEnabled
         ? parseColor(style.strokeColor)
-        : const Color(0x40FFFFFF);
+        : KromiaPalette.adapt(Color(0x40FFFFFF));
     return Container(
       width: 14,
       height: 14,
@@ -3137,26 +3161,26 @@ class _InspectorPanelState extends State<InspectorPanel> {
     final orderedLayers = doc.layers.reversed.toList();
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(16),
       children: [
         Container(
-          padding: const EdgeInsets.only(bottom: 12),
-          margin: const EdgeInsets.only(bottom: 16),
-          decoration: const BoxDecoration(
-            border: Border(bottom: BorderSide(color: Color(0x1AFFFFFF))),
+          padding: EdgeInsets.only(bottom: 12),
+          margin: EdgeInsets.only(bottom: 16),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: KromiaPalette.adapt(Color(0x1AFFFFFF)))),
           ),
           child: Row(
             children: [
               Expanded(
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       LucideIcons.layers,
                       size: 16,
                       color: _accentSoft,
                     ),
-                    const SizedBox(width: 8),
-                    const Flexible(
+                    SizedBox(width: 8),
+                    Flexible(
                       child: Text(
                         'Layers',
                         maxLines: 1,
@@ -3164,15 +3188,15 @@ class _InspectorPanelState extends State<InspectorPanel> {
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
-                          color: Colors.white,
+                          color: KromiaPalette.white,
                           fontFamily: 'Plus Jakarta Sans',
                         ),
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    SizedBox(width: 6),
                     Text(
                       '(${doc.layers.length})',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         color: _slate400,
                         fontFamily: 'JetBrains Mono',
@@ -3181,28 +3205,28 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
+              SizedBox(width: 8),
               InkWell(
                 onTap: c.addLayer,
                 borderRadius: BorderRadius.circular(12),
                 child: Container(
                   height: 40,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  padding: EdgeInsets.symmetric(horizontal: 12),
                   decoration: BoxDecoration(
                     color: _accent,
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(LucideIcons.plus, size: 16, color: Colors.white),
+                      Icon(LucideIcons.plus, size: 16, color: KromiaPalette.onAccent),
                       SizedBox(width: 6),
                       Text(
                         'New Layer',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: Colors.white,
+                          color: KromiaPalette.onAccent,
                           fontFamily: 'Plus Jakarta Sans',
                         ),
                       ),
@@ -3214,19 +3238,19 @@ class _InspectorPanelState extends State<InspectorPanel> {
           ),
         ),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          margin: const EdgeInsets.only(bottom: 16),
+          padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          margin: EdgeInsets.only(bottom: 16),
           decoration: BoxDecoration(
-            color: const Color(0x0AFFFFFF),
+            color: KromiaPalette.adapt(Color(0x0AFFFFFF)),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0x14FFFFFF)),
+            border: Border.all(color: KromiaPalette.adapt(Color(0x14FFFFFF))),
           ),
-          child: const Row(
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
                 padding: EdgeInsets.only(top: 1),
-                child: Icon(LucideIcons.scissors, size: 14, color: Color(0xFF22D3EE)),
+                child: Icon(LucideIcons.scissors, size: 14, color: KromiaPalette.adapt(Color(0xFF22D3EE))),
               ),
               SizedBox(width: 8),
               Expanded(
@@ -3245,54 +3269,27 @@ class _InspectorPanelState extends State<InspectorPanel> {
         ),
         if (activeLayer != null) ...[
           Container(
-            padding: const EdgeInsets.all(12),
-            margin: const EdgeInsets.only(bottom: 16),
+            padding: EdgeInsets.all(12),
+            margin: EdgeInsets.only(bottom: 16),
             decoration: BoxDecoration(
-              color: const Color(0x40000000),
+              color: KromiaPalette.adapt(Color(0x40000000)),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0x14FFFFFF)),
+              border: Border.all(color: KromiaPalette.adapt(Color(0x14FFFFFF))),
             ),
             child: Column(
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '${activeLayer.name} Opacity',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: _slate300,
-                          fontFamily: 'Plus Jakarta Sans',
-                        ),
-                      ),
-                    ),
-                    Text(
-                      '${(activeLayer.opacity * 100).round()}%',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: _slate300,
-                        fontFamily: 'JetBrains Mono',
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                _FlatSlider(
-                  value: activeLayer.opacity.clamp(0, 1),
-                  min: 0,
-                  max: 1,
+                _LayerOpacityControl(
+                  name: activeLayer.name,
+                  opacity: activeLayer.opacity.clamp(0, 1),
                   onChanged: (v) => c.updateLayer(
                     activeLayer.id,
                     (l) => l.copyWith(opacity: v),
                   ),
                 ),
-                const SizedBox(height: 6),
+                SizedBox(height: 6),
                 Row(
                   children: [
-                    const Text(
+                    Text(
                       'Blend',
                       style: TextStyle(
                         fontSize: 12,
@@ -3300,7 +3297,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                         fontFamily: 'Plus Jakarta Sans',
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    SizedBox(width: 8),
                     Expanded(
                       child: Row(
                         children: [
@@ -3316,7 +3313,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                               ),
                             ),
                             if (i < _blendModes.length - 1)
-                              const SizedBox(width: 4),
+                              SizedBox(width: 4),
                           ],
                         ],
                       ),
@@ -3329,7 +3326,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
         ],
         for (var i = 0; i < orderedLayers.length; i++) ...[
           _buildLayerCard(orderedLayers[i], doc),
-          if (i < orderedLayers.length - 1) const SizedBox(height: 8),
+          if (i < orderedLayers.length - 1) SizedBox(height: 8),
         ],
       ],
     );
@@ -3362,17 +3359,17 @@ class _InspectorPanelState extends State<InspectorPanel> {
         return Container(
       decoration: BoxDecoration(
         color: dropHover
-            ? const Color(0x294F7DF3)
+            ? KromiaPalette.adapt(Color(0x294F7DF3))
             : isActive
-                ? const Color(0x1F4F7DF3)
-                : const Color(0x0AFFFFFF),
+                ? KromiaPalette.adapt(Color(0x1F4F7DF3))
+                : KromiaPalette.adapt(Color(0x0AFFFFFF)),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: dropHover
-              ? const Color(0xFF7DA2FF)
+              ? KromiaPalette.adapt(Color(0xFF7DA2FF))
               : isActive
-                  ? const Color(0x804F7DF3)
-                  : const Color(0x14FFFFFF),
+                  ? KromiaPalette.adapt(Color(0x804F7DF3))
+                  : KromiaPalette.adapt(Color(0x14FFFFFF)),
           width: dropHover ? 1.5 : 1,
         ),
       ),
@@ -3382,7 +3379,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
           InkWell(
             onTap: () => c.setActiveLayer(layer.id),
             child: Padding(
-              padding: const EdgeInsets.all(6),
+              padding: EdgeInsets.all(6),
               child: Row(
                 children: [
                   InkWell(
@@ -3414,17 +3411,17 @@ class _InspectorPanelState extends State<InspectorPanel> {
                           layer.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: Colors.white,
+                            color: KromiaPalette.white,
                             fontFamily: 'Plus Jakarta Sans',
                           ),
                         ),
-                        const SizedBox(height: 1),
+                        SizedBox(height: 1),
                         Text(
                           '${allObjs.length} item${allObjs.length == 1 ? '' : 's'}  ·  ${(layer.opacity * 100).round()}%',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
                             color: _slate400,
                             fontFamily: 'JetBrains Mono',
@@ -3437,7 +3434,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     icon: layer.visible
                         ? LucideIcons.eye
                         : LucideIcons.eyeOff,
-                    color: layer.visible ? _slate300 : const Color(0xFF64748B),
+                    color: layer.visible ? _slate300 : KromiaPalette.adapt(Color(0xFF64748B)),
                     onTap: () => c.updateLayer(
                       layer.id,
                       (l) => l.copyWith(visible: !l.visible),
@@ -3447,7 +3444,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     icon: layer.locked
                         ? LucideIcons.lock
                         : LucideIcons.unlock,
-                    color: layer.locked ? const Color(0xFFFBBF24) : _slate400,
+                    color: layer.locked ? KromiaPalette.adapt(Color(0xFFFBBF24)) : _slate400,
                     onTap: () => c.updateLayer(
                       layer.id,
                       (l) => l.copyWith(locked: !l.locked),
@@ -3459,9 +3456,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
           ),
           if (isActive)
             Container(
-              padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-              decoration: const BoxDecoration(
-                border: Border(top: BorderSide(color: Color(0x14FFFFFF))),
+              padding: EdgeInsets.fromLTRB(8, 4, 8, 8),
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: KromiaPalette.adapt(Color(0x14FFFFFF)))),
               ),
               child: Row(
                 children: [
@@ -3470,26 +3467,26 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     tooltip: 'Move Layer Up',
                     onTap: () => c.moveLayer(layer.id, 'up'),
                   ),
-                  const SizedBox(width: 4),
+                  SizedBox(width: 4),
                   _LayerActionButton(
                     icon: LucideIcons.arrowDown,
                     tooltip: 'Move Layer Down',
                     onTap: () => c.moveLayer(layer.id, 'down'),
                   ),
-                  const SizedBox(width: 4),
+                  SizedBox(width: 4),
                   _LayerActionButton(
                     icon: LucideIcons.copy,
                     tooltip: 'Duplicate Layer',
                     onTap: () => c.duplicateLayer(layer.id),
                   ),
-                  const SizedBox(width: 4),
+                  SizedBox(width: 4),
                   _LayerActionButton(
                     key: ValueKey('rename-layer-${layer.id}'),
                     icon: LucideIcons.pencil,
                     tooltip: 'Rename Layer',
                     onTap: () => _renameLayer(layer),
                   ),
-                  const Spacer(),
+                  Spacer(),
                   _LayerActionButton(
                     icon: LucideIcons.trash2,
                     tooltip: 'Delete Layer',
@@ -3502,16 +3499,16 @@ class _InspectorPanelState extends State<InspectorPanel> {
             ),
           if (isExpanded && topLevel.isNotEmpty)
             Container(
-              decoration: const BoxDecoration(
-                color: Color(0x33000000),
-                border: Border(top: BorderSide(color: Color(0x14FFFFFF))),
+              decoration: BoxDecoration(
+                color: KromiaPalette.adapt(Color(0x33000000)),
+                border: Border(top: BorderSide(color: KromiaPalette.adapt(Color(0x14FFFFFF)))),
               ),
               child: Column(
                 children: [
                   for (var i = 0; i < topLevel.length; i++) ...[
                     ..._renderObjectRows(topLevel[i], allObjs, 0),
                     if (i < topLevel.length - 1)
-                      Container(height: 1, color: const Color(0x0DFFFFFF)),
+                      Container(height: 1, color: KromiaPalette.adapt(Color(0x0DFFFFFF))),
                   ],
                 ],
               ),
@@ -3543,10 +3540,10 @@ class _InspectorPanelState extends State<InspectorPanel> {
       key: ValueKey('layer-row-${obj.id}'),
       onTap: () => _selectObject(obj),
       child: Container(
-        constraints: const BoxConstraints(minHeight: 42),
+        constraints: BoxConstraints(minHeight: 42),
         padding: EdgeInsets.only(left: 8.0 + depth * 16, right: 8),
         decoration: BoxDecoration(
-          color: selected ? const Color(0x334F7DF3) : Colors.transparent,
+          color: selected ? KromiaPalette.adapt(Color(0x334F7DF3)) : Colors.transparent,
         ),
         child: Row(
           children: [
@@ -3559,7 +3556,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               rootOverlay: true,
               feedback: _buildLayerDragFeedback(obj),
               onDragStarted: _clearLayerPulse,
-              childWhenDragging: const Opacity(
+              childWhenDragging: Opacity(
                 opacity: 0.3,
                 child: SizedBox(
                   width: 24,
@@ -3567,29 +3564,29 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   child: Icon(
                     LucideIcons.gripVertical,
                     size: 15,
-                    color: Color(0xFF64748B),
+                    color: KromiaPalette.adapt(Color(0xFF64748B)),
                   ),
                 ),
               ),
-              child: const SizedBox(
+              child: SizedBox(
                 width: 24,
                 height: 32,
                 child: Icon(
                   LucideIcons.gripVertical,
                   size: 15,
-                  color: Color(0xFF64748B),
+                  color: KromiaPalette.adapt(Color(0xFF64748B)),
                 ),
               ),
             ),
             if (isClippedChild || isGroupChild)
               Padding(
-                padding: const EdgeInsets.only(right: 4),
+                padding: EdgeInsets.only(right: 4),
                 child: Icon(
                   LucideIcons.cornerDownRight,
                   size: 14,
                   color: isClippedChild
-                      ? const Color(0xFF22D3EE)
-                      : const Color(0xFFA78BFA),
+                      ? KromiaPalette.adapt(Color(0xFF22D3EE))
+                      : KromiaPalette.adapt(Color(0xFFA78BFA)),
                 ),
               ),
             if (directChildren.isNotEmpty)
@@ -3614,7 +3611,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 ),
               ),
             _objectPreview(obj),
-            const SizedBox(width: 7),
+            SizedBox(width: 7),
             Expanded(
               child: Row(
                 children: [
@@ -3623,7 +3620,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                       obj.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         color: _slate300,
                         fontFamily: 'Plus Jakarta Sans',
@@ -3631,16 +3628,16 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     ),
                   ),
                   if (isGroup) ...[
-                    const SizedBox(width: 6),
+                    SizedBox(width: 6),
                     _TypeBadge(
                       text: 'Group · ${directChildren.length}',
-                      color: const Color(0xFFA78BFA),
+                      color: KromiaPalette.adapt(Color(0xFFA78BFA)),
                     ),
                   ] else if (directChildren.isNotEmpty) ...[
-                    const SizedBox(width: 6),
+                    SizedBox(width: 6),
                     _TypeBadge(
                       text: 'Mask · ${directChildren.length}',
-                      color: const Color(0xFF22D3EE),
+                      color: KromiaPalette.adapt(Color(0xFF22D3EE)),
                     ),
                   ],
                 ],
@@ -3650,7 +3647,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               icon: obj.visible
                   ? LucideIcons.eye
                   : LucideIcons.eyeOff,
-              color: obj.visible ? _slate400 : const Color(0xFF64748B),
+              color: obj.visible ? _slate400 : KromiaPalette.adapt(Color(0xFF64748B)),
               tooltip: 'Toggle object visibility',
               onTap: () => c.commitObjectChange(
                 obj.copyBase(visible: !obj.visible),
@@ -3660,7 +3657,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               icon: obj.locked
                   ? LucideIcons.lock
                   : LucideIcons.unlock,
-              color: obj.locked ? const Color(0xFFFBBF24) : const Color(0xFF64748B),
+              color: obj.locked ? KromiaPalette.adapt(Color(0xFFFBBF24)) : KromiaPalette.adapt(Color(0xFF64748B)),
               tooltip: 'Toggle object lock',
               onTap: () => c.commitObjectChange(
                 obj.copyBase(locked: !obj.locked),
@@ -3670,7 +3667,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               _ObjectRowButton(
                 key: ValueKey('release-mask-${obj.id}'),
                 icon: LucideIcons.link2Off,
-                color: const Color(0xFF22D3EE),
+                color: KromiaPalette.adapt(Color(0xFF22D3EE)),
                 tooltip: 'Release from mask',
                 onTap: () {
                   c.selectObjects([obj.id]);
@@ -3686,7 +3683,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
             ),
             _ObjectRowButton(
               icon: LucideIcons.trash2,
-              color: const Color(0xFF64748B),
+              color: KromiaPalette.adapt(Color(0xFF64748B)),
               tooltip: 'Delete object',
               onTap: () {
                 c.selectObjects([obj.id]);
@@ -3735,8 +3732,8 @@ class _InspectorPanelState extends State<InspectorPanel> {
         if (candidateData.isEmpty) return holdDraggable;
         return DecoratedBox(
           decoration: BoxDecoration(
-            color: const Color(0x2622D3EE),
-            border: Border.all(color: const Color(0xFF22D3EE)),
+            color: KromiaPalette.adapt(Color(0x2622D3EE)),
+            border: Border.all(color: KromiaPalette.adapt(Color(0xFF22D3EE))),
           ),
           child: holdDraggable,
         );
@@ -3760,17 +3757,17 @@ class _DividedSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.only(bottom: 16),
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: Color(0x1AFFFFFF))),
+      padding: EdgeInsets.only(bottom: 16),
+      margin: EdgeInsets.only(bottom: 16),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: KromiaPalette.adapt(Color(0x1AFFFFFF)))),
       ),
       child: child,
     );
   }
 }
 
-class _ValueSlider extends StatelessWidget {
+class _ValueSlider extends StatefulWidget {
   const _ValueSlider({
     required this.label,
     required this.value,
@@ -3778,6 +3775,7 @@ class _ValueSlider extends StatelessWidget {
     required this.max,
     required this.display,
     required this.onChanged,
+    this.displayBuilder,
     this.small = false,
     this.emphasized = false,
   });
@@ -3787,13 +3785,51 @@ class _ValueSlider extends StatelessWidget {
   final double min;
   final double max;
   final String display;
+  final String Function(double value)? displayBuilder;
   final ValueChanged<double> onChanged;
   final bool small;
   final bool emphasized;
 
   @override
+  State<_ValueSlider> createState() => _ValueSliderState();
+}
+
+class _ValueSliderState extends State<_ValueSlider> {
+  double? _previewValue;
+
+  String _displayFor(double value) {
+    final builder = widget.displayBuilder;
+    if (builder != null) return builder(value);
+    final template = widget.display.trim();
+    final match = RegExp(
+      r'^\s*-?\d+(?:\.(\d+))?\s*([^\d\s]*)\s*$',
+    ).firstMatch(template);
+    if (match != null) {
+      final decimals = match.group(1)?.length ?? 0;
+      final suffix = match.group(2) ?? '';
+      if (suffix == '%') return '${(value * 100).round()}%';
+      if (suffix == 'px') return '${value.round()}px';
+      if (decimals > 0) return '${value.toStringAsFixed(decimals)}$suffix';
+      return '${value.round()}$suffix';
+    }
+    return widget.display;
+  }
+
+  void _handleDragValue(double? value) {
+    if (!mounted) return;
+    if (value == null) {
+      if (_previewValue != null) setState(() => _previewValue = null);
+    } else {
+      setState(() => _previewValue = value);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final safeMax = max <= min ? min + 0.001 : max;
+    final safeMax = widget.max <= widget.min
+        ? widget.min + 0.001
+        : widget.max;
+    final shownValue = _previewValue ?? widget.value;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -3801,45 +3837,119 @@ class _ValueSlider extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                label,
+                widget.label,
                 style: TextStyle(
-                  fontSize: small ? 11 : 12,
-                  fontWeight: emphasized ? FontWeight.w600 : FontWeight.w400,
-                  color: emphasized ? _slate300 : _slate400,
+                  fontSize: widget.small ? 11 : 12,
+                  fontWeight: widget.emphasized
+                      ? FontWeight.w600
+                      : FontWeight.w400,
+                  color: widget.emphasized ? _slate300 : _slate400,
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
             ),
             Text(
-              display,
+              _displayFor(shownValue),
               style: TextStyle(
-                fontSize: small ? 11 : 12,
+                fontSize: widget.small ? 11 : 12,
                 color: _slate300,
                 fontFamily: 'JetBrains Mono',
               ),
             ),
           ],
         ),
-        const SizedBox(height: 1),
+        SizedBox(height: 1),
         SizedBox(
           height: 28,
           child: SliderTheme(
             data: SliderTheme.of(context).copyWith(
               trackHeight: 3,
               activeTrackColor: _accent,
-              inactiveTrackColor: const Color(0x33FFFFFF),
-              thumbColor: Colors.white,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-              trackShape: const RoundedRectSliderTrackShape(),
+              inactiveTrackColor: KromiaPalette.adapt(Color(0x33FFFFFF)),
+              thumbColor: KromiaPalette.white,
+              thumbShape: RoundSliderThumbShape(enabledThumbRadius: 7),
+              overlayShape: RoundSliderOverlayShape(overlayRadius: 14),
+              trackShape: RoundedRectSliderTrackShape(),
             ),
-            child: Slider(
-              value: value.clamp(min, safeMax),
-              min: min,
+            child: BatchedSlider(
+              value: widget.value.clamp(widget.min, safeMax),
+              min: widget.min,
               max: safeMax,
-              onChanged: onChanged,
+              onDragValueChanged: _handleDragValue,
+              onChanged: widget.onChanged,
             ),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+class _LayerOpacityControl extends StatefulWidget {
+  const _LayerOpacityControl({
+    required this.name,
+    required this.opacity,
+    required this.onChanged,
+  });
+
+  final String name;
+  final double opacity;
+  final ValueChanged<double> onChanged;
+
+  @override
+  State<_LayerOpacityControl> createState() => _LayerOpacityControlState();
+}
+
+class _LayerOpacityControlState extends State<_LayerOpacityControl> {
+  double? _preview;
+
+  void _handleDrag(double? value) {
+    if (!mounted) return;
+    if (value == null) {
+      if (_preview != null) setState(() => _preview = null);
+    } else {
+      setState(() => _preview = value);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final opacity = (_preview ?? widget.opacity).clamp(0.0, 1.0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '${widget.name} Opacity',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: _slate300,
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+            ),
+            Text(
+              '${(opacity * 100).round()}%',
+              style: TextStyle(
+                fontSize: 12,
+                color: _slate300,
+                fontFamily: 'JetBrains Mono',
+              ),
+            ),
+          ],
+        ),
+        SizedBox(height: 4),
+        _FlatSlider(
+          value: widget.opacity.clamp(0, 1),
+          min: 0,
+          max: 1,
+          onDragValueChanged: _handleDrag,
+          onChanged: widget.onChanged,
         ),
       ],
     );
@@ -3852,12 +3962,14 @@ class _FlatSlider extends StatelessWidget {
     required this.min,
     required this.max,
     required this.onChanged,
+    this.onDragValueChanged,
   });
 
   final double value;
   final double min;
   final double max;
   final ValueChanged<double> onChanged;
+  final ValueChanged<double?>? onDragValueChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -3867,15 +3979,16 @@ class _FlatSlider extends StatelessWidget {
         data: SliderTheme.of(context).copyWith(
           trackHeight: 3,
           activeTrackColor: _accent,
-          inactiveTrackColor: const Color(0x33FFFFFF),
-          thumbColor: Colors.white,
-          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
-          overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+          inactiveTrackColor: KromiaPalette.adapt(Color(0x33FFFFFF)),
+          thumbColor: KromiaPalette.white,
+          thumbShape: RoundSliderThumbShape(enabledThumbRadius: 7),
+          overlayShape: RoundSliderOverlayShape(overlayRadius: 14),
         ),
-        child: Slider(
+        child: BatchedSlider(
           value: value.clamp(min, max),
           min: min,
           max: max,
+          onDragValueChanged: onDragValueChanged,
           onChanged: onChanged,
         ),
       ),
@@ -3900,10 +4013,10 @@ class _EnabledButton extends StatelessWidget {
       borderRadius: BorderRadius.circular(8),
       child: Container(
         height: 36,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: EdgeInsets.symmetric(horizontal: 12),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: enabled ? const Color(0x334F7DF3) : const Color(0x0FFFFFFF),
+          color: enabled ? KromiaPalette.adapt(Color(0x334F7DF3)) : KromiaPalette.adapt(Color(0x0FFFFFFF)),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Text(
@@ -3944,23 +4057,23 @@ class _SegmentedGrid extends StatelessWidget {
       final cells = <Widget>[];
       for (var col = 0; col < columns; col++) {
         if (i + col >= items.length) {
-          cells.add(const Expanded(child: SizedBox.shrink()));
+          cells.add(Expanded(child: SizedBox.shrink()));
           continue;
         }
         final (label, selected, onTap) = items[i + col];
         final icon = iconFor?.call(label);
         final activeBg = neutralSelected && selected
-            ? const Color(0x26FFFFFF)
+            ? KromiaPalette.adapt(Color(0x26FFFFFF))
             : _accent;
-        final activeFg = Colors.white;
+        final activeFg = neutralSelected && selected ? KromiaPalette.adapt(Color(0xFFE2E8F0)) : KromiaPalette.onAccent;
         cells.add(
           Expanded(
             child: InkWell(
               onTap: onTap,
               borderRadius: BorderRadius.circular(6),
               child: Container(
-                constraints: const BoxConstraints(minHeight: 34),
-                padding: const EdgeInsets.symmetric(horizontal: 4),
+                constraints: BoxConstraints(minHeight: 34),
+                padding: EdgeInsets.symmetric(horizontal: 4),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: selected ? activeBg : Colors.transparent,
@@ -3985,15 +4098,15 @@ class _SegmentedGrid extends StatelessWidget {
             ),
           ),
         );
-        if (col < columns - 1) cells.add(const SizedBox(width: 4));
+        if (col < columns - 1) cells.add(SizedBox(width: 4));
       }
       rows.add(Row(children: cells));
-      if (i + columns < items.length) rows.add(const SizedBox(height: 4));
+      if (i + columns < items.length) rows.add(SizedBox(height: 4));
     }
     return Container(
-      padding: const EdgeInsets.all(4),
+      padding: EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: const Color(0x40000000),
+        color: KromiaPalette.adapt(Color(0x40000000)),
         borderRadius: BorderRadius.circular(outerRadius),
       ),
       child: Column(children: rows),
@@ -4035,11 +4148,11 @@ class _SwatchGrid extends StatelessWidget {
                     borderRadius: BorderRadius.circular(6),
                     border: Border.all(
                       color: selected == hex.toUpperCase()
-                          ? Colors.white
-                          : const Color(0x26FFFFFF),
+                          ? KromiaPalette.white
+                          : KromiaPalette.adapt(Color(0x26FFFFFF)),
                     ),
                     boxShadow: selected == hex.toUpperCase()
-                        ? const [
+                        ? [
                             BoxShadow(
                               color: _accent,
                               spreadRadius: 2,
@@ -4085,7 +4198,7 @@ class _ColorPreviewSquare extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              const CustomPaint(painter: _CheckerPainter()),
+              CustomPaint(painter: _CheckerPainter()),
               ColoredBox(
                 color: parseColor(color).withValues(alpha: opacity.clamp(0, 1)),
               ),
@@ -4110,7 +4223,7 @@ class _GradientStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sorted = stops.isNotEmpty ? stops : const <GradientStop>[];
+    final sorted = stops.isNotEmpty ? stops : <GradientStop>[];
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
@@ -4125,7 +4238,7 @@ class _GradientStrip extends StatelessWidget {
                 height: 36,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0x26FFFFFF)),
+                  border: Border.all(color: KromiaPalette.adapt(Color(0x26FFFFFF))),
                   gradient: sorted.isEmpty
                       ? null
                       : LinearGradient(
@@ -4151,17 +4264,17 @@ class _GradientStrip extends StatelessWidget {
                         shape: BoxShape.circle,
                         border: Border.all(
                           color: stop.id == activeStopId
-                              ? Colors.white
-                              : const Color(0xFF0F172A),
+                              ? KromiaPalette.white
+                              : KromiaPalette.adapt(Color(0xFF0F172A)),
                           width: 2,
                         ),
                         boxShadow: stop.id == activeStopId
-                            ? const [
+                            ? [
                                 BoxShadow(color: _accent, spreadRadius: 2),
                               ]
-                            : const [
+                            : [
                                 BoxShadow(
-                                  color: Color(0x66000000),
+                                  color: KromiaPalette.adapt(Color(0x66000000)),
                                   blurRadius: 6,
                                   offset: Offset(0, 2),
                                 ),
@@ -4202,9 +4315,9 @@ class _SmallPillButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         child: Container(
           height: 32,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          padding: EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
-            color: danger ? const Color(0x26F43F5E) : const Color(0x14FFFFFF),
+            color: danger ? KromiaPalette.adapt(Color(0x26F43F5E)) : KromiaPalette.adapt(Color(0x14FFFFFF)),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Row(
@@ -4214,16 +4327,16 @@ class _SmallPillButton extends StatelessWidget {
                 Icon(
                   icon,
                   size: 14,
-                  color: danger ? const Color(0xFFFDA4AF) : _slate300,
+                  color: danger ? KromiaPalette.adapt(Color(0xFFFDA4AF)) : _slate300,
                 ),
-                const SizedBox(width: 4),
+                SizedBox(width: 4),
               ],
               Text(
                 label,
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
-                  color: danger ? const Color(0xFFFDA4AF) : _slate300,
+                  color: danger ? KromiaPalette.adapt(Color(0xFFFDA4AF)) : _slate300,
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
@@ -4252,20 +4365,20 @@ class _TintedAction extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Container(
-        constraints: const BoxConstraints(minHeight: 40),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        constraints: BoxConstraints(minHeight: 40),
+        padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: const Color(0x264F7DF3),
+          color: KromiaPalette.adapt(Color(0x264F7DF3)),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(icon, size: 14, color: _accentSoft),
-            const SizedBox(width: 6),
+            SizedBox(width: 6),
             Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
                 color: _accentSoft,
@@ -4296,23 +4409,23 @@ class _VioletAction extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Container(
-        constraints: const BoxConstraints(minHeight: 40),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        constraints: BoxConstraints(minHeight: 40),
+        padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: const Color(0x33A78BFA),
+          color: KromiaPalette.adapt(Color(0x33A78BFA)),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 14, color: const Color(0xFFC4B5FD)),
-            const SizedBox(width: 6),
+            Icon(icon, size: 14, color: KromiaPalette.adapt(Color(0xFFC4B5FD))),
+            SizedBox(width: 6),
             Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFFC4B5FD),
+                color: KromiaPalette.adapt(Color(0xFFC4B5FD)),
                 fontFamily: 'Plus Jakarta Sans',
               ),
             ),
@@ -4344,24 +4457,24 @@ class _SectionActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bg = violet
-        ? const Color(0x33A78BFA)
+        ? KromiaPalette.adapt(Color(0x33A78BFA))
         : active
-            ? const Color(0x334F7DF3)
-            : const Color(0x14FFFFFF);
+            ? KromiaPalette.adapt(Color(0x334F7DF3))
+            : KromiaPalette.adapt(Color(0x14FFFFFF));
     final fg = violet
-        ? const Color(0xFFE9D5FF)
+        ? KromiaPalette.adapt(Color(0xFFE9D5FF))
         : active
             ? _accentSoft
             : _slate200();
-    final iconColor = violet ? const Color(0xFFC4B5FD) : active ? _accentSoft : _slate300;
+    final iconColor = violet ? KromiaPalette.adapt(Color(0xFFC4B5FD)) : active ? _accentSoft : _slate300;
     return Opacity(
       opacity: disabled ? 0.35 : 1,
       child: InkWell(
         onTap: disabled ? null : onTap,
         borderRadius: BorderRadius.circular(12),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 38),
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          constraints: BoxConstraints(minHeight: 38),
+          padding: EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
             color: bg,
             borderRadius: BorderRadius.circular(violet ? 12 : 10),
@@ -4371,7 +4484,7 @@ class _SectionActionButton extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(icon, size: 15, color: iconColor),
-              const SizedBox(width: 6),
+              SizedBox(width: 6),
               Flexible(
                 child: Text(
                   label,
@@ -4392,7 +4505,7 @@ class _SectionActionButton extends StatelessWidget {
     );
   }
 
-  Color _slate200() => const Color(0xFFE2E8F0);
+  Color _slate200() => KromiaPalette.adapt(Color(0xFFE2E8F0));
 }
 
 class _BooleanSectionButton extends StatelessWidget {
@@ -4420,25 +4533,25 @@ class _BooleanSectionButton extends StatelessWidget {
         onTap: disabled ? null : onTap,
         borderRadius: BorderRadius.circular(12),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 42),
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          constraints: BoxConstraints(minHeight: 42),
+          padding: EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
-            color: const Color(0x14FFFFFF),
+            color: KromiaPalette.adapt(Color(0x14FFFFFF)),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Row(
             children: [
               BooleanIcon(op: op, size: 16, color: _accentSoft),
-              const SizedBox(width: 8),
+              SizedBox(width: 8),
               Flexible(
                 child: Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFFE2E8F0),
+                    color: KromiaPalette.adapt(Color(0xFFE2E8F0)),
                     fontFamily: 'Plus Jakarta Sans',
                   ),
                 ),
@@ -4472,7 +4585,7 @@ class _ArrangeButton extends StatelessWidget {
       child: Container(
         height: 42,
         decoration: BoxDecoration(
-          color: danger ? const Color(0x26F43F5E) : const Color(0x0FFFFFFF),
+          color: danger ? KromiaPalette.adapt(Color(0x26F43F5E)) : KromiaPalette.adapt(Color(0x0FFFFFFF)),
           borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
@@ -4481,9 +4594,9 @@ class _ArrangeButton extends StatelessWidget {
             Icon(
               icon,
               size: 14,
-              color: danger ? const Color(0xFFFDA4AF) : _slate300,
+              color: danger ? KromiaPalette.adapt(Color(0xFFFDA4AF)) : _slate300,
             ),
-            const SizedBox(width: 5),
+            SizedBox(width: 5),
             Flexible(
               child: Text(
                 label,
@@ -4492,7 +4605,7 @@ class _ArrangeButton extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
-                  color: danger ? const Color(0xFFFDA4AF) : _slate300,
+                  color: danger ? KromiaPalette.adapt(Color(0xFFFDA4AF)) : _slate300,
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
@@ -4519,7 +4632,7 @@ class _FontFamilyPickerButton extends StatelessWidget {
     final displayName = manager.displayNameForStoredFamily(currentFamily);
     final previewFamily = cleanFontFamily(currentFamily);
     return InkWell(
-      key: const ValueKey('font-family-button'),
+      key: ValueKey('font-family-button'),
       onTap: () async {
         final chosen = await showFontCatalogDialog(
           context,
@@ -4530,11 +4643,11 @@ class _FontFamilyPickerButton extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       child: Container(
         height: 40,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        padding: EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
-          color: const Color(0x4D000000),
+          color: KromiaPalette.adapt(Color(0x4D000000)),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0x1FFFFFFF)),
+          border: Border.all(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
         ),
         child: Row(
           children: [
@@ -4546,12 +4659,12 @@ class _FontFamilyPickerButton extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: Colors.white,
+                  color: KromiaPalette.white,
                   fontFamily: previewFamily.isEmpty ? null : previewFamily,
                 ),
               ),
             ),
-            const Icon(
+            Icon(
               LucideIcons.chevronDown,
               size: 18,
               color: _muted,
@@ -4564,16 +4677,16 @@ class _FontFamilyPickerButton extends StatelessWidget {
 }
 
 class _CheckerPainter extends CustomPainter {
-  const _CheckerPainter();
+  _CheckerPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
-    const cell = 8.0;
+    final cell = 8.0;
     canvas.drawRect(
       Offset.zero & size,
-      Paint()..color = const Color(0xFF242830),
+      Paint()..color = KromiaPalette.adapt(Color(0xFF242830)),
     );
-    final light = Paint()..color = const Color(0xFF323742);
+    final light = Paint()..color = KromiaPalette.adapt(Color(0xFF323742));
     for (var y = 0.0; y < size.height; y += cell) {
       for (var x = 0.0; x < size.width; x += cell) {
         if (((x + y) / cell).floor().isOdd) {
@@ -4633,24 +4746,24 @@ class _TextContentEditorState extends State<TextContentEditor> {
       controller: _controller,
       maxLines: 2,
       minLines: 2,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 12,
-        color: Colors.white,
+        color: KromiaPalette.white,
         fontFamily: 'Plus Jakarta Sans',
       ),
       decoration: InputDecoration(
         hintText: 'Enter text...',
-        hintStyle: const TextStyle(color: Color(0xFF64748B)),
+        hintStyle: TextStyle(color: KromiaPalette.adapt(Color(0xFF64748B))),
         filled: true,
-        fillColor: const Color(0x4D000000),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        fillColor: KromiaPalette.adapt(Color(0x4D000000)),
+        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0x1FFFFFFF)),
+          borderSide: BorderSide(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: _accent),
+          borderSide: BorderSide(color: _accent),
         ),
       ),
       onChanged: (value) {
@@ -4687,7 +4800,7 @@ class _TinyBlendButton extends StatelessWidget {
         height: 32,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: active ? _accent : const Color(0x0FFFFFFF),
+          color: active ? _accent : KromiaPalette.adapt(Color(0x0FFFFFFF)),
           borderRadius: BorderRadius.circular(6),
         ),
         child: Text(
@@ -4697,7 +4810,7 @@ class _TinyBlendButton extends StatelessWidget {
           style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w500,
-            color: active ? Colors.white : _slate400,
+            color: active ? KromiaPalette.onAccent : _slate400,
             fontFamily: 'Plus Jakarta Sans',
           ),
         ),
@@ -4760,13 +4873,13 @@ class _LayerActionButton extends StatelessWidget {
             width: 38,
             height: 36,
             decoration: BoxDecoration(
-              color: danger ? const Color(0x26F43F5E) : const Color(0x0FFFFFFF),
+              color: danger ? KromiaPalette.adapt(Color(0x26F43F5E)) : KromiaPalette.adapt(Color(0x0FFFFFFF)),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Icon(
               icon,
               size: 15,
-              color: danger ? const Color(0xFFFDA4AF) : _slate300,
+              color: danger ? KromiaPalette.adapt(Color(0xFFFDA4AF)) : _slate300,
             ),
           ),
         ),
@@ -4815,9 +4928,9 @@ class _TypeBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 52),
+      constraints: BoxConstraints(maxWidth: 52),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+        padding: EdgeInsets.symmetric(horizontal: 5, vertical: 2),
         decoration: BoxDecoration(
           color: color.withValues(alpha: 0.15),
           borderRadius: BorderRadius.circular(5),

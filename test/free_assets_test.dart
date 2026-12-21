@@ -3,11 +3,15 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:kromia_studio/core/color_palette.dart' show hexFromColor;
 import 'package:kromia_studio/core/free_assets.dart';
+import 'package:kromia_studio/core/group_mask.dart';
 import 'package:kromia_studio/core/project_store.dart';
+import 'package:kromia_studio/core/settings_store.dart';
 import 'package:kromia_studio/core/svg_import.dart';
 import 'package:kromia_studio/models/vector.dart';
 import 'package:kromia_studio/state/studio_controller.dart';
+import 'package:kromia_studio/ui/app_palette.dart';
 import 'package:kromia_studio/ui/free_assets_dialogs.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -292,6 +296,145 @@ void main() {
     expect(image.src, startsWith('data:image/png;base64,'));
   });
 
+  test('vector license attribution captions require credit only when needed', () {
+    const ccBy = FreeVectorResult(
+      id: 'vec-1',
+      title: 'Mountain Scene',
+      creator: 'Ann',
+      license: 'CC BY 4.0',
+      licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+      sourceUrl: 'https://example.com/mountain',
+      svgUrl: 'https://example.com/mountain.svg',
+    );
+    expect(ccBy.requiresAttribution, isTrue);
+    expect(ccBy.attributionCaption, contains('Mountain Scene'));
+    expect(ccBy.attributionCaption, contains('CC BY 4.0'));
+
+    const cc0 = FreeVectorResult(
+      id: 'vec-2',
+      title: 'Public Domain Shape',
+      creator: '',
+      license: 'CC0 1.0',
+      licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/',
+      sourceUrl: '',
+      svgUrl: 'https://example.com/shape.svg',
+    );
+    expect(cc0.requiresAttribution, isFalse);
+    expect(cc0.attributionCaption, isNull);
+
+    expect(_openverseImage.requiresAttribution, isTrue);
+    expect(_openverseImage.attributionCaption, contains('Green Hills'));
+    expect(_picsumImage.requiresAttribution, isFalse);
+    expect(_picsumImage.attributionCaption, isNull);
+    expect(licenseRequiresAttribution('Public Domain Mark 1.0'), isFalse);
+  });
+
+  test('controller inserts vector with framed credit caption', () async {
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Vector Caption Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    const credit = 'Mountain Scene by Ann - CC BY 4.0';
+    controller.insertSvgVector(
+      _vectorSvg,
+      name: 'Mountain Scene',
+      creditLine: credit,
+      attribution: const AssetAttribution(
+        id: '',
+        creditLine: credit,
+        title: 'Mountain Scene',
+        creator: 'Ann',
+        license: 'CC BY 4.0',
+        licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+        sourceUrl: 'https://example.com/mountain',
+        kind: 'vector',
+      ),
+    );
+    final group = controller.doc.objects.whereType<GroupObject>().single;
+    final caption = controller.doc.objects.whereType<TextObject>().single;
+    expect(caption.textMode, TextMode.frame);
+    expect(caption.content, credit);
+    expect(caption.name, 'Credit Caption');
+    expect(caption.frameFillEnabled, isTrue);
+    expect(caption.frameStrokeEnabled, isTrue);
+    final groupBounds =
+        getEffectiveObjectBounds(group, controller.doc.objects);
+    expect(caption.y, greaterThanOrEqualTo(groupBounds.bottom));
+    expect(caption.x, closeTo(groupBounds.centerX - caption.width / 2, 1));
+    expect(controller.selectedObjectIds, [group.id]);
+    expect(controller.historyPast.length, 1);
+    expect(controller.doc.attributions.length, 1);
+    final record = controller.doc.attributions.single;
+    expect(record.id, startsWith('attr_'));
+    expect(record.creditLine, credit);
+    expect(record.title, 'Mountain Scene');
+    expect(record.creator, 'Ann');
+    expect(record.license, 'CC BY 4.0');
+    expect(record.licenseUrl, 'https://creativecommons.org/licenses/by/4.0/');
+    expect(record.sourceUrl, 'https://example.com/mountain');
+    expect(record.kind, 'vector');
+    expect(record.pageId, controller.doc.activePage.id);
+    expect(record.objectId, group.id);
+    final restored = VectorDocument.fromJson(controller.doc.toJson());
+    expect(restored.attributions.single.title, 'Mountain Scene');
+    expect(restored.attributions.single.objectId, group.id);
+  });
+
+  test('controller inserts image with framed credit caption', () async {
+    final pngBytes =
+        Uint8List.fromList(img.encodePng(img.Image(width: 2, height: 2)));
+    final service = _FakeAssetService()..bytes = pngBytes;
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      assetService: service,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Image Caption Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    const credit = 'Green Hills by Alice - CC BY 4.0';
+    final ok = await controller.insertImageFromUrl(
+      'https://example.com/hills.png',
+      'Green Hills',
+      creditLine: credit,
+      attribution: const AssetAttribution(
+        id: '',
+        creditLine: credit,
+        title: 'Green Hills',
+        creator: 'Alice',
+        license: 'CC BY 4.0',
+        licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+        sourceUrl: 'https://example.com/green-hills',
+        kind: 'image',
+      ),
+    );
+    expect(ok, isTrue);
+    final image = controller.doc.objects.whereType<ImageObject>().single;
+    final caption = controller.doc.objects.whereType<TextObject>().single;
+    expect(caption.textMode, TextMode.frame);
+    expect(caption.content, credit);
+    expect(caption.y, greaterThanOrEqualTo(image.y + image.height));
+    expect(controller.selectedObjectIds, [image.id]);
+    expect(controller.historyPast.length, 1);
+    final record = controller.doc.attributions.single;
+    expect(record.title, 'Green Hills');
+    expect(record.creator, 'Alice');
+    expect(record.kind, 'image');
+    expect(record.objectId, image.id);
+    expect(record.pageId, controller.doc.activePage.id);
+  });
+
   testWidgets('free icon dialog searches, selects and returns SVG',
       (tester) async {
     final service = _FakeAssetService(icons: const [
@@ -345,6 +488,79 @@ void main() {
     expect(picked!.label, 'house');
     expect(picked!.svg, contains('<svg'));
     await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('free icon previews adapt contrast to frosted glass themes',
+      (tester) async {
+    addTearDown(() {
+      KromiaPalette.setThemePreference(AppThemePreference.system);
+      KromiaPalette.setBrightness(Brightness.dark);
+      KromiaPalette.setAccentHex(null);
+    });
+    final service = _FakeAssetService(icons: const [
+      FreeIconResult(id: 'lucide:house', prefix: 'lucide', name: 'house'),
+    ]);
+    for (final preference in [
+      AppThemePreference.liquidLight,
+      AppThemePreference.liquidDark,
+    ]) {
+      final dark = preference == AppThemePreference.liquidDark;
+      KromiaPalette.setThemePreference(preference);
+      KromiaPalette.setBrightness(
+        dark ? Brightness.dark : Brightness.light,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(
+            brightness: dark ? Brightness.dark : Brightness.light,
+          ),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () =>
+                      showFreeIconDialog(context, service: service),
+                  child: const Text('Open Frosted Icons'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open Frosted Icons'));
+      await tester.pumpAndSettle();
+      final tile = find.byKey(const ValueKey('free-icon-lucide:house'));
+      expect(tile, findsOneWidget);
+
+      List<VectorObject>? previewObjects;
+      for (final paint in tester.widgetList<CustomPaint>(
+        find.descendant(of: tile, matching: find.byType(CustomPaint)),
+      )) {
+        final painter = paint.painter;
+        if (painter == null) continue;
+        try {
+          final dynamic dynamicPainter = painter;
+          final value = dynamicPainter.objects;
+          if (value is List<VectorObject> && value.isNotEmpty) {
+            previewObjects = value;
+            break;
+          }
+        } catch (_) {
+          // Ignore non-icon painters.
+        }
+      }
+      expect(previewObjects, isNotNull);
+      final expectedInk = hexFromColor(
+        KromiaPalette.adapt(const Color(0xFFE2E8F0)),
+      );
+      final style = previewObjects!.first.style;
+      expect(style.fillColor.toUpperCase(), expectedInk);
+      expect(style.strokeColor.toUpperCase(), expectedInk);
+      expect(expectedInk, isNot('#E2E8F0'));
+
+      await tester.tap(find.byKey(const ValueKey('free-asset-close')));
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('unified free asset dialog switches between icons, vectors and images',
@@ -404,6 +620,19 @@ void main() {
       find.byKey(const ValueKey('free-image-provider-picsum')),
       findsOneWidget,
     );
+    expect(
+      find.byKey(const ValueKey('free-asset-network-disclosure')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Iconify'), findsWidgets);
+    expect(find.textContaining('Openverse'), findsWidgets);
+    await tester.tap(find.byKey(const ValueKey('free-asset-privacy-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('privacy-dialog')), findsOneWidget);
+    expect(find.byKey(const ValueKey('privacy-dialog-title')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('privacy-close')));
+    await tester.pumpAndSettle();
+    expect(find.text('Insert Free Asset'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('free-asset-close')));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
@@ -469,6 +698,16 @@ void main() {
     expect(picked, isNotNull);
     expect(picked!.label, 'Mountain Scene');
     expect(picked!.svg, contains('<svg'));
+    expect(picked!.creditLine, contains('Mountain Scene'));
+    expect(picked!.creditLine, contains('CC BY 4.0'));
+    expect(picked!.creator, 'Ann');
+    expect(picked!.license, 'CC BY 4.0');
+    expect(
+      picked!.licenseUrl,
+      'https://creativecommons.org/licenses/by/4.0/',
+    );
+    expect(picked!.sourceUrl, 'https://example.com/mountain');
+    expect(picked!.fullCreditLine, contains('Mountain Scene'));
     await tester.pump(const Duration(seconds: 2));
   });
 

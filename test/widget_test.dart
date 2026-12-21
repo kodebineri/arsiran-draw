@@ -10,6 +10,7 @@ import 'package:kromia_studio/core/font_manager.dart';
 import 'package:kromia_studio/core/geometry.dart';
 import 'package:kromia_studio/core/project_store.dart';
 import 'package:kromia_studio/core/renderer.dart';
+import 'package:kromia_studio/core/settings_store.dart';
 import 'package:kromia_studio/core/sample_document.dart';
 import 'package:kromia_studio/core/text_layout.dart';
 import 'package:kromia_studio/core/svg_export.dart';
@@ -18,9 +19,13 @@ import 'package:kromia_studio/core/units.dart';
 import 'package:kromia_studio/main.dart';
 import 'package:kromia_studio/models/vector.dart';
 import 'package:kromia_studio/state/studio_controller.dart';
+import 'package:kromia_studio/ui/app_palette.dart';
 import 'package:kromia_studio/ui/export_dialog.dart';
 import 'package:kromia_studio/ui/font_catalog_dialog.dart';
+import 'package:kromia_studio/ui/glass_surface.dart';
+import 'package:kromia_studio/ui/liquid_glass_background.dart';
 import 'package:kromia_studio/ui/inspector_panel.dart' show showColorPickerDialog;
+import 'package:kromia_studio/ui/slider_batch_scope.dart';
 import 'package:kromia_studio/ui/studio_canvas.dart';
 import 'package:kromia_studio/ui/studio_screen.dart';
 import 'package:kromia_studio/ui/touch_pulse.dart';
@@ -36,6 +41,42 @@ class _MemoryProjectStore extends ProjectStore {
   @override
   Future<void> persistSavedProjects(List<SavedProject> next) async {
     projects = List<SavedProject>.from(next);
+  }
+}
+
+class _MemorySettingsStore extends SettingsStore {
+  AppSettings settings = const AppSettings();
+
+  @override
+  Future<AppSettings> loadSettings() async => settings;
+
+  @override
+  Future<void> persistSettings(AppSettings next) async {
+    settings = next;
+  }
+}
+
+class _FakeExportFileService extends ProjectFileService {
+  final List<(ExportFormat, double?)> saved = [];
+  final List<(ExportFormat, double?)> shared = [];
+
+  @override
+  Future<bool> saveDocument(
+    VectorDocument doc,
+    ExportFormat format, {
+    double? exportDpi,
+  }) async {
+    saved.add((format, exportDpi));
+    return true;
+  }
+
+  @override
+  Future<void> shareDocument(
+    VectorDocument doc,
+    ExportFormat format, {
+    double? exportDpi,
+  }) async {
+    shared.add((format, exportDpi));
   }
 }
 
@@ -332,6 +373,8 @@ void main() {
 
     expect(find.text('Welcome to Kromia Studio'), findsOneWidget);
     expect(find.text('Bauhaus Poster'), findsWidgets);
+    expect(find.byKey(const ValueKey('welcome-privacy-button')), findsNothing);
+    expect(find.byKey(const ValueKey('welcome-settings-button')), findsOneWidget);
 
     await tester.tap(find.text('Bauhaus Poster').first);
     await tester.pumpAndSettle();
@@ -341,6 +384,233 @@ void main() {
     expect(controller.doc.name, 'Bauhaus Poster');
     expect(controller.doc.objects, isNotEmpty);
     expect(find.byType(CustomPaint), findsWidgets);
+    expect(find.byKey(const ValueKey('studio-privacy-button')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('studio-settings-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-page')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('settings-back')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-page')), findsNothing);
+  });
+
+  testWidgets('settings page configures defaults, theme, privacy and about', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final settingsStore = _MemorySettingsStore();
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: settingsStore,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await tester.pumpWidget(KromiaApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('welcome-settings-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-page')), findsOneWidget);
+    expect(find.text('Settings'), findsOneWidget);
+
+    Future<void> tapSetting(String key) async {
+      final finder = find.byKey(ValueKey(key));
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tapSetting('settings-unit-cm');
+    expect(controller.settings.defaultUnit, LengthUnit.cm);
+    expect(settingsStore.settings.defaultUnit, LengthUnit.cm);
+
+    await tapSetting('settings-dpi-150');
+    expect(controller.settings.defaultDpi, 150);
+    expect(settingsStore.settings.defaultDpi, 150);
+
+    await tapSetting('settings-theme-light');
+    expect(controller.settings.theme, AppThemePreference.light);
+    expect(settingsStore.settings.theme, AppThemePreference.light);
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+      ThemeMode.light,
+    );
+
+    await tapSetting('settings-theme-system');
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+      ThemeMode.system,
+    );
+    await tapSetting('settings-theme-liquidDark');
+    expect(controller.settings.theme, AppThemePreference.liquidDark);
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+      ThemeMode.dark,
+    );
+    expect(KromiaPalette.isLiquid, isTrue);
+    expect(KromiaPalette.isDark, isTrue);
+    expect(find.byType(LiquidGlassBackground), findsWidgets);
+    await tapSetting('settings-theme-liquidLight');
+    expect(controller.settings.theme, AppThemePreference.liquidLight);
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+      ThemeMode.light,
+    );
+    expect(KromiaPalette.isLiquid, isTrue);
+    expect(KromiaPalette.isDark, isFalse);
+    expect(find.byType(BackdropFilter), findsWidgets);
+    await tapSetting('settings-theme-dark');
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+      ThemeMode.dark,
+    );
+
+    await tapSetting('settings-accent-orange');
+    expect(controller.settings.accentColor, '#F97316');
+    expect(settingsStore.settings.accentColor, '#F97316');
+    expect(
+      KromiaPalette.accent.toARGB32(),
+      const Color(0xFFF97316).toARGB32(),
+    );
+    await tapSetting('settings-accent-default');
+    expect(controller.settings.accentColor, isNull);
+    expect(settingsStore.settings.accentColor, isNull);
+    expect(
+      KromiaPalette.accent.toARGB32(),
+      const Color(0xFF4F7DF3).toARGB32(),
+    );
+    await tapSetting('settings-accent-custom');
+    expect(find.text('Color Picker'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    await tapSetting('settings-privacy-tile');
+    expect(find.byKey(const ValueKey('privacy-dialog')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('privacy-close')));
+    await tester.pumpAndSettle();
+
+    await tapSetting('settings-about-tile');
+    expect(find.byKey(const ValueKey('about-dialog')), findsOneWidget);
+    expect(find.byKey(const ValueKey('about-title')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('about-close')));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const ValueKey('settings-back')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-back')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-page')), findsNothing);
+
+    await tester.tap(find.text('Custom Canvas').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Width (cm)'), findsOneWidget);
+    final dpiField = tester.widget<TextField>(
+      find.byKey(const ValueKey('custom-dpi-field')),
+    );
+    expect(dpiField.controller?.text, '150');
+    await tester.ensureVisible(find.text('Create Custom Project'));
+    await tester.tap(find.text('Create Custom Project'));
+    await tester.pumpAndSettle();
+    expect(controller.doc.artboard.unit, LengthUnit.cm);
+    expect(controller.doc.artboard.dpi, 150);
+    expect(controller.doc.artboard.width, closeTo(1280, 1));
+    expect(controller.doc.artboard.height, closeTo(800, 1));
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  test('slider preview batches suppress notifications and record one undo step',
+      () async {
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Slider Batch Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final layerId = controller.activeLayerId;
+    controller.addObject(
+      RectObject(
+        id: 'batch-rect',
+        name: 'Batch Rect',
+        layerId: layerId,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(fillColor: '#4F7DF3', opacity: 1),
+        x: 100,
+        y: 100,
+        width: 120,
+        height: 80,
+      ),
+    );
+    controller.selectObjects(['batch-rect']);
+    var notifications = 0;
+    controller.addListener(() => notifications++);
+    final historyBefore = controller.historyPast.length;
+
+    controller.beginHistoryBatch();
+    controller.updateActiveStyle(opacity: 0.8);
+    controller.updateActiveStyle(opacity: 0.5);
+    controller.updateActiveStyle(opacity: 0.35);
+    expect(notifications, 0);
+    expect(controller.historyPast.length, historyBefore);
+    expect(
+      controller.doc.objects.single.style.opacity,
+      closeTo(0.35, 0.001),
+    );
+
+    controller.finishHistoryBatch();
+    expect(notifications, 1);
+    expect(controller.historyPast.length, historyBefore + 1);
+    controller.undo();
+    expect(controller.doc.objects.single.style.opacity, 1);
+  });
+
+  test('controller loads and persists settings including ask-every-time defaults',
+      () async {
+    final store = _MemorySettingsStore()
+      ..settings = const AppSettings(
+        defaultUnit: LengthUnit.mm,
+        defaultDpi: 600,
+        theme: AppThemePreference.light,
+        accentColor: '#E5484D',
+      );
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: store,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    expect(controller.settings.defaultUnit, LengthUnit.mm);
+    expect(controller.settings.defaultDpi, 600);
+    expect(controller.settings.theme, AppThemePreference.light);
+    expect(controller.settings.accentColor, '#E5484D');
+
+    await controller.setDefaultUnit(null);
+    await controller.setDefaultDpi(null);
+    await controller.setAccentColor(null);
+    expect(controller.settings.defaultUnit, isNull);
+    expect(controller.settings.defaultDpi, isNull);
+    expect(controller.settings.accentColor, isNull);
+    expect(store.settings.defaultUnit, isNull);
+    expect(store.settings.defaultDpi, isNull);
+    expect(store.settings.accentColor, isNull);
+
+    await controller.setDefaultUnit(LengthUnit.inch);
+    await controller.setDefaultDpi(72);
+    await controller.setThemePreference(AppThemePreference.system);
+    await controller.setAccentColor('rgb(16, 185, 129)');
+    expect(store.settings.defaultUnit, LengthUnit.inch);
+    expect(store.settings.defaultDpi, 72);
+    expect(store.settings.theme, AppThemePreference.system);
+    expect(store.settings.accentColor, '#10B981');
   });
 
   test('controller commits edits with undo/redo and persisted projects', () async {
@@ -1686,6 +1956,194 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
+  testWidgets('fill transparency readout updates live while dragging',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Transparency Live Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    controller.setTool(ToolId.fill);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final panel = find.byKey(const ValueKey('fill-floating-panel'));
+    expect(panel, findsOneWidget);
+    final initialOpacity = controller.activeStyle.fillOpacity;
+    final initialLabel = '${((1 - initialOpacity) * 100).round()}%';
+    expect(
+      find.descendant(of: panel, matching: find.text(initialLabel)),
+      findsOneWidget,
+    );
+
+    final slider = find.byKey(const ValueKey('fill-panel-transparency'));
+    final rect = tester.getRect(slider);
+    final gesture = await tester.startGesture(
+      Offset(rect.left + rect.width * 0.4, rect.center.dy),
+    );
+    await tester.pump();
+    expect(
+      find.descendant(of: panel, matching: find.text(initialLabel)),
+      findsNothing,
+    );
+    final firstOpacity = controller.activeStyle.fillOpacity;
+    expect(firstOpacity, lessThan(1));
+    expect(
+      find.descendant(
+        of: panel,
+        matching: find.text('${((1 - firstOpacity) * 100).round()}%'),
+      ),
+      findsOneWidget,
+    );
+
+    await gesture.moveBy(Offset(rect.width * 0.2, 0));
+    await tester.pump();
+    final movedOpacity = controller.activeStyle.fillOpacity;
+    expect(movedOpacity, isNot(closeTo(firstOpacity, 0.001)));
+    expect(
+      find.descendant(
+        of: panel,
+        matching: find.text('${((1 - movedOpacity) * 100).round()}%'),
+      ),
+      findsOneWidget,
+    );
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: panel,
+        matching: find.text('${((1 - movedOpacity) * 100).round()}%'),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('BatchedSlider reports preview values and batches once',
+      (tester) async {
+    var starts = 0;
+    var ends = 0;
+    final previews = <double?>[];
+    final changed = <double>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SliderBatchScope(
+            onStart: () => starts++,
+            onEnd: () => ends++,
+            child: BatchedSlider(
+              value: 0.1,
+              min: 0,
+              max: 1,
+              onChanged: changed.add,
+              onDragValueChanged: previews.add,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final rect = tester.getRect(find.byType(Slider));
+    final gesture = await tester.startGesture(
+      Offset(rect.left + rect.width * 0.5, rect.center.dy),
+    );
+    await tester.pump();
+    expect(starts, 1);
+    expect(previews, isNotEmpty);
+    expect(previews.last, isNotNull);
+    await gesture.moveBy(const Offset(40, 0));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(ends, 1);
+    expect(previews.last, isNull);
+    expect(changed, isNotEmpty);
+  });
+
+  testWidgets('inspector slider readout updates live during preview drag',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Inspector Slider Live Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final label = find.text('Master Opacity');
+    await tester.ensureVisible(label);
+    await tester.pumpAndSettle();
+    final column = find.ancestor(
+      of: label,
+      matching: find.byType(Column),
+    ).first;
+    final readout = find.descendant(
+      of: column,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is Text &&
+            RegExp(r'^\d+%$').hasMatch(widget.data ?? ''),
+      ),
+    );
+    expect(readout, findsOneWidget);
+    final initialReadout = tester.widget<Text>(readout).data;
+    final slider = find.descendant(
+      of: column,
+      matching: find.byType(Slider),
+    );
+    await tester.ensureVisible(slider);
+    await tester.pumpAndSettle();
+    final rect = tester.getRect(slider);
+    final gesture = await tester.startGesture(
+      Offset(rect.left + rect.width * 0.65, rect.center.dy),
+    );
+    await gesture.moveBy(const Offset(-80, 0));
+    await tester.pump();
+    final previewOpacity = controller.activeStyle.opacity;
+    final previewReadout = tester.widget<Text>(readout).data;
+    expect(previewOpacity, lessThan(1));
+    expect(previewReadout, isNot(initialReadout));
+    expect(previewReadout, '${(previewOpacity * 100).round()}%');
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('fill tool shows floating fill info panel and edits active style',
       (tester) async {
     tester.view.physicalSize = const Size(1400, 900);
@@ -1882,6 +2340,11 @@ void main() {
     );
     await tester.tap(find.text('Open Google Fonts'));
     await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('font-network-disclosure')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('font-privacy-button')), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const ValueKey('font-catalog-search')),
@@ -2068,6 +2531,16 @@ void main() {
         unit: LengthUnit.cm,
         dpi: 300,
       ),
+      attributions: const [
+        AssetAttribution(
+          id: 'attr-export',
+          creditLine: 'Green Hills by Alice · CC BY 4.0',
+          title: 'Green Hills',
+          creator: 'Alice',
+          license: 'CC BY 4.0',
+          kind: 'image',
+        ),
+      ],
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -2089,6 +2562,8 @@ void main() {
     await tester.tap(find.text('Open Export'));
     await tester.pumpAndSettle();
     expect(find.text('Export Artwork'), findsOneWidget);
+    expect(find.byKey(const ValueKey('export-attributions')), findsOneWidget);
+    expect(find.text('Green Hills by Alice · CC BY 4.0'), findsOneWidget);
     expect(find.byKey(const ValueKey('export-format-pdf')), findsOneWidget);
     expect(find.byKey(const ValueKey('export-format-jpg')), findsOneWidget);
     expect(find.byKey(const ValueKey('export-format-html')), findsOneWidget);
@@ -2111,7 +2586,144 @@ void main() {
     expect(request, isNotNull);
     expect(request!.format, ExportFormat.jpg);
     expect(request!.dpi, 600);
+    expect(request!.action, ExportAction.save);
+
+    await tester.tap(find.text('Open Export'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('export-share')));
+    await tester.pumpAndSettle();
+    expect(request!.action, ExportAction.share);
+    expect(request!.format, ExportFormat.png);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('liquid glass surfaces blur the aurora backdrop',
+      (tester) async {
+    addTearDown(() {
+      KromiaPalette.setThemePreference(AppThemePreference.system);
+      KromiaPalette.setBrightness(Brightness.dark);
+    });
+    KromiaPalette.setThemePreference(AppThemePreference.liquidLight);
+    KromiaPalette.setBrightness(Brightness.light);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.light),
+        home: Scaffold(
+          body: Stack(
+            children: [
+              Positioned.fill(
+                child: LiquidGlassBackground(dark: false),
+              ),
+              Center(
+                child: GlassSurface(
+                  width: 240,
+                  padding: const EdgeInsets.all(24),
+                  child: const Text('Frosted Glass'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(BackdropFilter), findsOneWidget);
+    expect(find.text('Frosted Glass'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('export dialog stays readable in liquid glass themes',
+      (tester) async {
+    addTearDown(() {
+      KromiaPalette.setThemePreference(AppThemePreference.system);
+      KromiaPalette.setBrightness(Brightness.dark);
+    });
+    for (final preference in [
+      AppThemePreference.liquidDark,
+      AppThemePreference.liquidLight,
+    ]) {
+      final dark = preference == AppThemePreference.liquidDark;
+      KromiaPalette.setThemePreference(preference);
+      KromiaPalette.setBrightness(
+        dark ? Brightness.dark : Brightness.light,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(
+            brightness: dark ? Brightness.dark : Brightness.light,
+          ),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => showExportDialog(
+                    context,
+                    doc: createBlankDocument(600, 400),
+                  ),
+                  child: const Text('Open Liquid Export'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open Liquid Export'));
+      await tester.pumpAndSettle();
+
+      final dialog = tester.widget<AlertDialog>(find.byType(AlertDialog));
+      final surface = dialog.backgroundColor!;
+      expect(surface.toARGB32(), KromiaPalette.dialogSurface.toARGB32());
+      expect((surface.toARGB32() >> 24) & 0xFF, greaterThanOrEqualTo(0xF0));
+
+      final confirm = tester.widget<FilledButton>(
+        find.byKey(const ValueKey('export-confirm')),
+      );
+      final confirmStyle = confirm.style!;
+      expect(
+        confirmStyle.backgroundColor?.resolve(<WidgetState>{}),
+        KromiaPalette.accent,
+      );
+      expect(
+        confirmStyle.foregroundColor?.resolve(<WidgetState>{}),
+        KromiaPalette.onAccent,
+      );
+      if (dark) {
+        // Bright cyan accent needs a dark label rather than white.
+        expect(KromiaPalette.onAccent, const Color(0xFF061425));
+      } else {
+        expect(KromiaPalette.onAccent, const Color(0xFFFFFFFF));
+      }
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+    }
+  });
+
+  test('controller routes export action to save or share file service',
+      () async {
+    final files = _FakeExportFileService();
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      fileService: files,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+
+    await controller.exportArtwork(
+      ExportFormat.png,
+      dpi: 600,
+      action: ExportAction.save,
+    );
+    expect(files.saved, [(ExportFormat.png, 600.0)]);
+    expect(files.shared, isEmpty);
+
+    await controller.exportArtwork(
+      ExportFormat.svg,
+      dpi: 96,
+      action: ExportAction.share,
+    );
+    expect(files.saved.length, 1);
+    expect(files.shared, [(ExportFormat.svg, 96.0)]);
   });
 
   testWidgets('PNG, JPG, and PDF export renderers honor DPI and formats',

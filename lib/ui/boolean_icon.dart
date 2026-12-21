@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'app_palette.dart';
 
 import '../models/vector.dart';
 
@@ -9,18 +10,21 @@ class BooleanIcon extends StatelessWidget {
     super.key,
     required this.op,
     this.size = 16,
-    this.color = const Color(0xFF7DA2FF),
+    this.color,
   });
 
   final BooleanOpType op;
   final double size;
-  final Color color;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
     return CustomPaint(
       size: Size.square(size),
-      painter: _BooleanIconPainter(op: op, color: color),
+      painter: _BooleanIconPainter(
+        op: op,
+        color: color ?? KromiaPalette.accentSoft,
+      ),
     );
   }
 }

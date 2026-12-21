@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'app_palette.dart';
 
 import '../core/text_layout.dart';
 import '../models/vector.dart';
@@ -53,15 +54,16 @@ class _TextEditDialogState extends State<_TextEditDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: const Color(0xFF191C23),
+      backgroundColor: KromiaPalette.dialogSurface,
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Color(0x1FFFFFFF)),
+        side: BorderSide(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
       ),
-      title: const Text(
+      title: Text(
         'Edit Text',
         style: TextStyle(
-          color: Colors.white,
+          color: KromiaPalette.white,
           fontSize: 17,
           fontWeight: FontWeight.w600,
           fontFamily: 'Plus Jakarta Sans',
@@ -74,22 +76,22 @@ class _TextEditDialogState extends State<_TextEditDialog> {
           autofocus: true,
           maxLines: null,
           minLines: 3,
-          style: const TextStyle(
-            color: Colors.white,
+          style: TextStyle(
+            color: KromiaPalette.white,
             fontFamily: 'Plus Jakarta Sans',
           ),
           decoration: InputDecoration(
             hintText: 'Type your text…',
-            hintStyle: const TextStyle(color: Color(0xFF64748B)),
+            hintStyle: TextStyle(color: KromiaPalette.adapt(Color(0xFF64748B))),
             filled: true,
-            fillColor: const Color(0x4D000000),
+            fillColor: KromiaPalette.adapt(Color(0x4D000000)),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Color(0x26FFFFFF)),
+              borderSide: BorderSide(color: KromiaPalette.adapt(Color(0x26FFFFFF))),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Color(0xFF4F7DF3)),
+              borderSide: BorderSide(color: KromiaPalette.adapt(Color(0xFF4F7DF3))),
             ),
           ),
         ),
@@ -98,23 +100,23 @@ class _TextEditDialogState extends State<_TextEditDialog> {
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           style: TextButton.styleFrom(
-            foregroundColor: const Color(0xFF94A3B8),
+            foregroundColor: KromiaPalette.adapt(Color(0xFF94A3B8)),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
           ),
-          child: const Text('Cancel'),
+          child: Text('Cancel'),
         ),
         FilledButton(
           onPressed: () => Navigator.of(context).pop(_controller.text),
           style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFF4F7DF3),
-            foregroundColor: Colors.white,
+            backgroundColor: KromiaPalette.adapt(Color(0xFF4F7DF3)),
+            foregroundColor: KromiaPalette.onAccent,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
           ),
-          child: const Text('Apply'),
+          child: Text('Apply'),
         ),
       ],
     );

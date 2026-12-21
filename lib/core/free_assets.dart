@@ -5,6 +5,33 @@ import 'dart:typed_data';
 
 enum FreeImageProvider { openverse, picsum }
 
+String formatCreditLine({
+  required String title,
+  String creator = '',
+  String license = '',
+}) {
+  final by = creator.trim().isEmpty ? '' : ' by ${creator.trim()}';
+  final lic = license.trim().isEmpty ? '' : ' · ${license.trim()}';
+  return '${title.trim()}$by$lic';
+}
+
+/// Whether an asset license requires attribution/credit when reused.
+/// Public-domain, CC0, PDM, Unsplash and Pixabay licenses do not require it;
+/// Creative Commons "BY" variants and unknown licensed results do.
+bool licenseRequiresAttribution(String license, {String licenseUrl = ''}) {
+  final normalized = '$license $licenseUrl'.toLowerCase();
+  if (normalized.trim().isEmpty) return false;
+  if (normalized.contains('cc0') ||
+      normalized.contains('public domain') ||
+      normalized.contains('publicdomain') ||
+      normalized.contains('pdm') ||
+      normalized.contains('unsplash license') ||
+      normalized.contains('pixabay')) {
+    return false;
+  }
+  return true;
+}
+
 extension FreeImageProviderLabel on FreeImageProvider {
   String get label => switch (this) {
         FreeImageProvider.openverse => 'Openverse',
@@ -60,10 +87,17 @@ class FreeImageResult {
   final String thumbnailUrl;
   final FreeImageProvider provider;
 
-  String get creditLine {
-    final by = creator.trim().isEmpty ? '' : ' by $creator';
-    final lic = license.trim().isEmpty ? '' : ' · $license';
-    return '$title$by$lic';
+  String get creditLine =>
+      formatCreditLine(title: title, creator: creator, license: license);
+
+  bool get requiresAttribution =>
+      licenseRequiresAttribution(license, licenseUrl: licenseUrl);
+
+  /// Credit caption to insert with the component, or null when not required.
+  String? get attributionCaption {
+    if (!requiresAttribution) return null;
+    final line = creditLine.trim();
+    return line.isEmpty ? null : line;
   }
 }
 
@@ -98,10 +132,17 @@ class FreeVectorResult {
   final String svgUrl;
   final String thumbnailUrl;
 
-  String get creditLine {
-    final by = creator.trim().isEmpty ? '' : ' by $creator';
-    final lic = license.trim().isEmpty ? '' : ' · $license';
-    return '$title$by$lic';
+  String get creditLine =>
+      formatCreditLine(title: title, creator: creator, license: license);
+
+  bool get requiresAttribution =>
+      licenseRequiresAttribution(license, licenseUrl: licenseUrl);
+
+  /// Credit caption to insert with the component, or null when not required.
+  String? get attributionCaption {
+    if (!requiresAttribution) return null;
+    final line = creditLine.trim();
+    return line.isEmpty ? null : line;
   }
 }
 
@@ -109,10 +150,25 @@ class FreeVectorSelection {
   const FreeVectorSelection({
     required this.label,
     required this.svg,
+    this.creditLine,
+    this.creator = '',
+    this.license = '',
+    this.licenseUrl = '',
+    this.sourceUrl = '',
   });
 
   final String label;
   final String svg;
+
+  /// Attribution caption supplied automatically for licensed vectors.
+  final String? creditLine;
+  final String creator;
+  final String license;
+  final String licenseUrl;
+  final String sourceUrl;
+
+  String get fullCreditLine =>
+      formatCreditLine(title: label, creator: creator, license: license);
 }
 
 String _wikimediaThumbnailUrl(String svgUrl) {

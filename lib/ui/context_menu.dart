@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'app_palette.dart';
 
 import '../core/boolean_ops.dart';
 import '../core/group_mask.dart';
@@ -25,7 +26,7 @@ class ContextMenuLayer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final menu = controller.contextMenu;
-    if (menu == null) return const SizedBox.shrink();
+    if (menu == null) return SizedBox.shrink();
 
     final c = controller;
     final selected = c.selectedObjects;
@@ -39,7 +40,7 @@ class ContextMenuLayer extends StatelessWidget {
     final canReleaseMask = c.canReleaseSelectedClips;
     final hasClipboard = c.clipboardObjects.isNotEmpty;
 
-    const menuWidth = 236.0;
+    final menuWidth = 236.0;
     final estimatedHeight = hasSelection
         ? 500 +
             (canEditSingleText ? 44 : 0) +
@@ -49,7 +50,7 @@ class ContextMenuLayer extends StatelessWidget {
             (canUngroup ? 44 : 0)
         : 112;
     final view = MediaQuery.sizeOf(context);
-    const pad = 12.0;
+    final pad = 12.0;
     final left = menu.screenPosition.dx
         .clamp(pad, (view.width - menuWidth - pad).clamp(pad, double.infinity))
         .toDouble();
@@ -86,7 +87,7 @@ class ContextMenuLayer extends StatelessWidget {
               behavior: HitTestBehavior.opaque,
               onTap: c.closeContextMenu,
               onSecondaryTap: c.closeContextMenu,
-              child: const ColoredBox(color: Color(0x00000000)),
+              child: ColoredBox(color: KromiaPalette.adapt(Color(0x00000000))),
             ),
           ),
           Positioned(
@@ -98,14 +99,14 @@ class ContextMenuLayer extends StatelessWidget {
               child: BackdropFilter(
                 filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
                 child: Container(
-                  padding: const EdgeInsets.all(6),
+                  padding: EdgeInsets.all(6),
                   decoration: BoxDecoration(
-                    color: const Color(0xF2191C23),
+                    color: KromiaPalette.adapt(Color(0xF2191C23)),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0x24FFFFFF)),
-                    boxShadow: const [
+                    border: Border.all(color: KromiaPalette.adapt(Color(0x24FFFFFF))),
+                    boxShadow: [
                       BoxShadow(
-                        color: Color(0xCC000000),
+                        color: KromiaPalette.adapt(Color(0xCC000000)),
                         blurRadius: 40,
                         offset: Offset(0, 18),
                       ),
@@ -116,7 +117,7 @@ class ContextMenuLayer extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 5, 12, 5),
+                        padding: EdgeInsets.fromLTRB(12, 5, 12, 5),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
@@ -125,21 +126,21 @@ class ContextMenuLayer extends StatelessWidget {
                                 headerLabel,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
-                                  color: Colors.white,
+                                  color: KromiaPalette.white,
                                   fontFamily: 'Plus Jakarta Sans',
                                 ),
                               ),
                             ),
                             if (allLocked)
-                              const Text(
+                              Text(
                                 'Locked',
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w500,
-                                  color: Color(0xFFFBBF24),
+                                  color: KromiaPalette.adapt(Color(0xFFFBBF24)),
                                   fontFamily: 'Plus Jakarta Sans',
                                 ),
                               ),
@@ -222,11 +223,11 @@ class ContextMenuLayer extends StatelessWidget {
                         if (canBoolean) ...[
                           _menuDivider(),
                           Padding(
-                            padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+                            padding: EdgeInsets.fromLTRB(8, 4, 8, 4),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Padding(
+                                Padding(
                                   padding: EdgeInsets.fromLTRB(4, 0, 4, 4),
                                   child: Text(
                                     'BOOLEAN',
@@ -234,7 +235,7 @@ class ContextMenuLayer extends StatelessWidget {
                                       fontSize: 10,
                                       fontWeight: FontWeight.w600,
                                       letterSpacing: 0.8,
-                                      color: Color(0xFF94A3B8),
+                                      color: KromiaPalette.adapt(Color(0xFF94A3B8)),
                                       fontFamily: 'Plus Jakarta Sans',
                                     ),
                                   ),
@@ -251,7 +252,7 @@ class ContextMenuLayer extends StatelessWidget {
                                         ),
                                       ),
                                       if (i < BooleanOpType.values.length - 1)
-                                        const SizedBox(width: 4),
+                                        SizedBox(width: 4),
                                     ],
                                   ],
                                 ),
@@ -284,8 +285,8 @@ class ContextMenuLayer extends StatelessWidget {
                           icon: allLocked ? LucideIcons.unlock : LucideIcons.lock,
                           label: allLocked ? 'Unlock' : 'Lock',
                           iconColor: allLocked
-                              ? const Color(0xFFFBBF24)
-                              : const Color(0xFFCBD5E1),
+                              ? KromiaPalette.adapt(Color(0xFFFBBF24))
+                              : KromiaPalette.adapt(Color(0xFFCBD5E1)),
                           onTap: () => runAndClose(c.toggleLockSelected),
                         ),
                         _menuDivider(),
@@ -309,8 +310,8 @@ class ContextMenuLayer extends StatelessWidget {
 
   Widget _menuDivider() => Container(
         height: 1,
-        margin: const EdgeInsets.symmetric(vertical: 2),
-        color: const Color(0x1AFFFFFF),
+        margin: EdgeInsets.symmetric(vertical: 2),
+        color: KromiaPalette.adapt(Color(0x1AFFFFFF)),
       );
 }
 
@@ -343,23 +344,23 @@ class _MenuButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Color foreground = const Color(0xFFE2E8F0);
-    Color resolvedIconColor = iconColor ?? const Color(0xFFCBD5E1);
+    Color foreground = KromiaPalette.adapt(Color(0xFFE2E8F0));
+    Color resolvedIconColor = iconColor ?? KromiaPalette.adapt(Color(0xFFCBD5E1));
     if (accent) {
-      foreground = const Color(0xFF7DA2FF);
-      if (iconColor == null) resolvedIconColor = const Color(0xFF7DA2FF);
+      foreground = KromiaPalette.adapt(Color(0xFF7DA2FF));
+      if (iconColor == null) resolvedIconColor = KromiaPalette.adapt(Color(0xFF7DA2FF));
     } else if (violet) {
-      foreground = const Color(0xFFC4B5FD);
-      if (iconColor == null) resolvedIconColor = const Color(0xFFC4B5FD);
+      foreground = KromiaPalette.adapt(Color(0xFFC4B5FD));
+      if (iconColor == null) resolvedIconColor = KromiaPalette.adapt(Color(0xFFC4B5FD));
     } else if (cyan) {
-      foreground = const Color(0xFF67E8F9);
-      if (iconColor == null) resolvedIconColor = const Color(0xFF67E8F9);
+      foreground = KromiaPalette.adapt(Color(0xFF67E8F9));
+      if (iconColor == null) resolvedIconColor = KromiaPalette.adapt(Color(0xFF67E8F9));
     } else if (danger) {
-      foreground = const Color(0xFFFDA4AF);
-      if (iconColor == null) resolvedIconColor = const Color(0xFFFDA4AF);
+      foreground = KromiaPalette.adapt(Color(0xFFFDA4AF));
+      if (iconColor == null) resolvedIconColor = KromiaPalette.adapt(Color(0xFFFDA4AF));
     }
     if (iconAccent && iconColor == null) {
-      resolvedIconColor = const Color(0xFF7DA2FF);
+      resolvedIconColor = KromiaPalette.adapt(Color(0xFF7DA2FF));
     }
     return Opacity(
       opacity: disabled ? 0.35 : 1,
@@ -367,12 +368,12 @@ class _MenuButton extends StatelessWidget {
         onTap: disabled ? null : onTap,
         borderRadius: BorderRadius.circular(12),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 42),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          constraints: BoxConstraints(minHeight: 42),
+          padding: EdgeInsets.symmetric(horizontal: 12),
           child: Row(
             children: [
               Icon(icon, size: 16, color: resolvedIconColor),
-              const SizedBox(width: 10),
+              SizedBox(width: 10),
               Expanded(
                 child: Text(
                   label,
@@ -387,9 +388,9 @@ class _MenuButton extends StatelessWidget {
               if (shortcut != null)
                 Text(
                   shortcut!,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10,
-                    color: Color(0xFF64748B),
+                    color: KromiaPalette.adapt(Color(0xFF64748B)),
                     fontFamily: 'JetBrains Mono',
                   ),
                 ),
@@ -423,20 +424,20 @@ class _BooleanMenuButton extends StatelessWidget {
         child: Container(
           height: 40,
           decoration: BoxDecoration(
-            color: const Color(0x0FFFFFFF),
+            color: KromiaPalette.adapt(Color(0x0FFFFFFF)),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              BooleanIcon(op: op, size: 14, color: const Color(0xFF7DA2FF)),
-              const SizedBox(height: 2),
+              BooleanIcon(op: op, size: 14, color: KromiaPalette.adapt(Color(0xFF7DA2FF))),
+              SizedBox(height: 2),
               Text(
                 label,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 9,
                   fontWeight: FontWeight.w500,
-                  color: Color(0xFFCBD5E1),
+                  color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'app_palette.dart';
 
 Future<String?> showRenameDialog(
   BuildContext context, {
@@ -58,15 +59,16 @@ class _RenameDialogState extends State<_RenameDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: const Color(0xFF191C23),
+      backgroundColor: KromiaPalette.dialogSurface,
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Color(0x1FFFFFFF)),
+        side: BorderSide(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
       ),
       title: Text(
         widget.title,
-        style: const TextStyle(
-          color: Colors.white,
+        style: TextStyle(
+          color: KromiaPalette.white,
           fontSize: 16,
           fontWeight: FontWeight.w600,
           fontFamily: 'Plus Jakarta Sans',
@@ -75,27 +77,27 @@ class _RenameDialogState extends State<_RenameDialog> {
       content: SizedBox(
         width: 380,
         child: TextField(
-          key: const ValueKey('rename-dialog-field'),
+          key: ValueKey('rename-dialog-field'),
           controller: _controller,
           autofocus: true,
           onSubmitted: (_) => _submit(),
-          style: const TextStyle(
-            color: Colors.white,
+          style: TextStyle(
+            color: KromiaPalette.white,
             fontFamily: 'Plus Jakarta Sans',
             fontSize: 14,
           ),
           decoration: InputDecoration(
             hintText: 'Enter name…',
-            hintStyle: const TextStyle(color: Color(0xFF64748B)),
+            hintStyle: TextStyle(color: KromiaPalette.adapt(Color(0xFF64748B))),
             filled: true,
-            fillColor: const Color(0x4D000000),
+            fillColor: KromiaPalette.adapt(Color(0x4D000000)),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Color(0x26FFFFFF)),
+              borderSide: BorderSide(color: KromiaPalette.adapt(Color(0x26FFFFFF))),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Color(0xFF4F7DF3)),
+              borderSide: BorderSide(color: KromiaPalette.adapt(Color(0xFF4F7DF3))),
             ),
           ),
         ),
@@ -104,18 +106,18 @@ class _RenameDialogState extends State<_RenameDialog> {
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           style: TextButton.styleFrom(
-            foregroundColor: const Color(0xFF94A3B8),
+            foregroundColor: KromiaPalette.adapt(Color(0xFF94A3B8)),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
           ),
-          child: const Text('Cancel'),
+          child: Text('Cancel'),
         ),
         FilledButton(
           onPressed: _submit,
           style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFF4F7DF3),
-            foregroundColor: Colors.white,
+            backgroundColor: KromiaPalette.adapt(Color(0xFF4F7DF3)),
+            foregroundColor: KromiaPalette.onAccent,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),

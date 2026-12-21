@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import '../core/sanitize.dart';
+
 class Point {
   const Point(this.x, this.y);
 
@@ -105,7 +107,7 @@ class AnchorNode {
       };
 
   factory AnchorNode.fromJson(Map<String, dynamic> json) => AnchorNode(
-        id: json['id'] as String? ?? '',
+        id: sanitizeExportId(json['id'] as String? ?? ''),
         x: (json['x'] as num).toDouble(),
         y: (json['y'] as num).toDouble(),
         inHandle: nullablePointFromJson(json['inHandle']),
@@ -262,9 +264,9 @@ class GradientStop {
       };
 
   factory GradientStop.fromJson(Map<String, dynamic> json) => GradientStop(
-        id: json['id'] as String? ?? '',
+        id: sanitizeExportId(json['id'] as String? ?? ''),
         offset: (json['offset'] as num?)?.toDouble() ?? 0,
-        color: json['color'] as String? ?? '#4F7DF3',
+        color: sanitizeColor(json['color'] as String?, fallback: '#4F7DF3'),
         opacity: (json['opacity'] as num?)?.toDouble() ?? 1,
       );
 }
@@ -405,9 +407,9 @@ class ObjectEffect {
       };
 
   factory ObjectEffect.fromJson(Map<String, dynamic> json) => ObjectEffect(
-        id: json['id'] as String? ?? '',
+        id: sanitizeExportId(json['id'] as String? ?? ''),
         kind: parseEffectKind(json['kind'] as String?),
-        color: json['color'] as String? ?? '#FFFFFF',
+        color: sanitizeColor(json['color'] as String?, fallback: '#FFFFFF'),
         opacity: (json['opacity'] as num?)?.toDouble() ?? 0.6,
         radius: (json['radius'] as num?)?.toDouble() ?? 12,
         offsetX: (json['offsetX'] as num?)?.toDouble() ?? 0,
@@ -582,7 +584,7 @@ class ObjectStyle {
       parsedEffects.add(ObjectEffect(
         id: 'legacy_shadow',
         kind: EffectKind.shadowOuter,
-        color: json['shadowColor'] as String? ?? '#000000',
+        color: sanitizeColor(json['shadowColor'] as String?, fallback: '#000000'),
         opacity: (json['shadowOpacity'] as num?)?.toDouble() ?? 0.35,
         radius: (json['shadowBlur'] as num?)?.toDouble() ?? 12,
         offsetX: (json['shadowOffsetX'] as num?)?.toDouble() ?? 4,
@@ -595,13 +597,13 @@ class ObjectStyle {
           (f) => f.name == json['fillType'],
           orElse: () => FillType.solid,
         ),
-        fillColor: json['fillColor'] as String? ?? '#4F7DF3',
+        fillColor: sanitizeColor(json['fillColor'] as String?, fallback: '#4F7DF3'),
         fillOpacity: (json['fillOpacity'] as num?)?.toDouble() ?? 0.9,
         fillGradient: json['fillGradient'] == null
             ? null
             : GradientConfig.fromJson(
                 Map<String, dynamic>.from(json['fillGradient'])),
-        fillImageSrc: json['fillImageSrc'] as String?,
+        fillImageSrc: sanitizeOptionalImageSrc(json['fillImageSrc'] as String?),
         fillImageNaturalWidth:
             (json['fillImageNaturalWidth'] as num?)?.toDouble() ?? 100,
         fillImageNaturalHeight:
@@ -611,7 +613,7 @@ class ObjectStyle {
             (json['fillImageRotation'] as num?)?.toDouble() ?? 0,
         fillImageMode: parseImageFillMode(json['fillImageMode'] as String?),
         strokeEnabled: json['strokeEnabled'] as bool? ?? true,
-        strokeColor: json['strokeColor'] as String? ?? '#0F172A',
+        strokeColor: sanitizeColor(json['strokeColor'] as String?, fallback: '#0F172A'),
         strokeWidth: (json['strokeWidth'] as num?)?.toDouble() ?? 3,
         strokeOpacity: (json['strokeOpacity'] as num?)?.toDouble() ?? 1,
         strokeCap: StrokeCapType.values.firstWhere(
@@ -629,7 +631,7 @@ class ObjectStyle {
         opacity: (json['opacity'] as num?)?.toDouble() ?? 1,
         blendMode: parseBlendMode(json['blendMode'] as String?),
         shadowEnabled: json['shadowEnabled'] as bool? ?? false,
-        shadowColor: json['shadowColor'] as String? ?? '#000000',
+        shadowColor: sanitizeColor(json['shadowColor'] as String?, fallback: '#000000'),
         shadowOpacity: (json['shadowOpacity'] as num?)?.toDouble() ?? 0.35,
         shadowBlur: (json['shadowBlur'] as num?)?.toDouble() ?? 12,
         shadowOffsetX: (json['shadowOffsetX'] as num?)?.toDouble() ?? 4,
@@ -906,13 +908,13 @@ class PathObject extends VectorObject {
       };
 
   factory PathObject.fromJson(Map<String, dynamic> json) => PathObject(
-        id: json['id'] as String? ?? '',
+        id: sanitizeExportId(json['id'] as String? ?? ''),
         name: json['name'] as String? ?? 'Path',
-        layerId: json['layerId'] as String? ?? '',
+        layerId: sanitizeExportId(json['layerId'] as String? ?? ''),
         visible: json['visible'] as bool? ?? true,
         locked: json['locked'] as bool? ?? false,
-        clipParentId: json['clipParentId'] as String?,
-        groupParentId: json['groupParentId'] as String?,
+        clipParentId: sanitizeOptionalId(json['clipParentId'] as String?),
+        groupParentId: sanitizeOptionalId(json['groupParentId'] as String?),
         style: ObjectStyle.fromJson(
             Map<String, dynamic>.from(json['style'] ?? const {})),
         nodes: ((json['nodes'] as List?) ?? const [])
@@ -922,7 +924,7 @@ class PathObject extends VectorObject {
         subpaths: ((json['subpaths'] as List?) ?? const [])
             .map((s) => SubPath.fromJson(Map<String, dynamic>.from(s)))
             .toList(),
-        fillRule: json['fillRule'] as String?,
+        fillRule: sanitizeFillRule(json['fillRule'] as String?),
         spiral: json['spiral'] == null
             ? null
             : SpiralMeta.fromJson(
@@ -1048,13 +1050,13 @@ class RectObject extends VectorObject {
       };
 
   factory RectObject.fromJson(Map<String, dynamic> json) => RectObject(
-        id: json['id'] as String? ?? '',
+        id: sanitizeExportId(json['id'] as String? ?? ''),
         name: json['name'] as String? ?? 'Rectangle',
-        layerId: json['layerId'] as String? ?? '',
+        layerId: sanitizeExportId(json['layerId'] as String? ?? ''),
         visible: json['visible'] as bool? ?? true,
         locked: json['locked'] as bool? ?? false,
-        clipParentId: json['clipParentId'] as String?,
-        groupParentId: json['groupParentId'] as String?,
+        clipParentId: sanitizeOptionalId(json['clipParentId'] as String?),
+        groupParentId: sanitizeOptionalId(json['groupParentId'] as String?),
         style: ObjectStyle.fromJson(
             Map<String, dynamic>.from(json['style'] ?? const {})),
         x: (json['x'] as num?)?.toDouble() ?? 0,
@@ -1183,13 +1185,13 @@ class EllipseObject extends VectorObject {
 
   factory EllipseObject.fromJson(Map<String, dynamic> json) =>
       EllipseObject(
-        id: json['id'] as String? ?? '',
+        id: sanitizeExportId(json['id'] as String? ?? ''),
         name: json['name'] as String? ?? 'Ellipse',
-        layerId: json['layerId'] as String? ?? '',
+        layerId: sanitizeExportId(json['layerId'] as String? ?? ''),
         visible: json['visible'] as bool? ?? true,
         locked: json['locked'] as bool? ?? false,
-        clipParentId: json['clipParentId'] as String?,
-        groupParentId: json['groupParentId'] as String?,
+        clipParentId: sanitizeOptionalId(json['clipParentId'] as String?),
+        groupParentId: sanitizeOptionalId(json['groupParentId'] as String?),
         style: ObjectStyle.fromJson(
             Map<String, dynamic>.from(json['style'] ?? const {})),
         cx: (json['cx'] as num?)?.toDouble() ?? 0,
@@ -1326,13 +1328,13 @@ class PolygonObject extends VectorObject {
       };
 
   factory PolygonObject.fromJson(Map<String, dynamic> json) => PolygonObject(
-        id: json['id'] as String? ?? '',
+        id: sanitizeExportId(json['id'] as String? ?? ''),
         name: json['name'] as String? ?? 'Polygon',
-        layerId: json['layerId'] as String? ?? '',
+        layerId: sanitizeExportId(json['layerId'] as String? ?? ''),
         visible: json['visible'] as bool? ?? true,
         locked: json['locked'] as bool? ?? false,
-        clipParentId: json['clipParentId'] as String?,
-        groupParentId: json['groupParentId'] as String?,
+        clipParentId: sanitizeOptionalId(json['clipParentId'] as String?),
+        groupParentId: sanitizeOptionalId(json['groupParentId'] as String?),
         style: ObjectStyle.fromJson(
             Map<String, dynamic>.from(json['style'] ?? const {})),
         cx: (json['cx'] as num?)?.toDouble() ?? 0,
@@ -1441,13 +1443,13 @@ class LineObject extends VectorObject {
       };
 
   factory LineObject.fromJson(Map<String, dynamic> json) => LineObject(
-        id: json['id'] as String? ?? '',
+        id: sanitizeExportId(json['id'] as String? ?? ''),
         name: json['name'] as String? ?? 'Line',
-        layerId: json['layerId'] as String? ?? '',
+        layerId: sanitizeExportId(json['layerId'] as String? ?? ''),
         visible: json['visible'] as bool? ?? true,
         locked: json['locked'] as bool? ?? false,
-        clipParentId: json['clipParentId'] as String?,
-        groupParentId: json['groupParentId'] as String?,
+        clipParentId: sanitizeOptionalId(json['clipParentId'] as String?),
+        groupParentId: sanitizeOptionalId(json['groupParentId'] as String?),
         style: ObjectStyle.fromJson(
             Map<String, dynamic>.from(json['style'] ?? const {})),
         x1: (json['x1'] as num?)?.toDouble() ?? 0,
@@ -1670,13 +1672,13 @@ class TextObject extends VectorObject {
       };
 
   factory TextObject.fromJson(Map<String, dynamic> json) => TextObject(
-        id: json['id'] as String? ?? '',
+        id: sanitizeExportId(json['id'] as String? ?? ''),
         name: json['name'] as String? ?? 'Text',
-        layerId: json['layerId'] as String? ?? '',
+        layerId: sanitizeExportId(json['layerId'] as String? ?? ''),
         visible: json['visible'] as bool? ?? true,
         locked: json['locked'] as bool? ?? false,
-        clipParentId: json['clipParentId'] as String?,
-        groupParentId: json['groupParentId'] as String?,
+        clipParentId: sanitizeOptionalId(json['clipParentId'] as String?),
+        groupParentId: sanitizeOptionalId(json['groupParentId'] as String?),
         style: ObjectStyle.fromJson(
             Map<String, dynamic>.from(json['style'] ?? const {})),
         textMode: json['textMode'] == 'frame' ? TextMode.frame : TextMode.point,
@@ -1686,9 +1688,9 @@ class TextObject extends VectorObject {
         height: (json['height'] as num?)?.toDouble() ?? 80,
         rotation: (json['rotation'] as num?)?.toDouble() ?? 0,
         content: json['content'] as String? ?? '',
-        fontFamily: json['fontFamily'] as String? ?? 'Plus Jakarta Sans',
+        fontFamily: sanitizeFontFamily(json['fontFamily'] as String?),
         fontSize: (json['fontSize'] as num?)?.toDouble() ?? 44,
-        fontWeight: json['fontWeight'] as String? ?? '600',
+        fontWeight: sanitizeFontWeight(json['fontWeight'] as String?),
         fontStyle: json['fontStyle'] == 'italic'
             ? TextFontStyle.italic
             : TextFontStyle.normal,
@@ -1700,16 +1702,16 @@ class TextObject extends VectorObject {
         letterSpacing: (json['letterSpacing'] as num?)?.toDouble() ?? 0,
         padding: (json['padding'] as num?)?.toDouble() ?? 16,
         frameFillEnabled: json['frameFillEnabled'] as bool? ?? true,
-        frameFillColor: json['frameFillColor'] as String? ?? '#1E293B',
+        frameFillColor: sanitizeColor(json['frameFillColor'] as String?, fallback: '#1E293B'),
         frameFillOpacity: (json['frameFillOpacity'] as num?)?.toDouble() ?? 0.72,
         frameStrokeEnabled: json['frameStrokeEnabled'] as bool? ?? true,
-        frameStrokeColor: json['frameStrokeColor'] as String? ?? '#4F7DF3',
+        frameStrokeColor: sanitizeColor(json['frameStrokeColor'] as String?, fallback: '#4F7DF3'),
         frameStrokeWidth: (json['frameStrokeWidth'] as num?)?.toDouble() ?? 2,
         frameRadius: (json['frameRadius'] as num?)?.toDouble() ?? 12,
         shear: (json['shear'] as num?)?.toDouble() ?? 0,
         flipX: json['flipX'] as bool? ?? false,
         flipY: json['flipY'] as bool? ?? false,
-        followPathId: json['followPathId'] as String?,
+        followPathId: sanitizeOptionalId(json['followPathId'] as String?),
         followPathOffset: (json['followPathOffset'] as num?)?.toDouble() ?? 0,
       );
 }
@@ -1857,16 +1859,16 @@ class ImageObject extends VectorObject {
       };
 
   factory ImageObject.fromJson(Map<String, dynamic> json) => ImageObject(
-        id: json['id'] as String? ?? '',
+        id: sanitizeExportId(json['id'] as String? ?? ''),
         name: json['name'] as String? ?? 'Image',
-        layerId: json['layerId'] as String? ?? '',
+        layerId: sanitizeExportId(json['layerId'] as String? ?? ''),
         visible: json['visible'] as bool? ?? true,
         locked: json['locked'] as bool? ?? false,
-        clipParentId: json['clipParentId'] as String?,
-        groupParentId: json['groupParentId'] as String?,
+        clipParentId: sanitizeOptionalId(json['clipParentId'] as String?),
+        groupParentId: sanitizeOptionalId(json['groupParentId'] as String?),
         style: ObjectStyle.fromJson(
             Map<String, dynamic>.from(json['style'] ?? const {})),
-        src: json['src'] as String? ?? '',
+        src: sanitizeImageSrc(json['src'] as String?),
         naturalWidth: (json['naturalWidth'] as num?)?.toDouble() ?? 100,
         naturalHeight: (json['naturalHeight'] as num?)?.toDouble() ?? 100,
         x: (json['x'] as num?)?.toDouble() ?? 0,
@@ -1931,13 +1933,13 @@ class GroupObject extends VectorObject {
   Map<String, dynamic> toJson() => baseJson();
 
   factory GroupObject.fromJson(Map<String, dynamic> json) => GroupObject(
-        id: json['id'] as String? ?? '',
+        id: sanitizeExportId(json['id'] as String? ?? ''),
         name: json['name'] as String? ?? 'Group',
-        layerId: json['layerId'] as String? ?? '',
+        layerId: sanitizeExportId(json['layerId'] as String? ?? ''),
         visible: json['visible'] as bool? ?? true,
         locked: json['locked'] as bool? ?? false,
-        clipParentId: json['clipParentId'] as String?,
-        groupParentId: json['groupParentId'] as String?,
+        clipParentId: sanitizeOptionalId(json['clipParentId'] as String?),
+        groupParentId: sanitizeOptionalId(json['groupParentId'] as String?),
         style: ObjectStyle.fromJson(
             Map<String, dynamic>.from(json['style'] ?? const {})),
       );
@@ -1987,7 +1989,7 @@ class Layer {
       };
 
   factory Layer.fromJson(Map<String, dynamic> json) => Layer(
-        id: json['id'] as String? ?? '',
+        id: sanitizeExportId(json['id'] as String? ?? ''),
         name: json['name'] as String? ?? 'Layer',
         visible: json['visible'] as bool? ?? true,
         locked: json['locked'] as bool? ?? false,
@@ -2055,7 +2057,7 @@ class Artboard {
   factory Artboard.fromJson(Map<String, dynamic> json) => Artboard(
         width: (json['width'] as num?)?.toDouble() ?? 1080,
         height: (json['height'] as num?)?.toDouble() ?? 760,
-        backgroundColor: json['backgroundColor'] as String? ?? '#FFFFFF',
+        backgroundColor: sanitizeColor(json['backgroundColor'] as String?, fallback: '#FFFFFF'),
         transparentBackground: json['transparentBackground'] as bool? ?? false,
         unit: parseLengthUnit(json['unit'] as String?),
         dpi: (json['dpi'] as num?)?.toDouble() ?? 300,
@@ -2118,7 +2120,7 @@ class Guide {
       };
 
   factory Guide.fromJson(Map<String, dynamic> json) => Guide(
-        id: json['id'] as String? ?? '',
+        id: sanitizeExportId(json['id'] as String? ?? ''),
         position: (json['position'] as num?)?.toDouble() ?? 0,
         vertical: json['vertical'] as bool? ?? true,
       );
@@ -2163,14 +2165,103 @@ class ColorPalette {
       };
 
   factory ColorPalette.fromJson(Map<String, dynamic> json) => ColorPalette(
-        id: json['id'] as String? ?? '',
+        id: sanitizeExportId(json['id'] as String? ?? ''),
         name: json['name'] as String? ?? 'Palette',
         preset: json['preset'] as String? ?? 'custom',
-        baseColor: json['baseColor'] as String? ?? '#4F7DF3',
+        baseColor: sanitizeColor(json['baseColor'] as String?, fallback: '#4F7DF3'),
         colors: ((json['colors'] as List?) ?? const [])
             .whereType<String>()
+            .map((color) => sanitizeColor(color))
             .toList(),
       );
+}
+
+class AssetAttribution {
+  const AssetAttribution({
+    required this.id,
+    required this.creditLine,
+    this.title = '',
+    this.creator = '',
+    this.license = '',
+    this.licenseUrl = '',
+    this.sourceUrl = '',
+    this.kind = 'asset',
+    this.pageId,
+    this.objectId,
+  });
+
+  final String id;
+  final String creditLine;
+  final String title;
+  final String creator;
+  final String license;
+  final String licenseUrl;
+  final String sourceUrl;
+  final String kind;
+  final String? pageId;
+  final String? objectId;
+
+  AssetAttribution copyWith({
+    String? id,
+    String? creditLine,
+    String? title,
+    String? creator,
+    String? license,
+    String? licenseUrl,
+    String? sourceUrl,
+    String? kind,
+    String? pageId,
+    String? objectId,
+  }) =>
+      AssetAttribution(
+        id: id ?? this.id,
+        creditLine: creditLine ?? this.creditLine,
+        title: title ?? this.title,
+        creator: creator ?? this.creator,
+        license: license ?? this.license,
+        licenseUrl: licenseUrl ?? this.licenseUrl,
+        sourceUrl: sourceUrl ?? this.sourceUrl,
+        kind: kind ?? this.kind,
+        pageId: pageId ?? this.pageId,
+        objectId: objectId ?? this.objectId,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'creditLine': creditLine,
+        'title': title,
+        'creator': creator,
+        'license': license,
+        'licenseUrl': licenseUrl,
+        'sourceUrl': sourceUrl,
+        'kind': kind,
+        if (pageId != null) 'pageId': pageId,
+        if (objectId != null) 'objectId': objectId,
+      };
+
+  factory AssetAttribution.fromJson(Map<String, dynamic> json) =>
+      AssetAttribution(
+        id: sanitizeExportId(json['id'] as String? ?? ''),
+        creditLine: json['creditLine'] as String? ?? '',
+        title: json['title'] as String? ?? '',
+        creator: json['creator'] as String? ?? '',
+        license: json['license'] as String? ?? '',
+        licenseUrl: _sanitizeAttributionUrl(json['licenseUrl'] as String?),
+        sourceUrl: _sanitizeAttributionUrl(json['sourceUrl'] as String?),
+        kind: json['kind'] as String? ?? 'asset',
+        pageId: sanitizeOptionalId(json['pageId'] as String?),
+        objectId: sanitizeOptionalId(json['objectId'] as String?),
+      );
+}
+
+String _sanitizeAttributionUrl(String? raw) {
+  final value = raw?.trim() ?? '';
+  if (value.isEmpty) return '';
+  final uri = Uri.tryParse(value);
+  if (uri == null || uri.scheme.toLowerCase() != 'https' && uri.scheme.toLowerCase() != 'http') {
+    return '';
+  }
+  return value;
 }
 
 class DocumentPage {
@@ -2218,7 +2309,7 @@ class DocumentPage {
       };
 
   factory DocumentPage.fromJson(Map<String, dynamic> json) => DocumentPage(
-        id: json['id'] as String? ?? 'page-1',
+        id: sanitizeExportId(json['id'] as String? ?? 'page-1'),
         name: json['name'] as String? ?? 'Page 1',
         artboard: Artboard.fromJson(
           Map<String, dynamic>.from(json['artboard'] ?? const {}),
@@ -2244,6 +2335,7 @@ class VectorDocument {
     required List<VectorObject> objects,
     List<Guide> guides = const [],
     List<ColorPalette> palettes = const [],
+    List<AssetAttribution> attributions = const [],
     List<DocumentPage>? pages,
     int activePageIndex = 0,
   }) {
@@ -2258,6 +2350,7 @@ class VectorDocument {
         objects: active.objects,
         guides: active.guides,
         palettes: palettes,
+        attributions: attributions,
         pages: pages,
         activePageIndex: index,
       );
@@ -2278,6 +2371,7 @@ class VectorDocument {
       objects: objects,
       guides: guides,
       palettes: palettes,
+      attributions: attributions,
       pages: [page],
       activePageIndex: 0,
     );
@@ -2291,6 +2385,7 @@ class VectorDocument {
     required this.objects,
     required this.guides,
     required this.palettes,
+    required this.attributions,
     required this.pages,
     required this.activePageIndex,
   });
@@ -2302,6 +2397,7 @@ class VectorDocument {
   final List<VectorObject> objects;
   final List<Guide> guides;
   final List<ColorPalette> palettes;
+  final List<AssetAttribution> attributions;
   final List<DocumentPage> pages;
   final int activePageIndex;
 
@@ -2336,6 +2432,7 @@ class VectorDocument {
       objects: objects,
       guides: guides,
       palettes: palettes,
+      attributions: attributions,
       pages: basePages,
       activePageIndex: index,
     );
@@ -2349,6 +2446,7 @@ class VectorDocument {
     List<VectorObject>? objects,
     List<Guide>? guides,
     List<ColorPalette>? palettes,
+    List<AssetAttribution>? attributions,
     List<DocumentPage>? pages,
     int? activePageIndex,
   }) {
@@ -2408,6 +2506,7 @@ class VectorDocument {
       objects: nextObjects,
       guides: nextGuides,
       palettes: palettes ?? this.palettes,
+      attributions: attributions ?? this.attributions,
       pages: nextPages,
       activePageIndex: resolvedIndex,
     );
@@ -2425,6 +2524,9 @@ class VectorDocument {
         'guides': synced.guides.map((g) => g.toJson()).toList(),
       if (synced.palettes.isNotEmpty)
         'palettes': synced.palettes.map((p) => p.toJson()).toList(),
+      if (synced.attributions.isNotEmpty)
+        'attributions':
+            synced.attributions.map((a) => a.toJson()).toList(),
       'pages': synced.pages.map((p) => p.toJson()).toList(),
       'activePageIndex': synced.activePageIndex,
     };
@@ -2446,6 +2548,10 @@ class VectorDocument {
     final palettes = ((json['palettes'] as List?) ?? const [])
         .map((p) => ColorPalette.fromJson(Map<String, dynamic>.from(p)))
         .toList();
+    final attributions = ((json['attributions'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((a) => AssetAttribution.fromJson(Map<String, dynamic>.from(a)))
+        .toList();
     final parsedPages = ((json['pages'] as List?) ?? const [])
         .map((p) => DocumentPage.fromJson(Map<String, dynamic>.from(p)))
         .toList();
@@ -2459,13 +2565,14 @@ class VectorDocument {
         guides: guides,
       );
       return VectorDocument._(
-        id: json['id'] as String? ?? '',
+        id: sanitizeExportId(json['id'] as String? ?? ''),
         name: json['name'] as String? ?? 'Untitled Artwork',
         artboard: artboard,
         layers: layers,
         objects: objects,
         guides: guides,
         palettes: palettes,
+        attributions: attributions,
         pages: [page],
         activePageIndex: 0,
       );
@@ -2475,13 +2582,14 @@ class VectorDocument {
         .toInt();
     final active = parsedPages[index];
     return VectorDocument._(
-      id: json['id'] as String? ?? '',
+      id: sanitizeExportId(json['id'] as String? ?? ''),
       name: json['name'] as String? ?? 'Untitled Artwork',
       artboard: active.artboard,
       layers: active.layers,
       objects: active.objects,
       guides: active.guides,
       palettes: palettes,
+      attributions: attributions,
       pages: parsedPages,
       activePageIndex: index,
     );
@@ -2522,7 +2630,7 @@ class SavedProject {
       };
 
   factory SavedProject.fromJson(Map<String, dynamic> json) => SavedProject(
-        id: json['id'] as String? ?? '',
+        id: sanitizeExportId(json['id'] as String? ?? ''),
         doc: VectorDocument.fromJson(
             Map<String, dynamic>.from(json['doc'] ?? const {})),
         createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,

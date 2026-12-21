@@ -1,5 +1,6 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'app_palette.dart';
 
 import '../core/image_trace.dart';
 
@@ -45,19 +46,19 @@ class _TraceImageDialogState extends State<_TraceImageDialog> {
             Expanded(
               child: Text(
                 label,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFFCBD5E1),
+                  color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
             ),
             Text(
               valueLabel,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11.5,
-                color: Color(0xFF94A3B8),
+                color: KromiaPalette.adapt(Color(0xFF94A3B8)),
                 fontFamily: 'JetBrains Mono',
               ),
             ),
@@ -68,11 +69,11 @@ class _TraceImageDialogState extends State<_TraceImageDialog> {
           child: SliderTheme(
             data: SliderTheme.of(context).copyWith(
               trackHeight: 3,
-              activeTrackColor: const Color(0xFF4F7DF3),
-              inactiveTrackColor: const Color(0x33FFFFFF),
-              thumbColor: Colors.white,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+              activeTrackColor: KromiaPalette.adapt(Color(0xFF4F7DF3)),
+              inactiveTrackColor: KromiaPalette.adapt(Color(0x33FFFFFF)),
+              thumbColor: KromiaPalette.white,
+              thumbShape: RoundSliderThumbShape(enabledThumbRadius: 7),
+              overlayShape: RoundSliderOverlayShape(overlayRadius: 14),
             ),
             child: Slider(
               key: key,
@@ -92,15 +93,15 @@ class _TraceImageDialogState extends State<_TraceImageDialog> {
   Widget build(BuildContext context) {
     return Dialog(
       backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.all(20),
+      insetPadding: EdgeInsets.all(20),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
+        constraints: BoxConstraints(maxWidth: 420),
         child: Container(
-          padding: const EdgeInsets.all(18),
+          padding: EdgeInsets.all(18),
           decoration: BoxDecoration(
-            color: const Color(0xF2191C23),
+            color: KromiaPalette.dialogSurface,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: const Color(0x1FFFFFFF)),
+            border: Border.all(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -108,13 +109,13 @@ class _TraceImageDialogState extends State<_TraceImageDialog> {
             children: [
               Row(
                 children: [
-                  const Icon(
+                  Icon(
                     LucideIcons.spline,
                     size: 18,
-                    color: Color(0xFF7DA2FF),
+                    color: KromiaPalette.adapt(Color(0xFF7DA2FF)),
                   ),
-                  const SizedBox(width: 10),
-                  const Expanded(
+                  SizedBox(width: 10),
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -123,7 +124,7 @@ class _TraceImageDialogState extends State<_TraceImageDialog> {
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
-                            color: Colors.white,
+                            color: KromiaPalette.white,
                             fontFamily: 'Plus Jakarta Sans',
                           ),
                         ),
@@ -132,7 +133,7 @@ class _TraceImageDialogState extends State<_TraceImageDialog> {
                           'Convert raster pixels into editable filled vector paths',
                           style: TextStyle(
                             fontSize: 11,
-                            color: Color(0xFF94A3B8),
+                            color: KromiaPalette.adapt(Color(0xFF94A3B8)),
                             fontFamily: 'Plus Jakarta Sans',
                           ),
                         ),
@@ -140,20 +141,20 @@ class _TraceImageDialogState extends State<_TraceImageDialog> {
                     ),
                   ),
                   IconButton(
-                    key: const ValueKey('trace-close'),
+                    key: ValueKey('trace-close'),
                     tooltip: 'Close',
                     onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(
+                    icon: Icon(
                       LucideIcons.x,
                       size: 18,
-                      color: Color(0xFFCBD5E1),
+                      color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: 12),
               _slider(
-                key: const ValueKey('trace-colors'),
+                key: ValueKey('trace-colors'),
                 label: 'Colors',
                 valueLabel: _colors == 1 ? 'Silhouette' : '$_colors layers',
                 value: _colors.toDouble(),
@@ -163,7 +164,7 @@ class _TraceImageDialogState extends State<_TraceImageDialog> {
                 onChanged: (v) => setState(() => _colors = v.round()),
               ),
               _slider(
-                key: const ValueKey('trace-threshold'),
+                key: ValueKey('trace-threshold'),
                 label: 'Threshold / Background Cutoff',
                 valueLabel: '${(_threshold * 100).round()}%',
                 value: _threshold,
@@ -172,7 +173,7 @@ class _TraceImageDialogState extends State<_TraceImageDialog> {
                 onChanged: (v) => setState(() => _threshold = v),
               ),
               _slider(
-                key: const ValueKey('trace-detail'),
+                key: ValueKey('trace-detail'),
                 label: 'Detail & Simplification',
                 valueLabel: '${(_detail * 100).round()}%',
                 value: _detail,
@@ -180,33 +181,33 @@ class _TraceImageDialogState extends State<_TraceImageDialog> {
                 max: 1,
                 onChanged: (v) => setState(() => _detail = v),
               ),
-              const SizedBox(height: 4),
-              const Text(
+              SizedBox(height: 4),
+              Text(
                 'Higher detail keeps more edge points. The original image is replaced by the traced paths and can be restored with Undo.',
                 style: TextStyle(
                   fontSize: 10.5,
                   height: 1.4,
-                  color: Color(0xFF94A3B8),
+                  color: KromiaPalette.adapt(Color(0xFF94A3B8)),
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: 14),
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   TextButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    child: const Text(
+                    child: Text(
                       'Cancel',
                       style: TextStyle(
-                        color: Color(0xFFCBD5E1),
+                        color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
                         fontFamily: 'Plus Jakarta Sans',
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  SizedBox(width: 8),
                   FilledButton.icon(
-                    key: const ValueKey('trace-confirm'),
+                    key: ValueKey('trace-confirm'),
                     onPressed: () => Navigator.of(context).pop(
                       TraceSettings(
                         colors: _colors,
@@ -214,8 +215,8 @@ class _TraceImageDialogState extends State<_TraceImageDialog> {
                         detail: _detail,
                       ),
                     ),
-                    icon: const Icon(LucideIcons.spline, size: 16),
-                    label: const Text(
+                    icon: Icon(LucideIcons.spline, size: 16),
+                    label: Text(
                       'Trace to Vector',
                       style: TextStyle(
                         fontWeight: FontWeight.w600,

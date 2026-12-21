@@ -1,15 +1,21 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'app_palette.dart';
 
 import '../core/file_service.dart';
 import '../core/units.dart';
 import '../models/vector.dart';
 
 class ExportRequest {
-  const ExportRequest({required this.format, required this.dpi});
+  ExportRequest({
+    required this.format,
+    required this.dpi,
+    this.action = ExportAction.save,
+  });
 
   final ExportFormat format;
   final double dpi;
+  final ExportAction action;
 }
 
 Future<ExportRequest?> showExportDialog(
@@ -32,7 +38,7 @@ class _ExportDialog extends StatefulWidget {
 }
 
 class _ExportDialogState extends State<_ExportDialog> {
-  static const List<double> _dpiPresets = [72, 96, 150, 300, 600, 1200];
+  static final List<double> _dpiPresets = [72, 96, 150, 300, 600, 1200];
 
   late final TextEditingController _dpiController;
   ExportFormat _format = ExportFormat.png;
@@ -91,15 +97,16 @@ class _ExportDialogState extends State<_ExportDialog> {
     }
 
     return AlertDialog(
-      backgroundColor: const Color(0xFF191C23),
+      backgroundColor: KromiaPalette.dialogSurface,
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: Color(0x1FFFFFFF)),
+        side: BorderSide(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
       ),
-      title: const Text(
+      title: Text(
         'Export Artwork',
         style: TextStyle(
-          color: Colors.white,
+          color: KromiaPalette.white,
           fontSize: 16,
           fontWeight: FontWeight.w600,
           fontFamily: 'Plus Jakarta Sans',
@@ -113,14 +120,14 @@ class _ExportDialogState extends State<_ExportDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(
+                padding: EdgeInsets.symmetric(
                   horizontal: 12,
                   vertical: 10,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0x40000000),
+                  color: KromiaPalette.adapt(Color(0x40000000)),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0x14FFFFFF)),
+                  border: Border.all(color: KromiaPalette.adapt(Color(0x14FFFFFF))),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -129,36 +136,36 @@ class _ExportDialogState extends State<_ExportDialog> {
                       widget.doc.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: Colors.white,
+                        color: KromiaPalette.white,
                         fontFamily: 'Plus Jakarta Sans',
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    SizedBox(height: 2),
                     Text(
                       '$physical · project ${sanitizeDpi(artboard.dpi).round()} DPI',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
-                        color: Color(0xFF94A3B8),
+                        color: KromiaPalette.adapt(Color(0xFF94A3B8)),
                         fontFamily: 'JetBrains Mono',
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
-              const Text(
+              SizedBox(height: 16),
+              Text(
                 'Format',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFFCBD5E1),
+                  color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: 8),
               LayoutBuilder(
                 builder: (context, constraints) {
                   final cardWidth = (constraints.maxWidth - 10) / 2;
@@ -212,17 +219,17 @@ class _ExportDialogState extends State<_ExportDialog> {
                   );
                 },
               ),
-              const SizedBox(height: 16),
+              SizedBox(height: 16),
               if (_format != ExportFormat.json) ...[
                 Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         'Export DPI',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFFCBD5E1),
+                          color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
                           fontFamily: 'Plus Jakarta Sans',
                         ),
                       ),
@@ -231,7 +238,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                       width: 108,
                       height: 38,
                       child: TextField(
-                        key: const ValueKey('export-dpi-field'),
+                        key: ValueKey('export-dpi-field'),
                         controller: _dpiController,
                         keyboardType: TextInputType.number,
                         textAlign: TextAlign.right,
@@ -239,20 +246,20 @@ class _ExportDialogState extends State<_ExportDialog> {
                         style: TextStyle(
                           fontSize: 12.5,
                           color: _parsedDpi == null
-                              ? const Color(0xFFFDA4AF)
-                              : Colors.white,
+                              ? KromiaPalette.adapt(Color(0xFFFDA4AF))
+                              : KromiaPalette.white,
                           fontFamily: 'JetBrains Mono',
                         ),
                         decoration: InputDecoration(
                           suffixText: 'DPI',
-                          suffixStyle: const TextStyle(
+                          suffixStyle: TextStyle(
                             fontSize: 10.5,
-                            color: Color(0xFF94A3B8),
+                            color: KromiaPalette.adapt(Color(0xFF94A3B8)),
                             fontFamily: 'JetBrains Mono',
                           ),
                           filled: true,
-                          fillColor: const Color(0x4D000000),
-                          contentPadding: const EdgeInsets.symmetric(
+                          fillColor: KromiaPalette.adapt(Color(0x4D000000)),
+                          contentPadding: EdgeInsets.symmetric(
                             horizontal: 10,
                             vertical: 8,
                           ),
@@ -260,16 +267,16 @@ class _ExportDialogState extends State<_ExportDialog> {
                             borderRadius: BorderRadius.circular(10),
                             borderSide: BorderSide(
                               color: _parsedDpi == null
-                                  ? const Color(0xAAFB7185)
-                                  : const Color(0x1FFFFFFF),
+                                  ? KromiaPalette.adapt(Color(0xAAFB7185))
+                                  : KromiaPalette.adapt(Color(0x1FFFFFFF)),
                             ),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(10),
                             borderSide: BorderSide(
                               color: _parsedDpi == null
-                                  ? const Color(0xFFFB7185)
-                                  : const Color(0xFF4F7DF3),
+                                  ? KromiaPalette.adapt(Color(0xFFFB7185))
+                                  : KromiaPalette.adapt(Color(0xFF4F7DF3)),
                             ),
                           ),
                         ),
@@ -277,7 +284,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
+                SizedBox(height: 8),
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
@@ -287,13 +294,13 @@ class _ExportDialogState extends State<_ExportDialog> {
                   ],
                 ),
                 if (_parsedDpi == null)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.only(top: 6),
                     child: Text(
                       'Enter a DPI between 36 and 2400.',
                       style: TextStyle(
                         fontSize: 11,
-                        color: Color(0xFFFDA4AF),
+                        color: KromiaPalette.adapt(Color(0xFFFDA4AF)),
                         fontFamily: 'Plus Jakarta Sans',
                       ),
                     ),
@@ -301,57 +308,121 @@ class _ExportDialogState extends State<_ExportDialog> {
                 if (_format == ExportFormat.pdf ||
                     _format == ExportFormat.png ||
                     _format == ExportFormat.jpg)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.only(top: 6),
                     child: Text(
                       'Raster dimensions are capped at 8192 px on the longest side.',
                       style: TextStyle(
                         fontSize: 10.5,
-                        color: Color(0xFF64748B),
+                        color: KromiaPalette.adapt(Color(0xFF64748B)),
                         fontFamily: 'Plus Jakarta Sans',
                       ),
                     ),
                   ),
-                const SizedBox(height: 12),
+                SizedBox(height: 12),
                 Container(
-                  padding: const EdgeInsets.symmetric(
+                  padding: EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 9,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0x334F7DF3),
+                    color: KromiaPalette.adapt(Color(0x334F7DF3)),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0x404F7DF3)),
+                    border: Border.all(color: KromiaPalette.adapt(Color(0x404F7DF3))),
                   ),
                   child: Text(
                     summary,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w500,
-                      color: Color(0xFFCBD5E1),
+                      color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
                       fontFamily: 'JetBrains Mono',
                     ),
                   ),
                 ),
               ] else ...[
                 Container(
-                  padding: const EdgeInsets.symmetric(
+                  padding: EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 9,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0x334F7DF3),
+                    color: KromiaPalette.adapt(Color(0x334F7DF3)),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0x404F7DF3)),
+                    border: Border.all(color: KromiaPalette.adapt(Color(0x404F7DF3))),
                   ),
                   child: Text(
                     summary,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w500,
-                      color: Color(0xFFCBD5E1),
+                      color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
                       fontFamily: 'Plus Jakarta Sans',
                     ),
+                  ),
+                ),
+              ],
+              if (widget.doc.attributions.isNotEmpty) ...[
+                SizedBox(height: 12),
+                Container(
+                  key: ValueKey('export-attributions'),
+                  padding: EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: KromiaPalette.adapt(Color(0x40000000)),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: KromiaPalette.adapt(Color(0x1AFFFFFF))),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            LucideIcons.fileText,
+                            size: 14,
+                            color: KromiaPalette.adapt(Color(0xFF7DA2FF)),
+                          ),
+                          SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'Asset credits (${widget.doc.attributions.length})',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: KromiaPalette.adapt(Color(0xFFE2E8F0)),
+                                fontFamily: 'Plus Jakarta Sans',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: 6),
+                      for (final attribution in widget.doc.attributions)
+                        Padding(
+                          padding: EdgeInsets.only(bottom: 4),
+                          child: Text(
+                            attribution.creditLine.trim().isEmpty
+                                ? attribution.title
+                                : attribution.creditLine,
+                            style: TextStyle(
+                              fontSize: 11,
+                              height: 1.35,
+                              color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
+                              fontFamily: 'Plus Jakarta Sans',
+                            ),
+                          ),
+                        ),
+                      SizedBox(height: 2),
+                      Text(
+                        'Full source and license metadata is included in JSON export; framed credit captions stay visible in the exported artwork.',
+                        style: TextStyle(
+                          fontSize: 10,
+                          height: 1.35,
+                          color: KromiaPalette.adapt(Color(0xFF64748B)),
+                          fontFamily: 'Plus Jakarta Sans',
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -363,30 +434,57 @@ class _ExportDialogState extends State<_ExportDialog> {
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           style: TextButton.styleFrom(
-            foregroundColor: const Color(0xFF94A3B8),
+            foregroundColor: KromiaPalette.secondaryText,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
           ),
-          child: const Text('Cancel'),
+          child: Text('Cancel'),
         ),
-        FilledButton.icon(
-          key: const ValueKey('export-confirm'),
+        OutlinedButton.icon(
+          key: ValueKey('export-share'),
           onPressed: _format == ExportFormat.json || _parsedDpi != null
               ? () => Navigator.of(context).pop(
-                    ExportRequest(format: _format, dpi: dpi),
+                    ExportRequest(
+                      format: _format,
+                      dpi: dpi,
+                      action: ExportAction.share,
+                    ),
+                  )
+              : null,
+          style: OutlinedButton.styleFrom(
+            foregroundColor: KromiaPalette.accent,
+            disabledForegroundColor: KromiaPalette.mutedText,
+            side: BorderSide(color: KromiaPalette.adapt(Color(0x994F7DF3))),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          icon: Icon(LucideIcons.share2, size: 16),
+          label: Text('Share'),
+        ),
+        FilledButton.icon(
+          key: ValueKey('export-confirm'),
+          onPressed: _format == ExportFormat.json || _parsedDpi != null
+              ? () => Navigator.of(context).pop(
+                    ExportRequest(
+                      format: _format,
+                      dpi: dpi,
+                      action: ExportAction.save,
+                    ),
                   )
               : null,
           style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFF4F7DF3),
-            foregroundColor: Colors.white,
-            disabledBackgroundColor: const Color(0x334F7DF3),
+            backgroundColor: KromiaPalette.accent,
+            foregroundColor: KromiaPalette.onAccent,
+            disabledBackgroundColor: KromiaPalette.adapt(Color(0x334F7DF3)),
+            disabledForegroundColor: KromiaPalette.mutedText,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
           ),
-          icon: const Icon(LucideIcons.download, size: 16),
-          label: const Text('Export'),
+          icon: Icon(LucideIcons.save, size: 16),
+          label: Text('Export'),
         ),
       ],
     );
@@ -408,16 +506,16 @@ class _ExportDialogState extends State<_ExportDialog> {
         borderRadius: BorderRadius.circular(12),
         child: Container(
           height: 64,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
             color: selected
-                ? const Color(0x264F7DF3)
-                : const Color(0x40000000),
+                ? KromiaPalette.adapt(Color(0x264F7DF3))
+                : KromiaPalette.adapt(Color(0x40000000)),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: selected
-                  ? const Color(0xAA4F7DF3)
-                  : const Color(0x1FFFFFFF),
+                  ? KromiaPalette.adapt(Color(0xAA4F7DF3))
+                  : KromiaPalette.adapt(Color(0x1FFFFFFF)),
             ),
           ),
           child: Row(
@@ -427,19 +525,19 @@ class _ExportDialogState extends State<_ExportDialog> {
                 height: 32,
                 decoration: BoxDecoration(
                   color: selected
-                      ? const Color(0x334F7DF3)
-                      : const Color(0x14FFFFFF),
+                      ? KromiaPalette.adapt(Color(0x334F7DF3))
+                      : KromiaPalette.adapt(Color(0x14FFFFFF)),
                   borderRadius: BorderRadius.circular(9),
                 ),
                 child: Icon(
                   icon,
                   size: 16,
                   color: selected
-                      ? const Color(0xFF7DA2FF)
-                      : const Color(0xFFCBD5E1),
+                      ? KromiaPalette.adapt(Color(0xFF7DA2FF))
+                      : KromiaPalette.adapt(Color(0xFFCBD5E1)),
                 ),
               ),
-              const SizedBox(width: 9),
+              SizedBox(width: 9),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -451,20 +549,20 @@ class _ExportDialogState extends State<_ExportDialog> {
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
                         color: selected
-                            ? Colors.white
-                            : const Color(0xFFE2E8F0),
+                            ? KromiaPalette.white
+                            : KromiaPalette.adapt(Color(0xFFE2E8F0)),
                         fontFamily: 'Plus Jakarta Sans',
                       ),
                     ),
-                    const SizedBox(height: 1),
+                    SizedBox(height: 1),
                     Text(
                       detail,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 10,
                         height: 1.2,
-                        color: Color(0xFF94A3B8),
+                        color: KromiaPalette.adapt(Color(0xFF94A3B8)),
                         fontFamily: 'Plus Jakarta Sans',
                       ),
                     ),
@@ -472,10 +570,10 @@ class _ExportDialogState extends State<_ExportDialog> {
                 ),
               ),
               if (selected)
-                const Icon(
+                Icon(
                   LucideIcons.check,
                   size: 14,
-                  color: Color(0xFF7DA2FF),
+                  color: KromiaPalette.adapt(Color(0xFF7DA2FF)),
                 ),
             ],
           ),
@@ -491,10 +589,10 @@ class _ExportDialogState extends State<_ExportDialog> {
       borderRadius: BorderRadius.circular(8),
       child: Container(
         height: 32,
-        padding: const EdgeInsets.symmetric(horizontal: 11),
+        padding: EdgeInsets.symmetric(horizontal: 11),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFF4F7DF3) : const Color(0x14FFFFFF),
+          color: selected ? KromiaPalette.adapt(Color(0xFF4F7DF3)) : KromiaPalette.adapt(Color(0x14FFFFFF)),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Text(
@@ -502,7 +600,7 @@ class _ExportDialogState extends State<_ExportDialog> {
           style: TextStyle(
             fontSize: 11.5,
             fontWeight: FontWeight.w600,
-            color: selected ? Colors.white : const Color(0xFFCBD5E1),
+            color: selected ? KromiaPalette.onAccent : KromiaPalette.adapt(Color(0xFFCBD5E1)),
             fontFamily: 'JetBrains Mono',
           ),
         ),

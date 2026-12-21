@@ -2,36 +2,37 @@ import 'dart:async';
 
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'app_palette.dart';
 
+import '../core/color_palette.dart' show hexFromColor;
 import '../core/free_assets.dart';
 import '../core/renderer.dart' show paintVectorObject;
 import '../core/svg_import.dart';
 import '../models/vector.dart';
+import 'privacy_dialog.dart';
 
-const _panel = Color(0xFF191C23);
-const _accent = Color(0xFF4F7DF3);
-const _accentSoft = Color(0xFF7DA2FF);
-const _muted = Color(0xFF94A3B8);
-const _slate300 = Color(0xFFCBD5E1);
-
+Color get _accent => KromiaPalette.adapt(Color(0xFF4F7DF3));
+Color get _accentSoft => KromiaPalette.adapt(Color(0xFF7DA2FF));
+Color get _muted => KromiaPalette.adapt(Color(0xFF94A3B8));
+Color get _slate300 => KromiaPalette.adapt(Color(0xFFCBD5E1));
 enum FreeAssetTab { icons, vectors, images }
 
 enum FreeAssetKind { icon, vector, image }
 
 class FreeAssetSelection {
-  const FreeAssetSelection.icon(FreeIconSelection value)
+  FreeAssetSelection.icon(FreeIconSelection value)
       : kind = FreeAssetKind.icon,
         icon = value,
         vector = null,
         image = null;
 
-  const FreeAssetSelection.vector(FreeVectorSelection value)
+  FreeAssetSelection.vector(FreeVectorSelection value)
       : kind = FreeAssetKind.vector,
         icon = null,
         vector = value,
         image = null;
 
-  const FreeAssetSelection.image(FreeImageResult value)
+  FreeAssetSelection.image(FreeImageResult value)
       : kind = FreeAssetKind.image,
         icon = null,
         vector = null,
@@ -47,12 +48,14 @@ Future<FreeAssetSelection?> showFreeAssetDialog(
   BuildContext context, {
   FreeAssetService? service,
   FreeAssetTab initialTab = FreeAssetTab.icons,
+  List<AssetAttribution> attributions = const [],
 }) {
   return showDialog<FreeAssetSelection>(
     context: context,
     builder: (_) => _FreeAssetDialog(
       service: service ?? FreeAssetService(),
       initialTab: initialTab,
+      attributions: attributions,
     ),
   );
 }
@@ -60,11 +63,13 @@ Future<FreeAssetSelection?> showFreeAssetDialog(
 Future<FreeIconSelection?> showFreeIconDialog(
   BuildContext context, {
   FreeAssetService? service,
+  List<AssetAttribution> attributions = const [],
 }) async {
   final result = await showFreeAssetDialog(
     context,
     service: service,
     initialTab: FreeAssetTab.icons,
+    attributions: attributions,
   );
   return result?.icon;
 }
@@ -72,11 +77,13 @@ Future<FreeIconSelection?> showFreeIconDialog(
 Future<FreeVectorSelection?> showFreeVectorDialog(
   BuildContext context, {
   FreeAssetService? service,
+  List<AssetAttribution> attributions = const [],
 }) async {
   final result = await showFreeAssetDialog(
     context,
     service: service,
     initialTab: FreeAssetTab.vectors,
+    attributions: attributions,
   );
   return result?.vector;
 }
@@ -85,11 +92,13 @@ Future<FreeImageResult?> showFreeImageDialog(
   BuildContext context, {
   required Future<bool> Function(FreeImageResult image) onInsert,
   FreeAssetService? service,
+  List<AssetAttribution> attributions = const [],
 }) async {
   final result = await showFreeAssetDialog(
     context,
     service: service,
     initialTab: FreeAssetTab.images,
+    attributions: attributions,
   );
   final image = result?.image;
   if (image == null) return null;
@@ -101,10 +110,12 @@ class _FreeAssetDialog extends StatefulWidget {
   const _FreeAssetDialog({
     required this.service,
     required this.initialTab,
+    required this.attributions,
   });
 
   final FreeAssetService service;
   final FreeAssetTab initialTab;
+  final List<AssetAttribution> attributions;
 
   @override
   State<_FreeAssetDialog> createState() => _FreeAssetDialogState();
@@ -138,7 +149,7 @@ class _FreeAssetDialogState extends State<_FreeAssetDialog> {
     final view = MediaQuery.sizeOf(context);
     return Dialog(
       backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.all(18),
+      insetPadding: EdgeInsets.all(18),
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: 840,
@@ -146,24 +157,24 @@ class _FreeAssetDialogState extends State<_FreeAssetDialog> {
         ),
         child: Container(
           decoration: BoxDecoration(
-            color: _panel,
+            color: KromiaPalette.dialogSurface,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: const Color(0x1FFFFFFF)),
+            border: Border.all(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
           ),
           clipBehavior: Clip.antiAlias,
           child: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 14, 10, 10),
+                padding: EdgeInsets.fromLTRB(18, 14, 10, 10),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       LucideIcons.boxes,
                       size: 18,
                       color: _accentSoft,
                     ),
-                    const SizedBox(width: 10),
-                    const Expanded(
+                    SizedBox(width: 10),
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -173,7 +184,7 @@ class _FreeAssetDialogState extends State<_FreeAssetDialog> {
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
-                              color: Colors.white,
+                              color: KromiaPalette.white,
                               fontFamily: 'Plus Jakarta Sans',
                             ),
                           ),
@@ -192,10 +203,10 @@ class _FreeAssetDialogState extends State<_FreeAssetDialog> {
                       ),
                     ),
                     IconButton(
-                      key: const ValueKey('free-asset-close'),
+                      key: ValueKey('free-asset-close'),
                       tooltip: 'Close',
                       onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(
+                      icon: Icon(
                         LucideIcons.x,
                         size: 18,
                         color: _slate300,
@@ -205,13 +216,13 @@ class _FreeAssetDialogState extends State<_FreeAssetDialog> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 18),
+                padding: EdgeInsets.symmetric(horizontal: 18),
                 child: Container(
-                  padding: const EdgeInsets.all(4),
+                  padding: EdgeInsets.all(4),
                   decoration: BoxDecoration(
-                    color: const Color(0x66000000),
+                    color: KromiaPalette.adapt(Color(0x66000000)),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0x14FFFFFF)),
+                    border: Border.all(color: KromiaPalette.adapt(Color(0x14FFFFFF))),
                   ),
                   child: Row(
                     children: [
@@ -238,7 +249,7 @@ class _FreeAssetDialogState extends State<_FreeAssetDialog> {
                   ),
                 ),
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
               Expanded(
                 child: IndexedStack(
                   index: _tab.index,
@@ -263,7 +274,62 @@ class _FreeAssetDialogState extends State<_FreeAssetDialog> {
                             ),
                         }
                       else
-                        const SizedBox.shrink(),
+                        SizedBox.shrink(),
+                  ],
+                ),
+              ),
+              Container(
+                key: ValueKey('free-asset-network-disclosure'),
+                padding: EdgeInsets.fromLTRB(18, 8, 12, 8),
+                decoration: BoxDecoration(
+                  color: KromiaPalette.adapt(Color(0x40000000)),
+                  border: Border(top: BorderSide(color: KromiaPalette.adapt(Color(0x1AFFFFFF)))),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      LucideIcons.globe,
+                      size: 14,
+                      color: _muted,
+                    ),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Results and previews are fetched over the internet from Iconify, Openverse and Picsum. Licensed vectors and images that need credit get a framed credit caption.',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          height: 1.35,
+                          color: _muted,
+                          fontFamily: 'Plus Jakarta Sans',
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: 8),
+                    InkWell(
+                      key: ValueKey('free-asset-privacy-button'),
+                      onTap: () => showPrivacyPolicyDialog(
+                        context,
+                        attributions: widget.attributions,
+                      ),
+                      borderRadius: BorderRadius.circular(7),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 5,
+                        ),
+                        child: Text(
+                          'Privacy & Network',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            color: _accentSoft,
+                            fontFamily: 'Plus Jakarta Sans',
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -298,7 +364,7 @@ class _AssetTabButton extends StatelessWidget {
       borderRadius: BorderRadius.circular(9),
       child: Container(
         height: 40,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        padding: EdgeInsets.symmetric(horizontal: 8),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: active ? _accent : Colors.transparent,
@@ -310,9 +376,9 @@ class _AssetTabButton extends StatelessWidget {
             Icon(
               icon,
               size: 15,
-              color: active ? Colors.white : _slate300,
+              color: active ? KromiaPalette.onAccent : _slate300,
             ),
-            const SizedBox(width: 6),
+            SizedBox(width: 6),
             Flexible(
               child: Text(
                 label,
@@ -321,7 +387,7 @@ class _AssetTabButton extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,
-                  color: active ? Colors.white : _slate300,
+                  color: active ? KromiaPalette.onAccent : _slate300,
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
@@ -354,7 +420,7 @@ class _IconsPanelState extends State<_IconsPanel> {
   int _requestId = 0;
   final Map<String, Future<List<VectorObject>>> _previewCache = {};
 
-  static const _sources = <(String?, String)>[
+  static final _sources = <(String?, String)>[
     (null, 'All'),
     ('lucide', 'Lucide'),
     ('material-symbols', 'Material'),
@@ -378,23 +444,24 @@ class _IconsPanelState extends State<_IconsPanel> {
   }
 
   Future<List<VectorObject>> _loadIconPreview(FreeIconResult icon) {
-    return _previewCache.putIfAbsent(icon.id, () async {
+    final ink = hexFromColor(KromiaPalette.adapt(const Color(0xFFE2E8F0)));
+    return _previewCache.putIfAbsent('${icon.id}|$ink', () async {
       final svg = await widget.service.fetchIconSvg(icon);
       return svgToVectorObjects(
         svg,
         name: icon.label,
         layerId: 'preview',
-        baseStyle: const ObjectStyle(
-          fillColor: '#E2E8F0',
+        baseStyle: ObjectStyle(
+          fillColor: ink,
           fillOpacity: 1,
           strokeEnabled: true,
-          strokeColor: '#E2E8F0',
+          strokeColor: ink,
           strokeWidth: 1,
           strokeOpacity: 1,
           opacity: 1,
         ),
         targetSize: 32,
-        center: const Point(24, 24),
+        center: Point(24, 24),
       );
     });
   }
@@ -457,21 +524,21 @@ class _IconsPanelState extends State<_IconsPanel> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18),
+          padding: EdgeInsets.symmetric(horizontal: 18),
           child: _SearchRow(
             controller: _search,
-            fieldKey: const ValueKey('free-icon-search'),
-            buttonKey: const ValueKey('free-icon-search-button'),
+            fieldKey: ValueKey('free-icon-search'),
+            buttonKey: ValueKey('free-icon-search-button'),
             hint: 'Search icons (star, home, arrow, heart...)',
             onSearch: _runSearch,
           ),
         ),
-        const SizedBox(height: 10),
+        SizedBox(height: 10),
         SizedBox(
           height: 34,
           child: ListView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 18),
+            padding: EdgeInsets.symmetric(horizontal: 18),
             children: [
               for (final (prefix, label) in _sources) ...[
                 _SourceChip(
@@ -484,29 +551,29 @@ class _IconsPanelState extends State<_IconsPanel> {
                     _runSearch();
                   },
                 ),
-                const SizedBox(width: 6),
+                SizedBox(width: 6),
               ],
             ],
           ),
         ),
-        const SizedBox(height: 10),
+        SizedBox(height: 10),
         Expanded(child: _buildBody()),
         if (_error != null && _results.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18),
+            padding: EdgeInsets.symmetric(horizontal: 18),
             child: Text(
               _error!,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
-                color: Color(0xFFFDA4AF),
+                color: KromiaPalette.adapt(Color(0xFFFDA4AF)),
                 fontFamily: 'Plus Jakarta Sans',
               ),
             ),
           ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(18, 10, 14, 14),
+          padding: EdgeInsets.fromLTRB(18, 10, 14, 14),
           child: Row(
             children: [
               Expanded(
@@ -524,9 +591,9 @@ class _IconsPanelState extends State<_IconsPanel> {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              SizedBox(width: 8),
               _DialogButton(
-                key: const ValueKey('free-icon-insert'),
+                key: ValueKey('free-icon-insert'),
                 label: _inserting ? 'Downloading…' : 'Insert Icon',
                 primary: true,
                 icon: LucideIcons.plus,
@@ -541,7 +608,7 @@ class _IconsPanelState extends State<_IconsPanel> {
 
   Widget _buildBody() {
     if (_loading) {
-      return const Center(
+      return Center(
         child: SizedBox(
           width: 28,
           height: 28,
@@ -558,7 +625,7 @@ class _IconsPanelState extends State<_IconsPanel> {
       );
     }
     if (_results.isEmpty) {
-      return const _EmptyState(
+      return _EmptyState(
         icon: LucideIcons.searchX,
         text: 'No icons found. Try another keyword or source.',
       );
@@ -567,7 +634,7 @@ class _IconsPanelState extends State<_IconsPanel> {
       builder: (context, constraints) {
         final columns = constraints.maxWidth >= 680 ? 6 : 4;
         return GridView.builder(
-          padding: const EdgeInsets.fromLTRB(18, 2, 18, 10),
+          padding: EdgeInsets.fromLTRB(18, 2, 18, 10),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
             mainAxisSpacing: 10,
@@ -583,16 +650,16 @@ class _IconsPanelState extends State<_IconsPanel> {
               borderRadius: BorderRadius.circular(12),
               onTap: () => setState(() => _selected = icon),
               child: Container(
-                padding: const EdgeInsets.fromLTRB(6, 8, 6, 6),
+                padding: EdgeInsets.fromLTRB(6, 8, 6, 6),
                 decoration: BoxDecoration(
                   color: selected
-                      ? const Color(0x334F7DF3)
-                      : const Color(0x0DFFFFFF),
+                      ? KromiaPalette.adapt(Color(0x334F7DF3))
+                      : KromiaPalette.adapt(Color(0x0DFFFFFF)),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
                     color: selected
-                        ? const Color(0xFF7DA2FF)
-                        : const Color(0x1AFFFFFF),
+                        ? KromiaPalette.adapt(Color(0xFF7DA2FF))
+                        : KromiaPalette.adapt(Color(0x1AFFFFFF)),
                     width: selected ? 1.5 : 1,
                   ),
                 ),
@@ -603,7 +670,7 @@ class _IconsPanelState extends State<_IconsPanel> {
                         preview: _loadIconPreview(icon),
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    SizedBox(height: 4),
                     Text(
                       icon.label,
                       maxLines: 1,
@@ -612,7 +679,7 @@ class _IconsPanelState extends State<_IconsPanel> {
                       style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                        color: selected ? Colors.white : _slate300,
+                        color: selected ? KromiaPalette.white : _slate300,
                         fontFamily: 'Plus Jakarta Sans',
                       ),
                     ),
@@ -699,21 +766,24 @@ class _VectorsPanelState extends State<_VectorsPanel> {
   }
 
   Future<List<VectorObject>> _loadPreview(FreeVectorResult vector) {
-    return _previewCache.putIfAbsent(vector.id, () async {
+    final fallback = hexFromColor(
+      KromiaPalette.adapt(const Color(0xFFCBD5E1)),
+    );
+    return _previewCache.putIfAbsent('${vector.id}|$fallback', () async {
       return _withPreviewSlot(() async {
         final svg = await _fetchSvg(vector);
         return svgToVectorObjects(
           svg,
           name: vector.title,
           layerId: 'preview',
-          baseStyle: const ObjectStyle(
-            fillColor: '#CBD5E1',
+          baseStyle: ObjectStyle(
+            fillColor: fallback,
             fillOpacity: 1,
             strokeEnabled: false,
             opacity: 1,
           ),
           targetSize: 96,
-          center: const Point(48, 48),
+          center: Point(48, 48),
         );
       });
     });
@@ -759,7 +829,15 @@ class _VectorsPanelState extends State<_VectorsPanel> {
       final svg = await _fetchSvg(selected);
       if (!mounted) return;
       widget.onInsert(
-        FreeVectorSelection(label: selected.title, svg: svg),
+        FreeVectorSelection(
+          label: selected.title,
+          svg: svg,
+          creditLine: selected.attributionCaption,
+          creator: selected.creator,
+          license: selected.license,
+          licenseUrl: selected.licenseUrl,
+          sourceUrl: selected.sourceUrl,
+        ),
       );
     } catch (_) {
       if (!mounted) return;
@@ -775,21 +853,21 @@ class _VectorsPanelState extends State<_VectorsPanel> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18),
+          padding: EdgeInsets.symmetric(horizontal: 18),
           child: _SearchRow(
             controller: _search,
-            fieldKey: const ValueKey('free-vector-search'),
-            buttonKey: const ValueKey('free-vector-search-button'),
+            fieldKey: ValueKey('free-vector-search'),
+            buttonKey: ValueKey('free-vector-search-button'),
             hint: 'Search vectors (mountain, flower, animal, pattern...)',
             onSearch: _runSearch,
           ),
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: 8),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18),
+          padding: EdgeInsets.symmetric(horizontal: 18),
           child: Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Free SVG designs via Openverse · Wikimedia Commons, Openclipart and more. Complex SVG effects may be simplified.',
                   maxLines: 2,
@@ -801,9 +879,9 @@ class _VectorsPanelState extends State<_VectorsPanel> {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              SizedBox(width: 8),
               _DialogButton(
-                key: const ValueKey('free-vector-refresh'),
+                key: ValueKey('free-vector-refresh'),
                 label: 'Refresh',
                 icon: LucideIcons.refreshCw,
                 onTap: _loading ? null : _runSearch,
@@ -811,24 +889,24 @@ class _VectorsPanelState extends State<_VectorsPanel> {
             ],
           ),
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: 8),
         Expanded(child: _buildBody()),
         if (_error != null && _results.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
+            padding: EdgeInsets.fromLTRB(18, 6, 18, 0),
             child: Text(
               _error!,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
-                color: Color(0xFFFDA4AF),
+                color: KromiaPalette.adapt(Color(0xFFFDA4AF)),
                 fontFamily: 'Plus Jakarta Sans',
               ),
             ),
           ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(18, 10, 14, 14),
+          padding: EdgeInsets.fromLTRB(18, 10, 14, 14),
           child: Row(
             children: [
               Expanded(
@@ -836,7 +914,7 @@ class _VectorsPanelState extends State<_VectorsPanel> {
                   _selected == null
                       ? 'Select a vector design to insert'
                       : _selected!.creditLine,
-                  key: const ValueKey('free-vector-credit'),
+                  key: ValueKey('free-vector-credit'),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -847,9 +925,9 @@ class _VectorsPanelState extends State<_VectorsPanel> {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              SizedBox(width: 8),
               _DialogButton(
-                key: const ValueKey('free-vector-insert'),
+                key: ValueKey('free-vector-insert'),
                 label: _inserting ? 'Downloading…' : 'Insert Vector',
                 primary: true,
                 icon: LucideIcons.plus,
@@ -864,7 +942,7 @@ class _VectorsPanelState extends State<_VectorsPanel> {
 
   Widget _buildBody() {
     if (_loading) {
-      return const Center(
+      return Center(
         child: SizedBox(
           width: 28,
           height: 28,
@@ -881,7 +959,7 @@ class _VectorsPanelState extends State<_VectorsPanel> {
       );
     }
     if (_results.isEmpty) {
-      return const _EmptyState(
+      return _EmptyState(
         icon: LucideIcons.searchX,
         text: 'No free vector designs found. Try another keyword.',
       );
@@ -890,7 +968,7 @@ class _VectorsPanelState extends State<_VectorsPanel> {
       builder: (context, constraints) {
         final columns = constraints.maxWidth >= 680 ? 3 : 2;
         return GridView.builder(
-          padding: const EdgeInsets.fromLTRB(18, 2, 18, 8),
+          padding: EdgeInsets.fromLTRB(18, 2, 18, 8),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
             mainAxisSpacing: 10,
@@ -908,12 +986,12 @@ class _VectorsPanelState extends State<_VectorsPanel> {
               child: Container(
                 clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
-                  color: const Color(0x0DFFFFFF),
+                  color: KromiaPalette.adapt(Color(0x0DFFFFFF)),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
                     color: selected
-                        ? const Color(0xFF7DA2FF)
-                        : const Color(0x1AFFFFFF),
+                        ? KromiaPalette.adapt(Color(0xFF7DA2FF))
+                        : KromiaPalette.adapt(Color(0x1AFFFFFF)),
                     width: selected ? 1.6 : 1,
                   ),
                 ),
@@ -925,8 +1003,8 @@ class _VectorsPanelState extends State<_VectorsPanel> {
                         fit: StackFit.expand,
                         children: [
                           Container(
-                            padding: const EdgeInsets.all(10),
-                            color: const Color(0x22000000),
+                            padding: EdgeInsets.all(10),
+                            color: KromiaPalette.adapt(Color(0x22000000)),
                             child: _VectorDesignPreview(
                               preview: _loadPreview(vector),
                               thumbnailUrl: vector.thumbnailUrl,
@@ -939,14 +1017,14 @@ class _VectorsPanelState extends State<_VectorsPanel> {
                               child: Container(
                                 width: 22,
                                 height: 22,
-                                decoration: const BoxDecoration(
+                                decoration: BoxDecoration(
                                   color: _accent,
                                   shape: BoxShape.circle,
                                 ),
-                                child: const Icon(
+                                child: Icon(
                                   LucideIcons.check,
                                   size: 13,
-                                  color: Colors.white,
+                                  color: KromiaPalette.onAccent,
                                 ),
                               ),
                             ),
@@ -954,7 +1032,7 @@ class _VectorsPanelState extends State<_VectorsPanel> {
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 6, 8, 7),
+                      padding: EdgeInsets.fromLTRB(8, 6, 8, 7),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -962,14 +1040,14 @@ class _VectorsPanelState extends State<_VectorsPanel> {
                             vector.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w600,
                               color: _slate300,
                               fontFamily: 'Plus Jakarta Sans',
                             ),
                           ),
-                          const SizedBox(height: 1),
+                          SizedBox(height: 1),
                           Text(
                             [
                               if (vector.creator.isNotEmpty) vector.creator,
@@ -977,7 +1055,7 @@ class _VectorsPanelState extends State<_VectorsPanel> {
                             ].join(' · '),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 10,
                               color: _muted,
                               fontFamily: 'Plus Jakarta Sans',
@@ -1012,7 +1090,7 @@ class _VectorDesignPreview extends StatelessWidget {
       future: preview,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(
+          return Center(
             child: SizedBox(
               width: 18,
               height: 18,
@@ -1038,15 +1116,15 @@ class _VectorDesignPreview extends StatelessWidget {
             return Image.network(
               thumbnailUrl,
               fit: BoxFit.contain,
-              headers: const {
+              headers: {
                 'User-Agent': 'KromiaVectorStudio/1.0 (Flutter; Android)',
               },
-              errorBuilder: (_, _, _) => const _PreviewUnavailable(),
+              errorBuilder: (_, _, _) => _PreviewUnavailable(),
             );
           }
-          return const _PreviewUnavailable();
+          return _PreviewUnavailable();
         }
-        return const _PreviewUnavailable();
+        return _PreviewUnavailable();
       },
     );
   }
@@ -1057,7 +1135,7 @@ class _PreviewUnavailable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
+    return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1151,7 +1229,7 @@ class _ImagesPanelState extends State<_ImagesPanel> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18),
+          padding: EdgeInsets.symmetric(horizontal: 18),
           child: Row(
             children: [
               for (final provider in FreeImageProvider.values) ...[
@@ -1168,18 +1246,18 @@ class _ImagesPanelState extends State<_ImagesPanel> {
                   ),
                 ),
                 if (provider != FreeImageProvider.values.last)
-                  const SizedBox(width: 8),
+                  SizedBox(width: 8),
               ],
             ],
           ),
         ),
-        const SizedBox(height: 10),
+        SizedBox(height: 10),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18),
+          padding: EdgeInsets.symmetric(horizontal: 18),
           child: _provider == FreeImageProvider.picsum
               ? Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         'Showing free Unsplash photos via Picsum. Keyword search is not available for this source.',
                         maxLines: 2,
@@ -1191,9 +1269,9 @@ class _ImagesPanelState extends State<_ImagesPanel> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    SizedBox(width: 8),
                     _DialogButton(
-                      key: const ValueKey('free-image-refresh'),
+                      key: ValueKey('free-image-refresh'),
                       label: 'Refresh',
                       icon: LucideIcons.refreshCw,
                       onTap: _loading ? null : _loadImages,
@@ -1202,30 +1280,30 @@ class _ImagesPanelState extends State<_ImagesPanel> {
                 )
               : _SearchRow(
                   controller: _search,
-                  fieldKey: const ValueKey('free-image-search'),
-                  buttonKey: const ValueKey('free-image-search-button'),
+                  fieldKey: ValueKey('free-image-search'),
+                  buttonKey: ValueKey('free-image-search-button'),
                   hint: 'Search free photos (nature, city, coffee...)',
                   onSearch: _loadImages,
                 ),
         ),
-        const SizedBox(height: 10),
+        SizedBox(height: 10),
         Expanded(child: _buildBody()),
         if (_error != null && _results.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
+            padding: EdgeInsets.fromLTRB(18, 6, 18, 0),
             child: Text(
               _error!,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
-                color: Color(0xFFFDA4AF),
+                color: KromiaPalette.adapt(Color(0xFFFDA4AF)),
                 fontFamily: 'Plus Jakarta Sans',
               ),
             ),
           ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(18, 10, 14, 14),
+          padding: EdgeInsets.fromLTRB(18, 10, 14, 14),
           child: Row(
             children: [
               Expanded(
@@ -1233,7 +1311,7 @@ class _ImagesPanelState extends State<_ImagesPanel> {
                   _selected == null
                       ? 'Tap a photo to select it'
                       : _selected!.creditLine,
-                  key: const ValueKey('free-image-credit'),
+                  key: ValueKey('free-image-credit'),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -1244,9 +1322,9 @@ class _ImagesPanelState extends State<_ImagesPanel> {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              SizedBox(width: 8),
               _DialogButton(
-                key: const ValueKey('free-image-insert'),
+                key: ValueKey('free-image-insert'),
                 label: 'Insert Photo',
                 primary: true,
                 icon: LucideIcons.plus,
@@ -1261,7 +1339,7 @@ class _ImagesPanelState extends State<_ImagesPanel> {
 
   Widget _buildBody() {
     if (_loading) {
-      return const Center(
+      return Center(
         child: SizedBox(
           width: 28,
           height: 28,
@@ -1278,7 +1356,7 @@ class _ImagesPanelState extends State<_ImagesPanel> {
       );
     }
     if (_results.isEmpty) {
-      return const _EmptyState(
+      return _EmptyState(
         icon: LucideIcons.imageOff,
         text: 'No photos found. Try another keyword.',
       );
@@ -1287,7 +1365,7 @@ class _ImagesPanelState extends State<_ImagesPanel> {
       builder: (context, constraints) {
         final columns = constraints.maxWidth >= 680 ? 3 : 2;
         return GridView.builder(
-          padding: const EdgeInsets.fromLTRB(18, 2, 18, 8),
+          padding: EdgeInsets.fromLTRB(18, 2, 18, 8),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
             mainAxisSpacing: 10,
@@ -1305,12 +1383,12 @@ class _ImagesPanelState extends State<_ImagesPanel> {
               child: Container(
                 clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
-                  color: const Color(0x0DFFFFFF),
+                  color: KromiaPalette.adapt(Color(0x0DFFFFFF)),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
                     color: selected
-                        ? const Color(0xFF7DA2FF)
-                        : const Color(0x1AFFFFFF),
+                        ? KromiaPalette.adapt(Color(0xFF7DA2FF))
+                        : KromiaPalette.adapt(Color(0x1AFFFFFF)),
                     width: selected ? 1.8 : 1,
                   ),
                 ),
@@ -1324,8 +1402,8 @@ class _ImagesPanelState extends State<_ImagesPanel> {
                           Image.network(
                             image.thumbnailUrl,
                             fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => const ColoredBox(
-                              color: Color(0x22000000),
+                            errorBuilder: (_, _, _) => ColoredBox(
+                              color: KromiaPalette.adapt(Color(0x22000000)),
                               child: Center(
                                 child: Icon(
                                   LucideIcons.imageOff,
@@ -1342,14 +1420,14 @@ class _ImagesPanelState extends State<_ImagesPanel> {
                               child: Container(
                                 width: 22,
                                 height: 22,
-                                decoration: const BoxDecoration(
+                                decoration: BoxDecoration(
                                   color: _accent,
                                   shape: BoxShape.circle,
                                 ),
-                                child: const Icon(
+                                child: Icon(
                                   LucideIcons.check,
                                   size: 13,
-                                  color: Colors.white,
+                                  color: KromiaPalette.onAccent,
                                 ),
                               ),
                             ),
@@ -1357,7 +1435,7 @@ class _ImagesPanelState extends State<_ImagesPanel> {
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 6, 8, 7),
+                      padding: EdgeInsets.fromLTRB(8, 6, 8, 7),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -1365,14 +1443,14 @@ class _ImagesPanelState extends State<_ImagesPanel> {
                             image.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w600,
                               color: _slate300,
                               fontFamily: 'Plus Jakarta Sans',
                             ),
                           ),
-                          const SizedBox(height: 1),
+                          SizedBox(height: 1),
                           Text(
                             [
                               if (image.creator.isNotEmpty) image.creator,
@@ -1380,7 +1458,7 @@ class _ImagesPanelState extends State<_ImagesPanel> {
                             ].join(' · '),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 10,
                               color: _muted,
                               fontFamily: 'Plus Jakarta Sans',
@@ -1411,7 +1489,7 @@ class _SvgIconPreview extends StatelessWidget {
       future: preview,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(
+          return Center(
             child: SizedBox(
               width: 16,
               height: 16,
@@ -1421,7 +1499,7 @@ class _SvgIconPreview extends StatelessWidget {
         }
         final objects = snapshot.data;
         if (snapshot.hasError || objects == null || objects.isEmpty) {
-          return const Center(
+          return Center(
             child: Icon(
               LucideIcons.imageOff,
               size: 24,
@@ -1444,7 +1522,7 @@ class _SvgIconPreview extends StatelessWidget {
 }
 
 class _SvgIconPreviewPainter extends CustomPainter {
-  const _SvgIconPreviewPainter(this.objects);
+  _SvgIconPreviewPainter(this.objects);
 
   final List<VectorObject> objects;
 
@@ -1482,23 +1560,23 @@ class _SearchRow extends StatelessWidget {
         Expanded(
           child: Container(
             height: 42,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
-              color: const Color(0x14FFFFFF),
+              color: KromiaPalette.adapt(Color(0x14FFFFFF)),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0x1FFFFFFF)),
+              border: Border.all(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
             ),
             child: Row(
               children: [
-                const Icon(LucideIcons.search, size: 15, color: _muted),
-                const SizedBox(width: 8),
+                Icon(LucideIcons.search, size: 15, color: _muted),
+                SizedBox(width: 8),
                 Expanded(
                   child: TextField(
                     key: fieldKey,
                     controller: controller,
                     onSubmitted: (_) => onSearch(),
                     textInputAction: TextInputAction.search,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
                       color: _slate300,
                       fontFamily: 'Plus Jakarta Sans',
@@ -1507,9 +1585,9 @@ class _SearchRow extends StatelessWidget {
                       isDense: true,
                       border: InputBorder.none,
                       hintText: hint,
-                      hintStyle: const TextStyle(
+                      hintStyle: TextStyle(
                         fontSize: 12.5,
-                        color: Color(0xFF64748B),
+                        color: KromiaPalette.adapt(Color(0xFF64748B)),
                         fontFamily: 'Plus Jakarta Sans',
                       ),
                     ),
@@ -1519,7 +1597,7 @@ class _SearchRow extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(width: 8),
+        SizedBox(width: 8),
         _DialogButton(
           key: buttonKey,
           label: 'Search',
@@ -1551,13 +1629,13 @@ class _SourceChip extends StatelessWidget {
       borderRadius: BorderRadius.circular(10),
       child: Container(
         height: 32,
-        padding: const EdgeInsets.symmetric(horizontal: 11),
+        padding: EdgeInsets.symmetric(horizontal: 11),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: active ? _accent : const Color(0x14FFFFFF),
+          color: active ? _accent : KromiaPalette.adapt(Color(0x14FFFFFF)),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: active ? _accent : const Color(0x1FFFFFFF),
+            color: active ? _accent : KromiaPalette.adapt(Color(0x1FFFFFFF)),
           ),
         ),
         child: Text(
@@ -1565,7 +1643,7 @@ class _SourceChip extends StatelessWidget {
           style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w600,
-            color: active ? Colors.white : _slate300,
+            color: active ? KromiaPalette.onAccent : _slate300,
             fontFamily: 'Plus Jakarta Sans',
           ),
         ),
@@ -1592,12 +1670,12 @@ class _ProviderChip extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
-          color: active ? const Color(0x334F7DF3) : const Color(0x0DFFFFFF),
+          color: active ? KromiaPalette.adapt(Color(0x334F7DF3)) : KromiaPalette.adapt(Color(0x0DFFFFFF)),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: active ? const Color(0xFF7DA2FF) : const Color(0x1AFFFFFF),
+            color: active ? KromiaPalette.adapt(Color(0xFF7DA2FF)) : KromiaPalette.adapt(Color(0x1AFFFFFF)),
           ),
         ),
         child: Column(
@@ -1610,16 +1688,16 @@ class _ProviderChip extends StatelessWidget {
               style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
-                color: active ? Colors.white : _slate300,
+                color: active ? KromiaPalette.white : _slate300,
                 fontFamily: 'Plus Jakarta Sans',
               ),
             ),
-            const SizedBox(height: 2),
+            SizedBox(height: 2),
             Text(
               provider.description,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 9.5,
                 height: 1.25,
                 color: _muted,
@@ -1650,23 +1728,23 @@ class _EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 30, color: const Color(0xFF64748B)),
-            const SizedBox(height: 10),
+            Icon(icon, size: 30, color: KromiaPalette.adapt(Color(0xFF64748B))),
+            SizedBox(height: 10),
             Text(
               text,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 color: _muted,
                 fontFamily: 'Plus Jakarta Sans',
               ),
             ),
             if (actionLabel != null && onAction != null) ...[
-              const SizedBox(height: 12),
+              SizedBox(height: 12),
               _DialogButton(label: actionLabel!, onTap: onAction),
             ],
           ],
@@ -1700,11 +1778,11 @@ class _DialogButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         child: Container(
           height: 40,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          padding: EdgeInsets.symmetric(horizontal: 14),
           decoration: BoxDecoration(
-            color: primary ? _accent : const Color(0x14FFFFFF),
+            color: primary ? _accent : KromiaPalette.adapt(Color(0x14FFFFFF)),
             borderRadius: BorderRadius.circular(12),
-            border: primary ? null : Border.all(color: const Color(0x1AFFFFFF)),
+            border: primary ? null : Border.all(color: KromiaPalette.adapt(Color(0x1AFFFFFF))),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -1713,16 +1791,16 @@ class _DialogButton extends StatelessWidget {
                 Icon(
                   icon,
                   size: 15,
-                  color: primary ? Colors.white : _accentSoft,
+                  color: primary ? KromiaPalette.onAccent : _accentSoft,
                 ),
-                const SizedBox(width: 6),
+                SizedBox(width: 6),
               ],
               Text(
                 label,
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,
-                  color: primary ? Colors.white : _slate300,
+                  color: primary ? KromiaPalette.onAccent : _slate300,
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),

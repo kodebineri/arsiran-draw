@@ -2,12 +2,13 @@ import '../models/vector.dart';
 import 'geometry.dart';
 import 'group_mask.dart';
 import 'renderer.dart' show parseColor;
+import 'sanitize.dart';
 import 'svg_export.dart'
     show escapeXml, serializeDocumentToSvg, strokeDashArray, svgPreserveAspectRatio;
 import 'text_layout.dart';
 import 'units.dart';
 
-String _safeId(String id) => id.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '-');
+String _safeId(String id) => sanitizeExportId(id);
 
 String _cssColor(String value) {
   final color = parseColor(value);
@@ -24,8 +25,7 @@ String _cssRgba(String value, double opacity) {
   return 'rgba($r, $g, $b, ${opacity.clamp(0.0, 1.0).toStringAsFixed(3)})';
 }
 
-String _cleanCssFont(String family) =>
-    family.replaceAll(RegExp(r'[;{}<>]'), '').trim();
+String _cleanCssFont(String family) => sanitizeFontFamily(family);
 
 String _transformAttr(
   double cx,
@@ -58,7 +58,7 @@ String _cssFilterFor(VectorObject obj) {
   final needsSvgFilter = effects.any(
     (e) => e.isInner || e.kind == EffectKind.blurMotion,
   );
-  if (needsSvgFilter) return ' filter: url(#fx_${obj.id});';
+  if (needsSvgFilter) return ' filter: url(#fx_${_safeId(obj.id)});';
   final parts = <String>[];
   for (final effect in effects) {
     final sigma = (effect.radius / 2).clamp(0.05, 100.0);
@@ -92,14 +92,15 @@ String serializeDocumentToHtml(VectorDocument doc, {double? exportDpi}) {
 
   void addObjectCss(VectorObject obj) {
     final style = obj.style;
+    final safe = _safeId(obj.id);
     final className = objectClass(obj);
     final fill = !style.fillEnabled
         ? 'none'
         : style.fillType == FillType.solid
             ? _cssColor(style.fillColor)
             : style.fillType == FillType.image
-                ? 'url(#imgfill_${obj.id})'
-                : 'url(#grad_${obj.id})';
+                ? 'url(#imgfill_$safe)'
+                : 'url(#grad_$safe)';
     final stroke = style.strokeEnabled ? _cssColor(style.strokeColor) : 'none';
     final strokeWidth = style.strokeEnabled ? style.strokeWidth : 0.0;
     final dash = style.strokeEnabled
@@ -130,7 +131,7 @@ String serializeDocumentToHtml(VectorDocument doc, {double? exportDpi}) {
       buffer
         ..write('font-family: ${_cleanCssFont(obj.fontFamily)};')
         ..write('font-size: ${obj.fontSize}px;')
-        ..write('font-weight: ${obj.fontWeight};')
+        ..write('font-weight: ${sanitizeFontWeight(obj.fontWeight)};')
         ..write('font-style: ${obj.fontStyle.name};')
         ..write('letter-spacing: ${obj.letterSpacing}px;')
         ..write('text-anchor: $anchor;')
@@ -276,7 +277,7 @@ String serializeDocumentToHtml(VectorDocument doc, {double? exportDpi}) {
       }
       final preserve = svgPreserveAspectRatio(obj.fitMode);
       final imageMarkup =
-          '<image href="${escapeXml(obj.src)}" x="${obj.x}" y="${obj.y}" '
+          '<image href="${escapeXml(sanitizeImageSrc(obj.src))}" x="${obj.x}" y="${obj.y}" '
           'width="${obj.width}" height="${obj.height}" '
           'preserveAspectRatio="$preserve"$clipAttr />';
       String borderMarkup = '';
@@ -323,8 +324,8 @@ String serializeDocumentToHtml(VectorDocument doc, {double? exportDpi}) {
       markup = '<line x1="${obj.x1}" y1="${obj.y1}" x2="${obj.x2}" '
           'y2="${obj.y2}" />';
     } else if (obj is PathObject) {
-      final rule =
-          obj.fillRule != null ? ' fill-rule="${obj.fillRule}"' : '';
+      final ruleValue = sanitizeFillRule(obj.fillRule);
+      final rule = ruleValue != null ? ' fill-rule="$ruleValue"' : '';
       markup = '<path d="${pathObjectToSvgPath(obj)}"$rule />';
     } else {
       return '';
@@ -340,7 +341,7 @@ String serializeDocumentToHtml(VectorDocument doc, {double? exportDpi}) {
         .map((child) => renderNode(child, layerObjs, allObjects))
         .where((s) => s.isNotEmpty)
         .join('\n');
-    return '$self\n<g clip-path="url(#mask_clip_${obj.id})">\n$childMarkup\n</g>';
+    return '$self\n<g clip-path="url(#mask_clip_${_safeId(obj.id)})">\n$childMarkup\n</g>';
   }
 
   final layerMarkup = doc.layers.where((l) => l.visible).map((layer) {

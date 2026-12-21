@@ -12,12 +12,15 @@ import 'package:kromia_studio/core/group_mask.dart';
 import 'package:kromia_studio/core/html_export.dart';
 import 'package:kromia_studio/core/project_store.dart';
 import 'package:kromia_studio/core/sample_document.dart';
+import 'package:kromia_studio/core/settings_store.dart';
 import 'package:kromia_studio/core/snapping.dart';
 import 'package:kromia_studio/core/svg_export.dart';
 import 'package:kromia_studio/core/text_layout.dart';
 import 'package:kromia_studio/core/units.dart';
 import 'package:kromia_studio/models/vector.dart';
 import 'package:kromia_studio/state/studio_controller.dart';
+import 'package:kromia_studio/ui/app_palette.dart';
+import 'package:kromia_studio/ui/privacy_dialog.dart';
 import 'package:kromia_studio/ui/spiral_icon.dart';
 import 'package:kromia_studio/ui/studio_canvas.dart';
 import 'package:kromia_studio/ui/transform_panel.dart';
@@ -692,6 +695,467 @@ void main() {
     expect(html, contains('<g class="k-l-'));
     expect(html, contains('<main class="kromia-artboard"'));
     expect(html, isNot(contains('fill="#F97316"')));
+  });
+
+  test('malicious imported project JSON is sanitized in SVG and HTML exports', () {
+    final decoded = jsonDecode('''
+{
+  "id": "doc\\"><script>alert(1)</script>",
+  "name": "Evil \\"><script>alert(1)</script>",
+  "artboard": {
+    "width": 400,
+    "height": 300,
+    "backgroundColor": "#fff\\" onload=\\"alert(1)",
+    "transparentBackground": false
+  },
+  "layers": [
+    {
+      "id": "layer\\" onload=\\"alert(1)",
+      "name": "Layer <script>alert(1)</script>",
+      "visible": true
+    }
+  ],
+  "objects": [
+    {
+      "type": "rect",
+      "id": "rect\\"><script>alert(1)</script>",
+      "name": "Rect <script>alert(1)</script>",
+      "layerId": "layer\\" onload=\\"alert(1)",
+      "visible": true,
+      "style": {
+        "fillColor": "#F97316\\" onload=\\"alert(1)",
+        "strokeColor": "rgba(0,0,0,1);}</style><script>alert(1)</script>",
+        "effects": [
+          {
+            "id": "fx\\" onload=\\"alert(1)",
+            "kind": "shadowOuter",
+            "color": "#000000\\" onload=\\"alert(1)"
+          }
+        ]
+      },
+      "x": 10, "y": 10, "width": 100, "height": 80
+    },
+    {
+      "type": "text",
+      "id": "text\\"><script>alert(1)</script>",
+      "name": "Text <script>alert(1)</script>",
+      "layerId": "layer\\" onload=\\"alert(1)",
+      "content": "Hello <script>alert(1)</script>",
+      "fontFamily": "Plus Jakarta Sans;}</style><script>alert(1)</script>",
+      "fontWeight": "700\\" onload=\\"alert(1)",
+      "textMode": "frame",
+      "frameFillColor": "#fff\\" onload=\\"alert(1)",
+      "frameStrokeColor": "#000\\" onload=\\"alert(1)"
+    },
+    {
+      "type": "path",
+      "id": "path\\"><script>alert(1)</script>",
+      "name": "Path <script>alert(1)</script>",
+      "layerId": "layer\\" onload=\\"alert(1)",
+      "visible": true,
+      "fillRule": "evenodd\\" onload=\\"alert(1)",
+      "style": {
+        "fillType": "linear",
+        "fillGradient": {
+          "stops": [
+            {"id": "s1", "offset": 0, "color": "#ffffff\\" onload=\\"alert(1)", "opacity": 1},
+            {"id": "s2", "offset": 1, "color": "#000000", "opacity": 1}
+          ]
+        }
+      },
+      "nodes": [{"id": "n1", "x": 0, "y": 0}, {"id": "n2", "x": 40, "y": 0}, {"id": "n3", "x": 20, "y": 30}],
+      "closed": true
+    },
+    {
+      "type": "image",
+      "id": "img\\" onload=\\"alert(1)",
+      "name": "Image <script>alert(1)</script>",
+      "layerId": "layer\\" onload=\\"alert(1)",
+      "visible": true,
+      "src": "javascript:alert(1)\\"><script>alert(1)</script>"
+    }
+  ]
+}
+''');
+    final doc = VectorDocument.fromJson(Map<String, dynamic>.from(decoded as Map));
+    final rect = doc.objects.whereType<RectObject>().single;
+    expect(rect.id, isNot(contains('"')));
+    expect(rect.style.fillColor, '#4F7DF3');
+    expect(rect.style.strokeColor, '#0F172A');
+    final text = doc.objects.whereType<TextObject>().single;
+    expect(text.fontWeight, '600');
+    expect(text.fontFamily, isNot(contains('<')));
+    expect(text.frameFillColor, '#1E293B');
+    expect(text.frameStrokeColor, '#4F7DF3');
+    final path = doc.objects.whereType<PathObject>().single;
+    expect(path.fillRule, isNull);
+    final image = doc.objects.whereType<ImageObject>().single;
+    expect(image.src, isEmpty);
+    expect(doc.layers.single.id, isNot(contains('"')));
+    expect(doc.artboard.backgroundColor, '#FFFFFF');
+
+    final svg = serializeDocumentToSvg(doc);
+    final html = serializeDocumentToHtml(doc);
+    for (final output in [svg, html]) {
+      expect(output, isNot(contains('<script')));
+      expect(output.toLowerCase(), isNot(contains('onload=')));
+      expect(output, isNot(contains('javascript:')));
+      expect(output, isNot(contains('evenodd\\"')));
+      expect(output, isNot(contains('</style><script')));
+    }
+  });
+
+  test('directly constructed malicious document values are sanitized on export', () {
+    const layer = Layer(
+      id: 'layer" onload="alert(1)',
+      name: 'Layer <script>alert(1)</script>',
+    );
+    final rect = RectObject(
+      id: 'rect"><script>alert(1)</script>',
+      name: 'Rect <script>alert(1)</script>',
+      layerId: layer.id,
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(
+        fillColor: '#fff" onload="alert(1)',
+        strokeColor: 'url(javascript:alert(1))',
+        effects: [
+          ObjectEffect(
+            id: 'fx',
+            kind: EffectKind.shadowOuter,
+            color: 'red" onload="alert(1)',
+          ),
+        ],
+      ),
+      x: 10,
+      y: 10,
+      width: 100,
+      height: 80,
+      rx: 4,
+    );
+    final text = createTextObject(
+      id: 'text"><script>alert(1)</script>',
+      layerId: layer.id,
+      textMode: TextMode.frame,
+      x: 20,
+      y: 120,
+      content: 'Text <script>alert(1)</script>',
+      fillColor: '#111827',
+      fillOpacity: 1,
+      opacity: 1,
+      blendMode: BlendModeType.normal,
+    ).copyWith(
+      fontFamily: 'Plus Jakarta Sans;}</style><script>alert(1)</script>',
+      fontWeight: '700" onload="alert(1)',
+      frameFillColor: '#fff" onload="alert(1)',
+      frameStrokeColor: '#000" onload="alert(1)',
+    );
+    final path = PathObject(
+      id: 'path"><script>alert(1)</script>',
+      name: 'Path <script>alert(1)</script>',
+      layerId: layer.id,
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(fillType: FillType.linear),
+      nodes: const [
+        AnchorNode(id: 'n1', x: 0, y: 0),
+        AnchorNode(id: 'n2', x: 30, y: 0),
+        AnchorNode(id: 'n3', x: 15, y: 30),
+      ],
+      closed: true,
+      fillRule: 'evenodd" onload="alert(1)',
+    );
+    final image = ImageObject(
+      id: 'img" onload="alert(1)',
+      name: 'Image <script>alert(1)</script>',
+      layerId: layer.id,
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(fillEnabled: false, strokeEnabled: false),
+      src: 'javascript:alert(1)"><script>alert(1)</script>',
+      naturalWidth: 10,
+      naturalHeight: 10,
+      x: 120,
+      y: 20,
+      width: 40,
+      height: 40,
+    );
+    final doc = VectorDocument(
+      id: 'doc"><script>alert(1)</script>',
+      name: 'Evil <script>alert(1)</script>',
+      artboard: const Artboard(
+        width: 400,
+        height: 300,
+        backgroundColor: '#fff" onload="alert(1)',
+        transparentBackground: false,
+      ),
+      layers: const [layer],
+      objects: [rect, text, path, image],
+    );
+
+    final svg = serializeDocumentToSvg(doc);
+    final html = serializeDocumentToHtml(doc);
+    for (final output in [svg, html]) {
+      expect(output, isNot(contains('<script')));
+      expect(output.toLowerCase(), isNot(contains('onload=')));
+      expect(output, isNot(contains('javascript:')));
+      expect(output, isNot(contains('</style><script')));
+      expect(output, isNot(contains('evenodd\\"')));
+      expect(output, isNot(contains('fill="#fff"')));
+    }
+  });
+
+  test('asset attributions round-trip through JSON and reject unsafe URLs', () {
+    final attribution = AssetAttribution(
+      id: 'attr-1',
+      creditLine: 'Mountain Scene by Ann · CC BY 4.0',
+      title: 'Mountain Scene',
+      creator: 'Ann',
+      license: 'CC BY 4.0',
+      licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+      sourceUrl: 'https://example.com/mountain',
+      kind: 'vector',
+      pageId: 'page-1',
+      objectId: 'grp-1',
+    );
+    final doc = createBlankDocument(400, 300).copyWith(
+      attributions: [attribution],
+    );
+    final restored = VectorDocument.fromJson(doc.toJson());
+    expect(restored.attributions.length, 1);
+    final record = restored.attributions.single;
+    expect(record.id, 'attr-1');
+    expect(record.creditLine, attribution.creditLine);
+    expect(record.title, 'Mountain Scene');
+    expect(record.creator, 'Ann');
+    expect(record.license, 'CC BY 4.0');
+    expect(record.licenseUrl, attribution.licenseUrl);
+    expect(record.sourceUrl, attribution.sourceUrl);
+    expect(record.kind, 'vector');
+    expect(record.pageId, 'page-1');
+    expect(record.objectId, 'grp-1');
+
+    final unsafe = AssetAttribution.fromJson({
+      'id': 'bad" id',
+      'creditLine': 'Unsafe source',
+      'licenseUrl': 'javascript:alert(1)',
+      'sourceUrl': 'data:text/html,<script>alert(1)</script>',
+    });
+    expect(unsafe.id, isNot(contains('"')));
+    expect(unsafe.licenseUrl, isEmpty);
+    expect(unsafe.sourceUrl, isEmpty);
+  });
+
+  testWidgets('privacy dialog discloses local storage, network services and credits', (tester) async {
+    const attribution = AssetAttribution(
+      id: 'attr-1',
+      creditLine: 'Mountain Scene by Ann · CC BY 4.0',
+      title: 'Mountain Scene',
+      creator: 'Ann',
+      license: 'CC BY 4.0',
+      licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+      sourceUrl: 'https://example.com/mountain',
+      kind: 'vector',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () => showPrivacyPolicyDialog(
+                  context,
+                  attributions: const [attribution],
+                ),
+                child: const Text('Open Privacy'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open Privacy'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('privacy-dialog')), findsOneWidget);
+    expect(find.text('Privacy & Network'), findsOneWidget);
+    expect(find.byKey(const ValueKey('privacy-local-storage')), findsOneWidget);
+    expect(find.byKey(const ValueKey('privacy-network-disclosure')), findsOneWidget);
+    expect(find.textContaining('kromia_projects.json'), findsWidgets);
+    expect(find.textContaining('Iconify'), findsWidgets);
+    expect(find.textContaining('Openverse'), findsWidgets);
+    expect(find.textContaining('Picsum'), findsWidgets);
+    expect(find.textContaining('Google Fonts'), findsWidgets);
+    expect(find.text('Mountain Scene by Ann · CC BY 4.0'), findsOneWidget);
+    expect(find.textContaining('Source: https://example.com/mountain'), findsOneWidget);
+    expect(find.textContaining('License: https://creativecommons.org/licenses/by/4.0/'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('privacy-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('privacy-dialog')), findsNothing);
+  });
+
+  test('app settings JSON validates units, resolutions, themes and accents', () {
+    const settings = AppSettings(
+      defaultUnit: LengthUnit.inch,
+      defaultDpi: 600,
+      theme: AppThemePreference.liquidLight,
+      accentColor: '#F97316',
+    );
+    final restored = AppSettings.fromJson(settings.toJson());
+    expect(restored.defaultUnit, LengthUnit.inch);
+    expect(restored.defaultDpi, 600);
+    expect(restored.theme, AppThemePreference.liquidLight);
+    expect(restored.accentColor, '#F97316');
+    expect(settings.toJson()['defaultUnit'], 'in');
+    expect(settings.toJson()['theme'], 'liquidLight');
+    expect(settings.toJson()['accentColor'], '#F97316');
+    expect(
+      AppSettings.fromJson({'theme': 'liquidDark'}).theme,
+      AppThemePreference.liquidDark,
+    );
+    expect(
+      AppSettings.fromJson({'accentColor': 'rgb(13, 148, 136)'}).accentColor,
+      '#0D9488',
+    );
+    expect(
+      AppSettings.fromJson({'accentColor': 'rgba(249, 115, 22, 0.8)'})
+          .accentColor,
+      '#F97316',
+    );
+    expect(
+      AppSettings.fromJson({'accentColor': '#4F7DF3'}).accentColor,
+      isNull,
+    );
+    expect(
+      AppSettings.fromJson({'accentColor': 'javascript:alert(1)'}).accentColor,
+      isNull,
+    );
+
+    final legacy = AppSettings.fromJson({
+      'defaultUnit': 'inch',
+      'defaultDpi': 123,
+      'theme': 'neon',
+    });
+    expect(legacy.defaultUnit, LengthUnit.inch);
+    expect(legacy.defaultDpi, isNull);
+    expect(legacy.theme, AppThemePreference.dark);
+    expect(legacy.accentColor, isNull);
+
+    final cleared = const AppSettings(
+      defaultUnit: LengthUnit.cm,
+      defaultDpi: 300,
+      accentColor: '#E5484D',
+    ).copyWith(
+      clearDefaultUnit: true,
+      clearDefaultDpi: true,
+      clearAccentColor: true,
+    );
+    expect(cleared.defaultUnit, isNull);
+    expect(cleared.defaultDpi, isNull);
+    expect(cleared.accentColor, isNull);
+  });
+
+  test('custom accent recolors legacy accent literals and adapts per theme', () {
+    addTearDown(() {
+      KromiaPalette.setThemePreference(AppThemePreference.system);
+      KromiaPalette.setBrightness(Brightness.dark);
+      KromiaPalette.setAccentHex(null);
+    });
+    KromiaPalette.setThemePreference(AppThemePreference.dark);
+    KromiaPalette.setBrightness(Brightness.dark);
+    KromiaPalette.setAccentHex('#F97316');
+    expect(KromiaPalette.hasCustomAccent, isTrue);
+    expect(
+      KromiaPalette.accent.toARGB32(),
+      const Color(0xFFF97316).toARGB32(),
+    );
+    expect(
+      KromiaPalette.adapt(const Color(0xFF4F7DF3)).toARGB32(),
+      const Color(0xFFF97316).toARGB32(),
+    );
+    expect(
+      KromiaPalette.adapt(const Color(0x334F7DF3)).toARGB32(),
+      const Color(0x33F97316).toARGB32(),
+    );
+    expect(
+      KromiaPalette.accentSoft.toARGB32(),
+      isNot(const Color(0xFF7DA2FF).toARGB32()),
+    );
+    expect(
+      KromiaPalette.adapt(const Color(0xFF7DA2FF)).toARGB32(),
+      KromiaPalette.accentSoft.toARGB32(),
+    );
+    expect(
+      KromiaPalette.onAccent.toARGB32(),
+      const Color(0xFF061425).toARGB32(),
+    );
+
+    KromiaPalette.setThemePreference(AppThemePreference.light);
+    KromiaPalette.setBrightness(Brightness.light);
+    expect(
+      KromiaPalette.accent.toARGB32(),
+      const Color(0xFFF97316).toARGB32(),
+    );
+    expect(
+      KromiaPalette.adapt(const Color(0x334F7DF3)).toARGB32(),
+      const Color(0x33F97316).toARGB32(),
+    );
+
+    KromiaPalette.setThemePreference(AppThemePreference.liquidDark);
+    KromiaPalette.setBrightness(Brightness.dark);
+    final liquidDarkAccent = KromiaPalette.accent;
+    expect(
+      liquidDarkAccent.toARGB32(),
+      isNot(const Color(0xFFF97316).toARGB32()),
+    );
+    expect(liquidDarkAccent.computeLuminance(), greaterThan(0.3));
+
+    // The built-in default hex resets to theme-native accent mapping.
+    KromiaPalette.setAccentHex('#4F7DF3');
+    expect(KromiaPalette.hasCustomAccent, isFalse);
+    expect(
+      KromiaPalette.accent.toARGB32(),
+      const Color(0xFF5CC8FF).toARGB32(),
+    );
+  });
+
+  test('liquid glass palettes use frosted translucent surfaces and accents', () {
+    addTearDown(() {
+      KromiaPalette.setThemePreference(AppThemePreference.system);
+      KromiaPalette.setBrightness(Brightness.dark);
+    });
+    KromiaPalette.setThemePreference(AppThemePreference.liquidDark);
+    KromiaPalette.setBrightness(Brightness.dark);
+    final darkPanel = KromiaPalette.adapt(const Color(0xFF191C23));
+    final darkPage = KromiaPalette.adapt(const Color(0xFF111317));
+    expect((darkPanel.toARGB32() >> 24) & 0xFF, lessThan(255));
+    expect((darkPage.toARGB32() >> 24) & 0xFF, lessThan(255));
+    expect(
+      KromiaPalette.adapt(const Color(0xFF4F7DF3)).toARGB32(),
+      isNot(const Color(0xFF4F7DF3).toARGB32()),
+    );
+    expect(KromiaPalette.isLiquid, isTrue);
+    expect(KromiaPalette.isDark, isTrue);
+    final darkDialog = KromiaPalette.dialogSurface;
+    expect((darkDialog.toARGB32() >> 24) & 0xFF, greaterThanOrEqualTo(0xF0));
+    expect(KromiaPalette.onAccent, const Color(0xFF061425));
+
+    KromiaPalette.setThemePreference(AppThemePreference.liquidLight);
+    KromiaPalette.setBrightness(Brightness.light);
+    final lightPanel = KromiaPalette.adapt(const Color(0xFF191C23));
+    final lightPage = KromiaPalette.adapt(const Color(0xFF111317));
+    expect((lightPanel.toARGB32() >> 24) & 0xFF, lessThan(255));
+    expect((lightPage.toARGB32() >> 24) & 0xFF, lessThan(255));
+    // Light glass panes must stay translucent enough to pick up aurora color.
+    expect((lightPanel.toARGB32() >> 24) & 0xFF, lessThanOrEqualTo(0xB0));
+    expect((lightPage.toARGB32() >> 24) & 0xFF, lessThanOrEqualTo(0x30));
+    final lightFloating = KromiaPalette.adapt(const Color(0xF2191C23));
+    expect((lightFloating.toARGB32() >> 24) & 0xFF, lessThanOrEqualTo(0xC0));
+    final lightDialog = KromiaPalette.dialogSurface;
+    expect((lightDialog.toARGB32() >> 24) & 0xFF, greaterThanOrEqualTo(0xF0));
+    expect(KromiaPalette.onAccent, const Color(0xFFFFFFFF));
+    expect(KromiaPalette.isLiquid, isTrue);
+    expect(KromiaPalette.isDark, isFalse);
   });
 
   test('image tracer converts a black square on white into vector paths', () {

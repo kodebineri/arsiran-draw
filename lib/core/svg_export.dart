@@ -4,11 +4,13 @@ import '../models/vector.dart';
 import 'fill_svg.dart';
 import 'geometry.dart';
 import 'group_mask.dart';
-import 'renderer.dart' show resolvedGradient, parseColor;
+import 'renderer.dart' show resolvedGradient;
+import 'sanitize.dart';
 import 'text_layout.dart';
 import 'units.dart';
 
 String escapeXml(String str) => str
+    .replaceAll(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]'), '')
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
@@ -41,17 +43,20 @@ String renderObjectSvgString(
   List<VectorObject>? allObjects,
 }) {
   if (!obj.visible || obj is GroupObject) return '';
+  final safeId = sanitizeExportId(obj.id);
   final style = obj.style;
   final fillType = style.fillType;
   final fill = !style.fillEnabled
       ? 'none'
       : fillType == FillType.solid
-          ? style.fillColor
+          ? sanitizeColor(style.fillColor)
           : fillType == FillType.image
-              ? 'url(#imgfill_${obj.id})'
-              : 'url(#grad_${obj.id})';
+              ? 'url(#imgfill_$safeId)'
+              : 'url(#grad_$safeId)';
   final fillOpacity = style.fillEnabled ? style.fillOpacity : 1;
-  final stroke = style.strokeEnabled ? style.strokeColor : 'none';
+  final stroke = style.strokeEnabled
+      ? sanitizeColor(style.strokeColor, fallback: '#0F172A')
+      : 'none';
   final strokeOpacity = style.strokeEnabled ? style.strokeOpacity : 1;
   final double strokeWidth = style.strokeEnabled ? style.strokeWidth : 0;
   final dash = strokeDashArray(style.strokeDash, strokeWidth);
@@ -67,7 +72,7 @@ String renderObjectSvgString(
     'opacity="${style.opacity}"',
     if (style.blendMode != BlendModeType.normal)
       'style="mix-blend-mode:${style.blendMode.name}"',
-    if (style.effects.isNotEmpty) 'filter="url(#fx_${obj.id})"',
+    if (style.effects.isNotEmpty) 'filter="url(#fx_$safeId)"',
   ].join(' ');
 
   if (obj is RectObject) {
@@ -129,19 +134,19 @@ String renderObjectSvgString(
           target is! TextObject) {
         final targetPath = shapeToPathObject(target);
         final d = pathObjectToSvgPath(targetPath);
-        final targetPathId = 'textfollow_${obj.id}';
+        final targetPathId = 'textfollow_$safeId';
         final offsetPct =
             (obj.followPathOffset.clamp(0, 1) * 100).toStringAsFixed(1);
         final blendStyle = style.blendMode != BlendModeType.normal
             ? ' style="mix-blend-mode:${style.blendMode.name}"'
             : '';
         final shadowAttr = style.effects.isNotEmpty
-            ? ' filter="url(#fx_${obj.id})"'
+            ? ' filter="url(#fx_$safeId)"'
             : '';
         final textAttrs = [
-          'font-family="${escapeXml(obj.fontFamily)}"',
+          'font-family="${escapeXml(sanitizeFontFamily(obj.fontFamily))}"',
           'font-size="${obj.fontSize}"',
-          'font-weight="${obj.fontWeight}"',
+          'font-weight="${sanitizeFontWeight(obj.fontWeight)}"',
           'font-style="${obj.fontStyle.name}"',
           if (obj.letterSpacing != 0) 'letter-spacing="${obj.letterSpacing}"',
           'fill="$fill"',
@@ -183,7 +188,7 @@ String renderObjectSvgString(
         ? ' style="mix-blend-mode:${style.blendMode.name}"'
         : '';
     final shadowAttr = style.effects.isNotEmpty
-        ? ' filter="url(#fx_${obj.id})"'
+        ? ' filter="url(#fx_$safeId)"'
         : '';
     final pad = layout.padding;
     final textX = obj.textAlign == TextAlignType.center
@@ -200,9 +205,9 @@ String renderObjectSvgString(
 
     final frameRectMarkup = obj.textMode == TextMode.frame &&
             (obj.frameFillEnabled || obj.frameStrokeEnabled)
-        ? '<rect x="${obj.x}" y="${obj.y}" width="${layout.boxWidth}" height="${layout.boxHeight}" rx="${obj.frameRadius}" fill="${obj.frameFillEnabled ? obj.frameFillColor : 'none'}" fill-opacity="${obj.frameFillEnabled ? obj.frameFillOpacity : 0}" stroke="${obj.frameStrokeEnabled ? obj.frameStrokeColor : 'none'}" stroke-width="${obj.frameStrokeEnabled ? obj.frameStrokeWidth : 0}" />'
+        ? '<rect x="${obj.x}" y="${obj.y}" width="${layout.boxWidth}" height="${layout.boxHeight}" rx="${obj.frameRadius}" fill="${obj.frameFillEnabled ? sanitizeColor(obj.frameFillColor, fallback: '#1E293B') : 'none'}" fill-opacity="${obj.frameFillEnabled ? obj.frameFillOpacity : 0}" stroke="${obj.frameStrokeEnabled ? sanitizeColor(obj.frameStrokeColor) : 'none'}" stroke-width="${obj.frameStrokeEnabled ? obj.frameStrokeWidth : 0}" />'
         : '';
-    final clipId = 'clip_${obj.id}';
+    final clipId = 'clip_$safeId';
     final clipDefs = obj.textMode == TextMode.frame
         ? '<defs><clipPath id="$clipId"><rect x="${obj.x}" y="${obj.y}" width="${layout.boxWidth}" height="${layout.boxHeight}" rx="${obj.frameRadius}" /></clipPath></defs>'
         : '';
@@ -213,9 +218,9 @@ String renderObjectSvgString(
     }).join();
 
     final textAttrs = [
-      'font-family="${escapeXml(obj.fontFamily)}"',
+      'font-family="${escapeXml(sanitizeFontFamily(obj.fontFamily))}"',
       'font-size="${obj.fontSize}"',
-      'font-weight="${obj.fontWeight}"',
+      'font-weight="${sanitizeFontWeight(obj.fontWeight)}"',
       'font-style="${obj.fontStyle.name}"',
       if (obj.letterSpacing != 0) 'letter-spacing="${obj.letterSpacing}"',
       'text-anchor="$textAnchor"',
@@ -248,26 +253,28 @@ String renderObjectSvgString(
     final blendStyle = style.blendMode != BlendModeType.normal
         ? ' style="mix-blend-mode:${style.blendMode.name}"'
         : '';
-    final clipId = 'clip_${obj.id}';
+    final clipId = 'clip_$safeId';
     final hasClip = obj.cornerRadius > 0;
     final clipDef = hasClip
         ? '<defs><clipPath id="$clipId"><rect x="${obj.x}" y="${obj.y}" width="${obj.width}" height="${obj.height}" rx="${obj.cornerRadius}" /></clipPath></defs>'
         : '';
     final preserve = svgPreserveAspectRatio(obj.fitMode);
+    final safeSrc = sanitizeImageSrc(obj.src);
     final imgMarkup =
-        '<image href="${escapeXml(obj.src)}" x="${obj.x}" y="${obj.y}" width="${obj.width}" height="${obj.height}" preserveAspectRatio="$preserve"${hasClip ? ' clip-path="url(#$clipId)"' : ''} />';
+        '<image href="${escapeXml(safeSrc)}" x="${obj.x}" y="${obj.y}" width="${obj.width}" height="${obj.height}" preserveAspectRatio="$preserve"${hasClip ? ' clip-path="url(#$clipId)"' : ''} />';
     final borderMarkup = style.strokeEnabled
         ? '<rect x="${obj.x}" y="${obj.y}" width="${obj.width}" height="${obj.height}" rx="${obj.cornerRadius}" fill="none" stroke="$stroke" stroke-opacity="$strokeOpacity" stroke-width="$strokeWidth"${dash != null ? ' stroke-dasharray="$dash"' : ''} />'
         : '';
     final shadowAttr = style.effects.isNotEmpty
-        ? ' filter="url(#fx_${obj.id})"'
+        ? ' filter="url(#fx_$safeId)"'
         : '';
     return '<g opacity="${style.opacity}"$blendStyle$shadowAttr$transformAttr>$clipDef$imgMarkup$borderMarkup</g>';
   }
 
   final path = obj as PathObject;
   final d = pathObjectToSvgPath(path);
-  final fillRule = path.fillRule != null ? ' fill-rule="${path.fillRule}"' : '';
+  final fillRuleValue = sanitizeFillRule(path.fillRule);
+  final fillRule = fillRuleValue != null ? ' fill-rule="$fillRuleValue"' : '';
   return '<path d="$d"$fillRule $commonAttrs />';
 }
 
@@ -318,7 +325,8 @@ String renderClipGeometrySvgString(VectorObject obj) {
   }
   if (obj is PathObject) {
     final d = pathObjectToSvgPath(obj);
-    final clipRule = obj.fillRule != null ? ' clip-rule="${obj.fillRule}"' : '';
+    final clipRuleValue = sanitizeFillRule(obj.fillRule);
+    final clipRule = clipRuleValue != null ? ' clip-rule="$clipRuleValue"' : '';
     return '<path d="$d"$clipRule />';
   }
   if (obj is TextObject) {
@@ -358,7 +366,7 @@ String renderClipGeometrySvgString(VectorObject obj) {
       final y = (baseY + entry.key * layout.lineHeightPx).toStringAsFixed(2);
       return '<tspan x="$textX" y="$y">${line.isNotEmpty ? escapeXml(line) : '&#160;'}</tspan>';
     }).join();
-    return '<text font-family="${escapeXml(obj.fontFamily)}" font-size="${obj.fontSize}" font-weight="${obj.fontWeight}" font-style="${obj.fontStyle.name}"${obj.letterSpacing != 0 ? ' letter-spacing="${obj.letterSpacing}"' : ''} text-anchor="$textAnchor"$transform>$tspans</text>';
+    return '<text font-family="${escapeXml(sanitizeFontFamily(obj.fontFamily))}" font-size="${obj.fontSize}" font-weight="${sanitizeFontWeight(obj.fontWeight)}" font-style="${obj.fontStyle.name}"${obj.letterSpacing != 0 ? ' letter-spacing="${obj.letterSpacing}"' : ''} text-anchor="$textAnchor"$transform>$tspans</text>';
   }
   return '';
 }
@@ -376,7 +384,14 @@ String serializeDocumentToSvg(VectorDocument doc, {double? exportDpi}) {
           o.style.fillEnabled &&
           o.style.fillType != FillType.solid &&
           o.style.fillType != FillType.image)
-      .map((o) => renderSvgGradientDef('grad_${o.id}', o.style, resolvedGradient(o.style)))
+      .map((o) {
+        final safeId = sanitizeExportId(o.id);
+        return renderSvgGradientDef(
+          'grad_$safeId',
+          o.style,
+          resolvedGradient(o.style),
+        );
+      })
       .where((s) => s.isNotEmpty)
       .toList();
   final imageFillDefs = doc.objects
@@ -387,6 +402,9 @@ String serializeDocumentToSvg(VectorDocument doc, {double? exportDpi}) {
           o.style.fillType == FillType.image &&
           (o.style.fillImageSrc?.isNotEmpty ?? false))
       .map((o) {
+        final safeId = sanitizeExportId(o.id);
+        final safeSrc = sanitizeImageSrc(o.style.fillImageSrc);
+        if (safeSrc.isEmpty) return '';
         final s = o.style;
         final bounds = getObjectBounds(o);
         final bw = math.max(1.0, bounds.width);
@@ -439,10 +457,11 @@ String serializeDocumentToSvg(VectorDocument doc, {double? exportDpi}) {
         final transform = s.fillImageRotation != 0
             ? ' patternTransform="rotate(${s.fillImageRotation} $cx $cy)"'
             : '';
-        return '<pattern id="imgfill_${o.id}" patternUnits="userSpaceOnUse" x="$patX" y="$patY" width="$patW" height="$patH"$transform>'
-            '<image href="${escapeXml(s.fillImageSrc!)}" x="$imgX" y="$imgY" width="$imgW" height="$imgH" preserveAspectRatio="none" />'
+        return '<pattern id="imgfill_$safeId" patternUnits="userSpaceOnUse" x="$patX" y="$patY" width="$patW" height="$patH"$transform>'
+            '<image href="${escapeXml(safeSrc)}" x="$imgX" y="$imgY" width="$imgW" height="$imgH" preserveAspectRatio="none" />'
             '</pattern>';
       })
+      .where((s) => s.isNotEmpty)
       .toList();
 
   final maskParentIds = <String>{};
@@ -455,7 +474,7 @@ String serializeDocumentToSvg(VectorDocument doc, {double? exportDpi}) {
       .where((o) => maskParentIds.contains(o.id))
       .map((o) {
         final geom = renderClipGeometrySvgString(o);
-        return geom.isNotEmpty ? '<clipPath id="mask_clip_${o.id}">$geom</clipPath>' : '';
+        return geom.isNotEmpty ? '<clipPath id="mask_clip_${sanitizeExportId(o.id)}">$geom</clipPath>' : '';
       })
       .where((s) => s.isNotEmpty)
       .toList();
@@ -463,11 +482,12 @@ String serializeDocumentToSvg(VectorDocument doc, {double? exportDpi}) {
   final shadowDefs = doc.objects
       .where((o) => o.visible && o is! GroupObject && o.style.effects.isNotEmpty)
       .map((o) {
+    final safeId = sanitizeExportId(o.id);
     final primitives = <String>[];
     var input = 'SourceGraphic';
     var index = 0;
     for (final effect in o.style.effects) {
-      final resultId = 'fx_${o.id}_$index';
+      final resultId = 'fx_${safeId}_$index';
       final sigma = (effect.radius / 2).clamp(0.05, 100.0);
       if (effect.kind == EffectKind.blurGaussian) {
         primitives.add(
@@ -480,9 +500,7 @@ String serializeDocumentToSvg(VectorDocument doc, {double? exportDpi}) {
         );
         input = resultId;
       } else {
-        final color = parseColor(effect.color);
-        final hex =
-            '#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+        final hex = sanitizeColor(effect.color, fallback: '#000000');
         primitives.add(
           '<feDropShadow in="$input" dx="${effect.offsetX}" dy="${effect.offsetY}" stdDeviation="$sigma" flood-color="$hex" flood-opacity="${effect.opacity.clamp(0, 1)}" result="$resultId" />',
         );
@@ -491,7 +509,7 @@ String serializeDocumentToSvg(VectorDocument doc, {double? exportDpi}) {
       index++;
     }
     if (primitives.isEmpty) return '';
-    return '<filter id="fx_${o.id}" x="-60%" y="-60%" width="220%" height="220%" color-interpolation-filters="sRGB">${primitives.join()}</filter>';
+    return '<filter id="fx_$safeId" x="-60%" y="-60%" width="220%" height="220%" color-interpolation-filters="sRGB">${primitives.join()}</filter>';
   }).where((s) => s.isNotEmpty).toList();
   final allDefs = [
     ...gradDefs,
@@ -502,7 +520,7 @@ String serializeDocumentToSvg(VectorDocument doc, {double? exportDpi}) {
   final defsBlock = allDefs.isNotEmpty ? '  <defs>\n$allDefs\n  </defs>\n' : '';
   final bgRect = doc.artboard.transparentBackground
       ? ''
-      : '  <rect x="0" y="0" width="$width" height="$height" fill="${doc.artboard.backgroundColor}" />\n';
+      : '  <rect x="0" y="0" width="$width" height="$height" fill="${sanitizeColor(doc.artboard.backgroundColor, fallback: '#FFFFFF')}" />\n';
 
   final layerMarkup = doc.layers.where((l) => l.visible).map((layer) {
     final layerAllObjs = doc.objects.where((o) => o.layerId == layer.id).toList();
@@ -520,7 +538,7 @@ String serializeDocumentToSvg(VectorDocument doc, {double? exportDpi}) {
         final blendStyle = obj.style.blendMode != BlendModeType.normal
             ? ' style="mix-blend-mode:${obj.style.blendMode.name}"'
             : '';
-        return '    <g id="${obj.id}" data-name="${escapeXml(obj.name)}" opacity="${obj.style.opacity}"$blendStyle>\n$memberMarkup\n    </g>';
+        return '    <g id="${sanitizeExportId(obj.id)}" data-name="${escapeXml(obj.name)}" opacity="${obj.style.opacity}"$blendStyle>\n$memberMarkup\n    </g>';
       }
       final self =
           '    ${renderObjectSvgString(obj, allObjects: layerAllObjs)}';
@@ -529,7 +547,7 @@ String serializeDocumentToSvg(VectorDocument doc, {double? exportDpi}) {
           .toList();
       if (children.isEmpty) return self;
       final childMarkup = children.map(renderNode).where((s) => s.isNotEmpty).join('\n');
-      return '$self\n    <g clip-path="url(#mask_clip_${obj.id})">\n$childMarkup\n    </g>';
+      return '$self\n    <g clip-path="url(#mask_clip_${sanitizeExportId(obj.id)})">\n$childMarkup\n    </g>';
     }
 
     final topLevel = layerAllObjs
@@ -542,7 +560,7 @@ String serializeDocumentToSvg(VectorDocument doc, {double? exportDpi}) {
     final blendStyle = layer.blendMode != BlendModeType.normal
         ? ' style="mix-blend-mode:${layer.blendMode.name}"'
         : '';
-    return '  <g id="${layer.id}" data-name="${escapeXml(layer.name)}" opacity="${layer.opacity}"$blendStyle>\n$layerObjs\n  </g>';
+    return '  <g id="${sanitizeExportId(layer.id)}" data-name="${escapeXml(layer.name)}" opacity="${layer.opacity}"$blendStyle>\n$layerObjs\n  </g>';
   }).join('\n');
 
   return '<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="$outputWidth" height="$outputHeight" viewBox="0 0 $width $height">\n$defsBlock$bgRect$layerMarkup\n</svg>';
