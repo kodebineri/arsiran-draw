@@ -6,15 +6,18 @@ import 'package:image/image.dart' as img;
 import 'package:kromia_studio/core/color_palette.dart';
 import 'package:kromia_studio/core/image_trace.dart';
 import 'package:kromia_studio/core/brush_engine.dart';
+import 'package:kromia_studio/core/eps_import.dart';
 import 'package:kromia_studio/core/file_service.dart';
 import 'package:kromia_studio/core/geometry.dart';
 import 'package:kromia_studio/core/group_mask.dart';
 import 'package:kromia_studio/core/html_export.dart';
+import 'package:kromia_studio/core/import_types.dart';
 import 'package:kromia_studio/core/project_store.dart';
 import 'package:kromia_studio/core/sample_document.dart';
 import 'package:kromia_studio/core/settings_store.dart';
 import 'package:kromia_studio/core/snapping.dart';
 import 'package:kromia_studio/core/svg_export.dart';
+import 'package:kromia_studio/core/svg_import.dart';
 import 'package:kromia_studio/core/text_layout.dart';
 import 'package:kromia_studio/core/toolbar_items.dart';
 import 'package:kromia_studio/core/units.dart';
@@ -39,6 +42,33 @@ class _MemoryProjectStore extends ProjectStore {
   Future<void> persistSavedProjects(List<SavedProject> next) async {
     projects = List<SavedProject>.from(next);
   }
+}
+
+class _FakeImportFileService extends ProjectFileService {
+  _FakeImportFileService(this.assets, {this.pathAssets = const {}});
+
+  List<LoadedImportAsset> assets;
+  final Map<String, LoadedImportAsset> pathAssets;
+
+  @override
+  Future<List<LoadedImportAsset>> pickImportAssets() async =>
+      List<LoadedImportAsset>.from(assets);
+
+  @override
+  Future<LoadedImportAsset?> decodeImportFilePath(String path) async =>
+      pathAssets[path];
+
+  @override
+  Future<LoadedImageAsset?> rasterizeVectorObjects(
+    List<VectorObject> objects, {
+    String name = 'Artwork',
+  }) async =>
+      LoadedImageAsset(
+        src: 'data:image/png;base64,AA==',
+        naturalWidth: 120,
+        naturalHeight: 80,
+        name: name,
+      );
 }
 
 void main() {
@@ -1201,6 +1231,264 @@ void main() {
       ],
     });
     expect(invalidStyle.perspectiveCorners, isNull);
+  });
+
+  test('svg import parses shapes and text and reports referenced fonts', () {
+    const svg = '''<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120">
+      <rect x="10" y="20" width="80" height="50" fill="#FF0000" />
+      <text x="120" y="60" font-family="'Missing Sans', sans-serif" font-size="20" font-weight="700" fill="#00FF00" text-anchor="middle">Hello &amp; World</text>
+    </svg>''';
+    expect(svgImportReferencedFonts(svg), const ['Missing Sans']);
+    final result = svgToImportVector(
+      svg,
+      name: 'Imported SVG',
+      layerId: 'layer-1',
+      baseStyle: const ObjectStyle(
+        fillEnabled: true,
+        fillColor: '#000000',
+        strokeEnabled: false,
+      ),
+      fontReplacements: const {'Missing Sans': 'Inter'},
+    );
+    expect(result.objects.whereType<PathObject>(), hasLength(1));
+    final rect = result.objects.whereType<PathObject>().single;
+    expect(rect.style.fillColor.toUpperCase(), '#FF0000');
+    final text = result.objects.whereType<TextObject>().single;
+    expect(text.content, 'Hello & World');
+    expect(text.fontFamily, 'Inter');
+    expect(text.fontWeight, '700');
+    expect(text.fontSize, closeTo(20, 0.001));
+    expect(text.textAlign, TextAlignType.center);
+    expect(text.style.fillColor.toUpperCase(), '#00FF00');
+    expect(result.referencedFonts, const ['Missing Sans']);
+    expect(result.width, greaterThan(0));
+    expect(result.height, greaterThan(0));
+  });
+
+  test('eps import parses paths, colors, transforms and text fonts', () {
+    const eps = '''%!PS-Adobe-3.0 EPSF-3.0
+%%BoundingBox: 0 0 200 100
+/MyFont /Times-Bold findfont 24 scalefont def
+1 0 0 setrgbcolor
+10 10 moveto 110 10 lineto 110 60 lineto 10 60 lineto closepath fill
+newpath
+0 0 0 setrgbcolor 3 setlinewidth 20 80 moveto 180 80 lineto stroke
+MyFont setfont
+40 30 moveto (Hello EPS) show
+showpage
+''';
+    final result = epsToImportVector(
+      eps,
+      name: 'Imported EPS',
+      layerId: 'layer-1',
+      baseStyle: const ObjectStyle(
+        fillEnabled: true,
+        fillColor: '#000000',
+        strokeEnabled: false,
+      ),
+      defaultFontFamily: 'Plus Jakarta Sans',
+      fontReplacements: const {'Times': 'Lora'},
+    );
+    final paths = result.objects.whereType<PathObject>().toList();
+    expect(paths.length, 2);
+    expect(paths.any((p) => p.style.fillEnabled && p.closed), isTrue);
+    expect(
+      paths.any((p) =>
+          p.style.strokeEnabled && p.style.strokeWidth == 3),
+      isTrue,
+    );
+    expect(
+      paths.any((p) => p.style.fillColor.toUpperCase() == '#FF0000'),
+      isTrue,
+    );
+    final text = result.objects.whereType<TextObject>().single;
+    expect(text.content, 'Hello EPS');
+    expect(text.fontFamily, 'Lora');
+    expect(text.fontWeight, '600');
+    expect(result.referencedFonts, contains('Times'));
+
+    // Illustrator-style EPS: prolog skipped after %%EndPageSetup, aliases and
+    // the flip transform are interpreted, and binary bytes after %%EOF ignored.
+    const aiEps = '''%!PS-Adobe-3.1 EPSF-3.0
+%%BoundingBox: 0 0 200 100
+%%EndPageSetup
+1 -1 scale 0 -100 translate
+pgsv
+0 0 mo 200 0 li 200 100 li 0 100 li cp clp
+0 0 mo 200 0 li 200 100 li 0 100 li cp
+0 0 0 0 cmyk
+f
+pgrs
+%%EOF
+binary-private-data''';
+    final aiResult = epsToImportVector(
+      aiEps,
+      name: 'AI EPS',
+      layerId: 'layer-1',
+      baseStyle: const ObjectStyle(
+        fillEnabled: true,
+        fillColor: '#000000',
+        strokeEnabled: false,
+      ),
+      defaultFontFamily: 'Plus Jakarta Sans',
+    );
+    expect(aiResult.objects.whereType<PathObject>(), hasLength(1));
+    expect(aiResult.width, closeTo(200, 0.01));
+    expect(aiResult.height, closeTo(100, 0.01));
+  });
+
+  test('controller imports vector files and resolves missing fonts', () async {
+    const svg = '''<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80">
+      <rect x="10" y="10" width="60" height="40" fill="#3366FF" />
+      <text x="90" y="50" font-family="Missing Sans" font-size="18" fill="#111111">Hi</text>
+    </svg>''';
+    final service = _FakeImportFileService([
+      const LoadedImportAsset(name: 'vector', svgSource: svg),
+    ]);
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      fileService: service,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Import Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+
+    List<String>? prompted;
+    await controller.importImages(
+      fontResolver: (missing) async {
+        prompted = missing;
+        return const MissingFontResolution(
+          action: MissingFontAction.replace,
+          replacementFont: 'Inter',
+        );
+      },
+    );
+    expect(prompted, const ['Missing Sans']);
+    expect(controller.doc.objects.whereType<PathObject>(), hasLength(1));
+    final replacedText = controller.doc.objects.whereType<TextObject>().single;
+    expect(replacedText.content, 'Hi');
+    expect(replacedText.fontFamily, 'Inter');
+    expect(controller.doc.objects.any((o) => o.layerId == controller.activeLayerId),
+        isTrue);
+
+    // Opening a file from the OS creates a canvas from the welcome screen.
+    final openService = _FakeImportFileService(
+      const [],
+      pathAssets: {
+        '/cache/opened.svg': const LoadedImportAsset(
+          name: 'opened',
+          svgSource:
+              '<svg xmlns="http://www.w3.org/2000/svg"><rect width="30" height="20" fill="#00AA00"/></svg>',
+        ),
+      },
+    );
+    final openController = StudioController(
+      store: _MemoryProjectStore(),
+      fileService: openService,
+    );
+    addTearDown(openController.dispose);
+    await openController.init();
+    expect(openController.hasActiveCanvas, isFalse);
+    await openController.openExternalFiles(['/cache/opened.svg']);
+    expect(openController.hasActiveCanvas, isTrue);
+    expect(openController.showWelcome, isFalse);
+    expect(openController.doc.name, 'opened');
+    expect(openController.doc.objects.whereType<PathObject>(), hasLength(1));
+
+    // Rasterize choice flattens the import into an ImageObject.
+    controller.doc = controller.doc.copyWith(objects: const []);
+    bool rasterPrompted = false;
+    await controller.importImages(
+      fontResolver: (missing) async {
+        rasterPrompted = true;
+        return const MissingFontResolution(
+          action: MissingFontAction.rasterize,
+          replacementFont: 'Inter',
+        );
+      },
+    );
+    expect(rasterPrompted, isTrue);
+    final raster = controller.doc.objects.single;
+    expect(raster, isA<ImageObject>());
+    expect((raster as ImageObject).src, startsWith('data:image/png;base64,'));
+
+    // Cancel skips the file entirely.
+    controller.doc = controller.doc.copyWith(objects: const []);
+    await controller.importImages(
+      fontResolver: (missing) async =>
+          const MissingFontResolution(action: MissingFontAction.cancel),
+    );
+    expect(controller.doc.objects, isEmpty);
+  });
+
+  test('file service decodes SVG and PSD import bytes', () async {
+    final service = ProjectFileService();
+    final svgAsset = await service.decodeImportAssetBytes(
+      Uint8List.fromList(
+        utf8.encode(
+          '<svg xmlns="http://www.w3.org/2000/svg"><rect width="20" height="20"/></svg>',
+        ),
+      ),
+      'art.svg',
+    );
+    expect(svgAsset, isNotNull);
+    expect(svgAsset!.svgSource, contains('<svg'));
+    expect(svgAsset.image, isNull);
+
+    final psdBuilder = BytesBuilder();
+    void u16(int v) => psdBuilder.add([(v >> 8) & 0xFF, v & 0xFF]);
+    void u32(int v) => psdBuilder.add([
+          (v >> 24) & 0xFF,
+          (v >> 16) & 0xFF,
+          (v >> 8) & 0xFF,
+          v & 0xFF,
+        ]);
+    psdBuilder.add('8BPS'.codeUnits);
+    u16(1);
+    psdBuilder.add(List.filled(6, 0));
+    u16(3); // RGB channels
+    u32(3); // height
+    u32(4); // width
+    u16(8); // bit depth
+    u16(3); // RGB color mode
+    u32(0); // color mode data
+    u32(0); // image resources
+    u32(8); // layer & mask info section length
+    u32(0); // layer info length (no layers)
+    u32(0); // global layer mask info length
+    u16(0); // raw image data
+    for (var channel = 0; channel < 3; channel++) {
+      for (var i = 0; i < 12; i++) {
+        psdBuilder.addByte(channel == 0 ? 255 : 0);
+      }
+    }
+    final psd = psdBuilder.toBytes();
+    final psdAsset = await service.decodeImportAssetBytes(psd, 'photo.psd');
+    expect(psdAsset, isNotNull);
+    expect(psdAsset!.image, isNotNull);
+    expect(psdAsset.image!.src, startsWith('data:image/'));
+    expect(psdAsset.image!.name, 'photo');
+
+    // PDF-compatible files (including AI) extract an embedded page raster.
+    final pdfDoc = createBlankDocument(120, 80).copyWith(
+      layers: [Layer(id: 'layer-1', name: 'Layer 1')],
+    );
+    final pdfBytes = await ProjectFileService().renderDocumentToPdfBytes(pdfDoc);
+    final pdfAsset =
+        await service.decodeImportAssetBytes(pdfBytes, 'layout.pdf');
+    expect(pdfAsset, isNotNull);
+    expect(pdfAsset!.image, isNotNull);
+    expect(pdfAsset.image!.src, startsWith('data:image/png;base64,'));
+    expect(pdfAsset.image!.naturalWidth, 120);
+    expect(pdfAsset.image!.naturalHeight, 80);
+    final aiAsset = await service.decodeImportAssetBytes(pdfBytes, 'layout.ai');
+    expect(aiAsset?.image, isNotNull);
   });
 
   test('app settings JSON validates units, resolutions, themes and accents', () {

@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kromia_studio/core/boolean_ops.dart';
 import 'package:kromia_studio/core/file_service.dart';
 import 'package:kromia_studio/core/font_manager.dart';
+import 'package:kromia_studio/core/open_with_service.dart';
 import 'package:kromia_studio/core/geometry.dart';
 import 'package:kromia_studio/core/project_store.dart';
 import 'package:kromia_studio/core/renderer.dart';
@@ -55,6 +56,49 @@ class _MemorySettingsStore extends SettingsStore {
   @override
   Future<void> persistSettings(AppSettings next) async {
     settings = next;
+  }
+}
+
+class _FakeImportFileService extends ProjectFileService {
+  _FakeImportFileService(this.assets, {this.pathAssets = const {}});
+
+  List<LoadedImportAsset> assets;
+  final Map<String, LoadedImportAsset> pathAssets;
+
+  @override
+  Future<List<LoadedImportAsset>> pickImportAssets() async =>
+      List<LoadedImportAsset>.from(assets);
+
+  @override
+  Future<LoadedImportAsset?> decodeImportFilePath(String path) async =>
+      pathAssets[path];
+
+  @override
+  Future<LoadedImageAsset?> rasterizeVectorObjects(
+    List<VectorObject> objects, {
+    String name = 'Artwork',
+  }) async =>
+      LoadedImageAsset(
+        src:
+            'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nH0AAAAASUVORK5CYII=',
+        naturalWidth: 120,
+        naturalHeight: 80,
+        name: name,
+      );
+}
+
+class _FakeOpenWithService extends OpenWithService {
+  _FakeOpenWithService({this.initial = const []});
+
+  final List<String> initial;
+  void Function(List<String>)? handler;
+
+  @override
+  Future<List<String>> initialFiles() async => initial;
+
+  @override
+  void setFileHandler(void Function(List<String>)? next) {
+    handler = next;
   }
 }
 
@@ -394,6 +438,50 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('settings-back')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('settings-page')), findsNothing);
+  });
+
+  testWidgets('open-with files from OS open the app and import artwork',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final service = _FakeImportFileService(
+      const [],
+      pathAssets: {
+        '/cache/first.svg': const LoadedImportAsset(
+          name: 'first',
+          svgSource:
+              '<svg xmlns="http://www.w3.org/2000/svg"><rect width="40" height="20" fill="#3366FF"/></svg>',
+        ),
+        '/cache/late.svg': const LoadedImportAsset(
+          name: 'late',
+          svgSource:
+              '<svg xmlns="http://www.w3.org/2000/svg"><rect width="30" height="15" fill="#FF6600"/></svg>',
+        ),
+      },
+    );
+    final openWith = _FakeOpenWithService(initial: const ['/cache/first.svg']);
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      fileService: service,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await tester.pumpWidget(
+      KromiaApp(controller: controller, openWithService: openWith),
+    );
+    await tester.pumpAndSettle();
+    expect(controller.showWelcome, isFalse);
+    expect(controller.hasActiveCanvas, isTrue);
+    expect(controller.doc.objects.whereType<PathObject>(), hasLength(1));
+    expect(find.byType(StudioScreen), findsOneWidget);
+
+    openWith.handler?.call(const ['/cache/late.svg']);
+    await tester.pumpAndSettle();
+    expect(controller.doc.objects.whereType<PathObject>(), hasLength(2));
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
   });
 
   testWidgets('settings page configures defaults, theme, privacy and about', (
@@ -932,6 +1020,78 @@ void main() {
     final snapped = controller.doc.objects.single as RectObject;
     expect(snapped.x, closeTo(150, 0.5));
     expect(snapped.y, closeTo(150, 0.5));
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('missing fonts import dialog supports replace and rasterize',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const svg = '''<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80">
+      <rect x="5" y="5" width="40" height="30" fill="#3366FF" />
+      <text x="60" y="45" font-family="Missing Sans" font-size="18" fill="#111111">Hello</text>
+    </svg>''';
+    final service = _FakeImportFileService([
+      const LoadedImportAsset(name: 'logo', svgSource: svg),
+    ]);
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      fileService: service,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Missing Font Import Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final importButton = find.byTooltip('Insert Image');
+    await tester.ensureVisible(importButton);
+    await tester.pumpAndSettle();
+    await tester.tap(importButton);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('missing-fonts-dialog')), findsOneWidget);
+    expect(find.text('Missing fonts found'), findsOneWidget);
+    expect(find.byKey(const ValueKey('missing-fonts-list')), findsOneWidget);
+    expect(find.textContaining('Missing Sans'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('missing-fonts-font-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Inter').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('missing-fonts-replace')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('missing-fonts-dialog')), findsNothing);
+    expect(controller.doc.objects.whereType<PathObject>(), hasLength(1));
+    final importedText = controller.doc.objects.whereType<TextObject>().single;
+    expect(importedText.content, 'Hello');
+    expect(importedText.fontFamily, 'Inter');
+
+    controller.doc = controller.doc.copyWith(objects: const []);
+    await tester.tap(importButton);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('missing-fonts-dialog')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('missing-fonts-rasterize')));
+    await tester.pumpAndSettle();
+    expect(controller.doc.objects.whereType<ImageObject>(), hasLength(1));
+    final raster = controller.doc.objects.whereType<ImageObject>().single;
+    expect(raster.name, 'logo');
+    expect(raster.src, startsWith('data:image/png;base64,'));
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 2));
   });

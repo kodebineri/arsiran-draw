@@ -267,6 +267,52 @@ class FontManager extends ChangeNotifier {
 
   List<FontCatalogEntry> get customFonts => List.unmodifiable(_customFonts);
 
+  /// Families that have actual font data loaded right now (bundled, custom,
+  /// cached/downloaded). Google catalog-only entries are excluded.
+  List<String> get availableFontFamilies {
+    final seen = <String>{};
+    final result = <String>[];
+    void add(String name) {
+      final cleaned = name.trim();
+      if (cleaned.isEmpty) return;
+      if (seen.add(cleaned.toLowerCase())) result.add(cleaned);
+    }
+
+    for (final entry in bundledFonts) {
+      add(entry.name);
+    }
+    for (final entry in _customFonts) {
+      add(entry.name);
+    }
+    for (final entry in _cachedFonts) {
+      add(entry.name);
+    }
+    for (final entry in downloadableFontCatalog) {
+      if (_downloaded.contains(entry.id)) add(entry.name);
+    }
+    return result;
+  }
+
+  bool isFontAvailable(String family) {
+    final cleaned = cleanFontFamily(family).trim().toLowerCase();
+    if (cleaned.isEmpty) return false;
+    const generic = {
+      'sans-serif',
+      'serif',
+      'monospace',
+      'cursive',
+      'fantasy',
+      'system-ui',
+      'ui-sans-serif',
+      'ui-serif',
+      'ui-monospace',
+    };
+    if (generic.contains(cleaned)) return true;
+    return availableFontFamilies.any(
+      (name) => name.toLowerCase() == cleaned,
+    );
+  }
+
   List<FontCatalogEntry> get googleFonts => List.unmodifiable(_googleFonts);
 
   bool get googleFontsLoaded => _googleFontsLoaded;

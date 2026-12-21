@@ -22,6 +22,7 @@ import 'palette_panel.dart';
 import 'rename_dialog.dart';
 import 'slider_batch_scope.dart';
 import 'spiral_icon.dart';
+import 'missing_fonts_dialog.dart';
 import 'text_edit_dialog.dart';
 import 'touch_pulse.dart';
 import 'trace_image_dialog.dart';
@@ -774,7 +775,10 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 _TintedAction(
                   icon: LucideIcons.image,
                   label: 'Replace',
-                  onTap: c.importImages,
+                  onTap: () => c.importImages(
+                    fontResolver: (missing) async =>
+                        resolveMissingFontsWithDialog(context, missing),
+                  ),
                 ),
               if (single is GroupObject)
                 _VioletAction(

@@ -19,6 +19,7 @@ import 'free_assets_dialogs.dart';
 import 'glass_surface.dart';
 import 'image_fill_controls.dart';
 import 'inspector_panel.dart';
+import 'missing_fonts_dialog.dart';
 import 'page_controls.dart';
 import 'rename_dialog.dart';
 import 'settings_page.dart';
@@ -1588,7 +1589,13 @@ class _ToolRail extends StatelessWidget {
                           ToolId.select,
                           LucideIcons.imagePlus,
                           'Insert Image',
-                          onTap: controller.importImages,
+                          onTap: () => controller.importImages(
+                            fontResolver: (missing) =>
+                                resolveMissingFontsWithDialog(
+                              context,
+                              missing,
+                            ),
+                          ),
                         ),
                       if (visible.contains('freeAsset'))
                         _toolButton(

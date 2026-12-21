@@ -3,10 +3,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'core/font_manager.dart';
+import 'core/import_types.dart';
+import 'core/open_with_service.dart';
 import 'core/settings_store.dart';
 import 'state/studio_controller.dart';
 import 'ui/app_palette.dart';
 import 'ui/liquid_glass_background.dart';
+import 'ui/missing_fonts_dialog.dart';
 import 'ui/studio_screen.dart';
 import 'ui/visual_effects.dart';
 import 'ui/welcome_screen.dart';
@@ -33,10 +36,64 @@ void main() async {
   runApp(KromiaApp(controller: controller));
 }
 
-class KromiaApp extends StatelessWidget {
-  const KromiaApp({super.key, required this.controller});
+class KromiaApp extends StatefulWidget {
+  const KromiaApp({
+    super.key,
+    required this.controller,
+    this.openWithService,
+  });
 
   final StudioController controller;
+  final OpenWithService? openWithService;
+
+  @override
+  State<KromiaApp> createState() => _KromiaAppState();
+}
+
+class _KromiaAppState extends State<KromiaApp> {
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  late final OpenWithService _openWith =
+      widget.openWithService ?? const OpenWithService();
+
+  StudioController get controller => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _openWith.setFileHandler(_handleOpenFiles);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadInitialFiles();
+    });
+  }
+
+  @override
+  void dispose() {
+    _openWith.setFileHandler(null);
+    super.dispose();
+  }
+
+  Future<void> _loadInitialFiles() async {
+    final paths = await _openWith.initialFiles();
+    if (!mounted || paths.isEmpty) return;
+    await _handleOpenFiles(paths);
+  }
+
+  Future<void> _handleOpenFiles(List<String> paths) async {
+    if (!mounted || paths.isEmpty) return;
+    await controller.openExternalFiles(
+      paths,
+      fontResolver: (missing) async {
+        final context = _navigatorKey.currentContext;
+        if (context == null) {
+          return const MissingFontResolution(
+            action: MissingFontAction.replace,
+            replacementFont: 'Plus Jakarta Sans',
+          );
+        }
+        return resolveMissingFontsWithDialog(context, missing);
+      },
+    );
+  }
 
   ThemeMode _themeMode(AppThemePreference preference) {
     switch (preference) {
@@ -207,6 +264,7 @@ class KromiaApp extends StatelessWidget {
         final liquid = preference == AppThemePreference.liquidDark ||
             preference == AppThemePreference.liquidLight;
         return MaterialApp(
+          navigatorKey: _navigatorKey,
           title: 'Kromia Vector Studio',
           debugShowCheckedModeBanner: false,
           themeMode: _themeMode(preference),

@@ -1,7 +1,10 @@
 import 'dart:math' as math;
 
 import '../models/vector.dart';
+import 'geometry.dart';
 import 'ids.dart';
+import 'text_layout.dart';
+import 'vector_import_result.dart';
 
 /// Converts a (typically monochrome) SVG icon into editable Kromia path
 /// objects, scaled to [targetSize] and centered on [center].
@@ -92,9 +95,240 @@ List<VectorObject> svgToVectorObjects(
   return objects;
 }
 
+/// Returns explicit font families referenced by SVG `<text>` elements.
+List<String> svgImportReferencedFonts(String svg) {
+  final parsed = _parseSvg(svg, '#000000');
+  final seen = <String>{};
+  final result = <String>[];
+  for (final text in parsed.texts) {
+    final family = _svgRequestedFontFamily(text.attrs);
+    if (family.isEmpty || _isGenericFontFamily(family)) continue;
+    if (seen.add(family.toLowerCase())) result.add(family);
+  }
+  return result;
+}
+
+/// Parses an SVG document (shapes and text) into editable objects at source
+/// coordinates. [fontReplacements] maps missing source families to an
+/// available replacement family.
+VectorImportResult svgToImportVector(
+  String svg, {
+  required String name,
+  required String layerId,
+  required ObjectStyle baseStyle,
+  String defaultFontFamily = 'Plus Jakarta Sans',
+  Map<String, String> fontReplacements = const {},
+}) {
+  final parsed = _parseSvg(svg, baseStyle.fillColor);
+  final objects = <VectorObject>[];
+  final referencedFonts = <String>[];
+  final seenFonts = <String>{};
+
+  String replacementFor(String family) {
+    if (family.isEmpty || _isGenericFontFamily(family)) {
+      return cleanFontFamily(defaultFontFamily).trim();
+    }
+    final direct = fontReplacements[family];
+    if (direct != null && direct.isNotEmpty) {
+      return cleanFontFamily(direct).trim();
+    }
+    final lower = family.toLowerCase();
+    for (final entry in fontReplacements.entries) {
+      if (cleanFontFamily(entry.key).toLowerCase() == lower) {
+        return cleanFontFamily(entry.value).trim();
+      }
+    }
+    return cleanFontFamily(family).trim();
+  }
+
+  for (final shape in parsed.shapes) {
+    final mapped = shape.subpaths
+        .map((sp) => SubPath(nodes: sp.nodes, closed: sp.closed))
+        .where((sp) => sp.nodes.isNotEmpty)
+        .toList();
+    if (mapped.isEmpty) continue;
+    final style = baseStyle.copyWith(
+      fillEnabled: shape.fillEnabled,
+      fillType: FillType.solid,
+      fillColor: shape.fillColor ?? baseStyle.fillColor,
+      fillGradient: null,
+      clearGradient: true,
+      strokeEnabled: shape.strokeEnabled,
+      strokeColor: shape.strokeColor ?? baseStyle.strokeColor,
+      strokeWidth: math.max(0.25, shape.strokeWidth),
+      strokeCap: shape.strokeCap ?? baseStyle.strokeCap,
+      strokeJoin: shape.strokeJoin ?? baseStyle.strokeJoin,
+      strokeDash: StrokeDashType.solid,
+      opacity: (baseStyle.opacity * shape.opacity).clamp(0.0, 1.0),
+      blendMode: baseStyle.blendMode,
+    );
+    final main = mapped.first;
+    objects.add(
+      PathObject(
+        id: uid('svg'),
+        name: name,
+        layerId: layerId,
+        visible: true,
+        locked: false,
+        nodes: main.nodes,
+        closed: main.closed,
+        subpaths: mapped.length > 1 ? mapped.sublist(1) : const [],
+        fillRule: shape.fillRule,
+        style: style,
+      ),
+    );
+  }
+
+  for (final text in parsed.texts) {
+    final rawFamily = _svgRequestedFontFamily(text.attrs);
+    if (rawFamily.isNotEmpty && !_isGenericFontFamily(rawFamily)) {
+      if (seenFonts.add(rawFamily.toLowerCase())) {
+        referencedFonts.add(rawFamily);
+      }
+    }
+    final family = replacementFor(rawFamily);
+    double numberAttr(String key, double fallback) =>
+        double.tryParse((text.attrs[key] ?? '').split(RegExp(r'[\s,]+')).first) ??
+        fallback;
+    final x = numberAttr('x', 0);
+    final y = numberAttr('y', 0);
+    final rawFontSize = numberAttr('font-size', 16).clamp(1.0, 1000.0);
+    final scaleX = math.sqrt(
+      text.matrix.a * text.matrix.a + text.matrix.b * text.matrix.b,
+    );
+    final scaleY = math.sqrt(
+      text.matrix.c * text.matrix.c + text.matrix.d * text.matrix.d,
+    );
+    final matrixScale = ((scaleX + scaleY) / 2).abs();
+    final fontSize =
+        rawFontSize * (matrixScale <= 0.0001 ? 1.0 : matrixScale);
+    final baseline = text.matrix.apply(x, y);
+    final rotation =
+        math.atan2(text.matrix.b, text.matrix.a) * 180 / math.pi;
+    final weightRaw = (text.attrs['font-weight'] ?? '400').trim().toLowerCase();
+    final fontWeight = switch (weightRaw) {
+      'bold' || 'bolder' => '700',
+      'lighter' => '400',
+      _ => int.tryParse(weightRaw) != null
+          ? (int.parse(weightRaw).clamp(100, 900)).toString()
+          : '400',
+    };
+    final fontStyleRaw = (text.attrs['font-style'] ?? '').trim().toLowerCase();
+    final alignRaw = (text.attrs['text-anchor'] ?? 'start').trim().toLowerCase();
+    final align = switch (alignRaw) {
+      'middle' => TextAlignType.center,
+      'end' => TextAlignType.right,
+      _ => TextAlignType.left,
+    };
+    final fillRaw = (text.attrs['fill'] ?? '').trim();
+    final fillLower = fillRaw.toLowerCase();
+    final fillEnabled = fillLower != 'none' && fillLower != 'transparent';
+    final fillColor = _resolveColor(
+          text.attrs['fill'],
+          baseStyle.fillColor,
+          fallbackToCurrent: fillRaw.isEmpty || fillLower == 'currentcolor',
+        ) ??
+        baseStyle.fillColor;
+    final fillOpacity =
+        (double.tryParse(text.attrs['fill-opacity'] ?? '') ?? 1.0)
+            .clamp(0.0, 1.0);
+    final textOpacity =
+        (double.tryParse(text.attrs['opacity'] ?? '') ?? 1.0).clamp(0.0, 1.0);
+    final letterSpacing =
+        double.tryParse(text.attrs['letter-spacing'] ?? '') ?? 0;
+    final style = baseStyle.copyWith(
+      fillEnabled: fillEnabled,
+      fillType: FillType.solid,
+      fillColor: fillColor,
+      fillOpacity: fillOpacity,
+      fillGradient: null,
+      clearGradient: true,
+      strokeEnabled: false,
+      strokeWidth: 0,
+      opacity: (baseStyle.opacity * textOpacity).clamp(0.0, 1.0),
+      blendMode: baseStyle.blendMode,
+      clearPerspective: true,
+    );
+    final baseText = TextObject(
+      id: uid('text'),
+      name: text.content.length > 20 ? text.content.substring(0, 20) : text.content,
+      layerId: layerId,
+      visible: true,
+      locked: false,
+      style: style,
+      textMode: TextMode.point,
+      x: baseline.x,
+      y: baseline.y - fontSize * 0.88,
+      width: 140,
+      height: math.max(24, fontSize * 1.2),
+      content: text.content,
+      fontFamily: family,
+      fontSize: fontSize.clamp(1.0, 1000.0).toDouble(),
+      fontWeight: fontWeight,
+      fontStyle:
+          fontStyleRaw.contains('italic') || fontStyleRaw.contains('oblique')
+              ? TextFontStyle.italic
+              : TextFontStyle.normal,
+      textAlign: align,
+      lineHeight: 1.2,
+      letterSpacing: letterSpacing * matrixScale,
+      padding: 0,
+      frameFillEnabled: false,
+      frameFillColor: '#000000',
+      frameFillOpacity: 0,
+      frameStrokeEnabled: false,
+      frameStrokeColor: '#000000',
+      frameStrokeWidth: 0,
+      frameRadius: 0,
+      rotation: rotation.abs() < 0.01 ? 0 : rotation,
+    );
+    final sized = syncTextObjectDimensions(baseText);
+    double drawX = baseline.x;
+    if (align == TextAlignType.center) {
+      drawX = baseline.x - sized.width / 2;
+    } else if (align == TextAlignType.right) {
+      drawX = baseline.x - sized.width;
+    }
+    objects.add(sized.copyWith(x: drawX));
+  }
+
+  var minX = double.infinity;
+  var minY = double.infinity;
+  var maxX = -double.infinity;
+  var maxY = -double.infinity;
+  for (final obj in objects) {
+    final b = getObjectBounds(obj);
+    if (b.x < minX) minX = b.x;
+    if (b.y < minY) minY = b.y;
+    if (b.right > maxX) maxX = b.right;
+    if (b.bottom > maxY) maxY = b.bottom;
+  }
+  final width = minX.isFinite ? math.max(1.0, maxX - minX) : 1.0;
+  final height = minY.isFinite ? math.max(1.0, maxY - minY) : 1.0;
+  return VectorImportResult(
+    objects: objects,
+    referencedFonts: referencedFonts,
+    width: width,
+    height: height,
+  );
+}
+
 class _ParsedSvg {
-  const _ParsedSvg(this.shapes);
+  const _ParsedSvg(this.shapes, [this.texts = const []]);
   final List<_PaintedShape> shapes;
+  final List<_ParsedSvgText> texts;
+}
+
+class _ParsedSvgText {
+  const _ParsedSvgText({
+    required this.content,
+    required this.attrs,
+    required this.matrix,
+  });
+
+  final String content;
+  final Map<String, String> attrs;
+  final _Matrix matrix;
 }
 
 class _PaintedShape {
@@ -135,11 +369,13 @@ class _AttrScope {
     required this.attrs,
     required this.matrix,
     required this.skip,
+    this.textBuffer,
   });
   final String tag;
   final Map<String, String> attrs;
   final _Matrix matrix;
   final bool skip;
+  final StringBuffer? textBuffer;
 }
 
 class _Matrix {
@@ -176,14 +412,31 @@ List<AnchorNode> _transformNodes(List<AnchorNode> nodes, _Matrix m) => nodes
 
 _ParsedSvg _parseSvg(String svg, String currentColor) {
   final shapes = <_PaintedShape>[];
+  final texts = <_ParsedSvgText>[];
   if (svg.trim().isEmpty) return const _ParsedSvg([]);
   final tagReg = RegExp(r'<\s*(/?)\s*([A-Za-z0-9:_-]+)([^>]*)>', multiLine: true, dotAll: true);
   final stack = <_AttrScope>[];
   var skipDepth = 0;
+  var lastEnd = 0;
 
   _AttrScope? parentScope() => stack.isEmpty ? null : stack.last;
 
+  StringBuffer? nearestTextBuffer() {
+    for (var i = stack.length - 1; i >= 0; i--) {
+      if (stack[i].textBuffer != null) return stack[i].textBuffer;
+    }
+    return null;
+  }
+
   for (final match in tagReg.allMatches(svg)) {
+    if (match.start > lastEnd && stack.isNotEmpty) {
+      final between = svg.substring(lastEnd, match.start);
+      final buffer = nearestTextBuffer();
+      if (buffer != null && between.isNotEmpty) {
+        buffer.write(_decodeXmlEntities(between));
+      }
+    }
+    lastEnd = match.end;
     final isClosing = match.group(1) == '/';
     final rawTag = (match.group(2) ?? '').toLowerCase();
     final rawAttrs = match.group(3) ?? '';
@@ -194,6 +447,21 @@ _ParsedSvg _parseSvg(String svg, String currentColor) {
       if (stack.isEmpty) continue;
       final popped = stack.removeLast();
       if (popped.skip && skipDepth > 0) skipDepth--;
+      if (popped.tag == 'text' &&
+          popped.textBuffer != null &&
+          !popped.skip) {
+        final content = popped.textBuffer!
+            .toString()
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
+        if (content.isNotEmpty) {
+          texts.add(_ParsedSvgText(
+            content: content,
+            attrs: Map<String, String>.from(popped.attrs),
+            matrix: popped.matrix,
+          ));
+        }
+      }
       continue;
     }
 
@@ -216,11 +484,15 @@ _ParsedSvg _parseSvg(String svg, String currentColor) {
         tag == 'lineargradient' ||
         tag == 'radialgradient';
     if (!selfClosing) {
+      final StringBuffer? textBuffer = tag == 'text'
+          ? StringBuffer()
+          : (tag == 'tspan' ? nearestTextBuffer() : null);
       stack.add(_AttrScope(
         tag: tag,
         attrs: Map<String, String>.from(inherited),
         matrix: matrix,
         skip: skip,
+        textBuffer: textBuffer,
       ));
       if (skip) skipDepth++;
     }
@@ -288,7 +560,49 @@ _ParsedSvg _parseSvg(String svg, String currentColor) {
       opacity: opacity,
     ));
   }
-  return _ParsedSvg(shapes);
+  return _ParsedSvg(shapes, texts);
+}
+
+String _decodeXmlEntities(String raw) {
+  return raw
+      .replaceAll('&amp;', '&')
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll('&quot;', '"')
+      .replaceAll('&apos;', "'")
+      .replaceAllMapped(
+        RegExp(r'&#(x?[0-9A-Fa-f]+);'),
+        (match) {
+          final value = match.group(1)!;
+          final code = value.startsWith('x') || value.startsWith('X')
+              ? int.tryParse(value.substring(1), radix: 16)
+              : int.tryParse(value);
+          return code == null ? match.group(0)! : String.fromCharCode(code);
+        },
+      );
+}
+
+bool _isGenericFontFamily(String family) {
+  final lower = family.trim().toLowerCase();
+  return lower.isEmpty ||
+      const {
+        'sans-serif',
+        'serif',
+        'monospace',
+        'cursive',
+        'fantasy',
+        'system-ui',
+        'ui-sans-serif',
+        'ui-serif',
+        'ui-monospace',
+      }.contains(lower);
+}
+
+String _svgRequestedFontFamily(Map<String, String> attrs) {
+  final raw = (attrs['font-family'] ?? '').trim();
+  if (raw.isEmpty) return '';
+  final cleaned = cleanFontFamily(raw).trim();
+  return cleaned;
 }
 
 Map<String, String> _parseAttrs(String raw) {

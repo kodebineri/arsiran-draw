@@ -8,11 +8,14 @@ import 'package:image/image.dart' as img;
 
 import '../core/boolean_ops.dart';
 import '../core/connector.dart';
+import '../core/eps_import.dart';
 import '../core/file_service.dart';
+import '../core/font_manager.dart';
 import '../core/free_assets.dart';
 import '../core/geometry.dart';
 import '../core/group_mask.dart';
 import '../core/ids.dart';
+import '../core/import_types.dart';
 import '../core/image_trace.dart';
 import '../core/object_trace.dart';
 import '../core/project_store.dart';
@@ -24,6 +27,7 @@ import '../core/templates.dart';
 import '../core/text_layout.dart';
 import '../core/toolbar_items.dart';
 import '../core/units.dart';
+import '../core/vector_import_result.dart';
 import '../models/vector.dart';
 
 const int maxHistory = 60;
@@ -1115,19 +1119,205 @@ class StudioController extends ChangeNotifier {
     }
   }
 
-  Future<void> importImages() async {
-    final assets = await _files.pickImages();
+  Future<void> importImages({MissingFontResolver? fontResolver}) async {
+    final assets = await _files.pickImportAssets();
     if (assets.isEmpty) {
-      showToast('Please select a valid image file');
+      showToast('Please select a valid image, SVG, PDF, AI, EPS, or PSD file');
       return;
     }
+    await _insertImportAssets(assets, fontResolver: fontResolver);
+  }
+
+  /// Handles files sent by the OS "Open with" or share sheet. If the app is
+  /// still on the welcome screen, a fresh canvas is created first.
+  Future<void> openExternalFiles(
+    List<String> paths, {
+    MissingFontResolver? fontResolver,
+  }) async {
+    final cleanPaths = paths.where((p) => p.trim().isNotEmpty).toList();
+    if (cleanPaths.isEmpty) return;
+    if (!hasActiveCanvas) {
+      final first = cleanPaths.first;
+      final rawName = first
+          .split(RegExp(r'[\\/]'))
+          .last
+          .replaceAll(RegExp(r'\.[^.]+$'), '')
+          .trim();
+      await createCustomProject(
+        name: rawName.isEmpty ? 'Untitled Artwork' : rawName,
+        width: 1080,
+        height: 760,
+        backgroundColor: '#FFFFFF',
+        transparentBackground: false,
+      );
+    }
+    final assets = <LoadedImportAsset>[];
+    for (final path in cleanPaths) {
+      try {
+        final asset = await _files.decodeImportFilePath(path);
+        if (asset != null) assets.add(asset);
+      } catch (_) {
+        // Skip unreadable paths.
+      }
+    }
+    if (assets.isEmpty) {
+      showToast('Could not open selected file(s)');
+      return;
+    }
+    await _insertImportAssets(assets, fontResolver: fontResolver);
+  }
+
+  Future<void> _insertImportAssets(
+    List<LoadedImportAsset> assets, {
+    MissingFontResolver? fontResolver,
+  }) async {
     final added = <VectorObject>[];
-    for (var i = 0; i < assets.length; i++) {
-      added.add(_createImageObject(assets[i], index: i));
+    var skipped = 0;
+    for (final asset in assets) {
+      if (asset.image != null) {
+        added.add(_createImageObject(asset.image!, index: added.length));
+        continue;
+      }
+      final imported = await _importVectorAsset(
+        asset,
+        fontResolver: fontResolver,
+      );
+      if (imported.isEmpty) {
+        skipped++;
+      } else {
+        added.addAll(imported);
+      }
+    }
+    if (added.isEmpty) {
+      showToast(skipped > 0
+          ? 'Could not import selected file(s)'
+          : 'Please select a valid image, SVG, PDF, AI, EPS, or PSD file');
+      return;
     }
     _setDoc(doc.copyWith(objects: [...doc.objects, ...added]));
     selectedObjectIds = added.map((o) => o.id).toList();
-    showToast('Inserted ${added.length} image${added.length == 1 ? '' : 's'}');
+    showToast('Inserted ${added.length} element${added.length == 1 ? '' : 's'}');
+  }
+
+  String get _defaultImportedFontFamily {
+    final available = FontManager.instance.availableFontFamilies;
+    if (available.isEmpty) return 'Plus Jakarta Sans';
+    return available.firstWhere(
+      (family) => family.toLowerCase() == 'plus jakarta sans',
+      orElse: () => available.first,
+    );
+  }
+
+  Future<List<VectorObject>> _importVectorAsset(
+    LoadedImportAsset asset, {
+    MissingFontResolver? fontResolver,
+  }) async {
+    VectorImportResult build(Map<String, String> replacements) {
+      if (asset.svgSource != null) {
+        return svgToImportVector(
+          asset.svgSource!,
+          name: asset.name,
+          layerId: activeLayerId,
+          baseStyle: activeStyle,
+          defaultFontFamily: _defaultImportedFontFamily,
+          fontReplacements: replacements,
+        );
+      }
+      return epsToImportVector(
+        asset.epsSource ?? '',
+        name: asset.name,
+        layerId: activeLayerId,
+        baseStyle: activeStyle,
+        defaultFontFamily: _defaultImportedFontFamily,
+        fontReplacements: replacements,
+      );
+    }
+
+    var result = build(const {});
+    if (result.objects.isEmpty) return const [];
+    final missing = result.referencedFonts
+        .where((family) => !FontManager.instance.isFontAvailable(family))
+        .toList();
+    if (missing.isNotEmpty) {
+      final fallback = _defaultImportedFontFamily;
+      final resolution = fontResolver == null
+          ? MissingFontResolution(
+              action: MissingFontAction.replace,
+              replacementFont: fallback,
+            )
+          : await fontResolver(missing);
+      if (resolution == null ||
+          resolution.action == MissingFontAction.cancel) {
+        return const [];
+      }
+      if (resolution.action == MissingFontAction.rasterize) {
+        final renderFont = FontManager.instance.isFontAvailable(
+          resolution.replacementFont ?? '',
+        )
+            ? resolution.replacementFont!
+            : fallback;
+        final replacements = {
+          for (final family in missing) family: renderFont,
+        };
+        final rasterResult = build(replacements);
+        final raster = await _files.rasterizeVectorObjects(
+          rasterResult.objects,
+          name: asset.name,
+        );
+        if (raster == null) return const [];
+        return [_createImageObject(raster)];
+      }
+      final replacement = FontManager.instance.isFontAvailable(
+        resolution.replacementFont ?? '',
+      )
+          ? resolution.replacementFont!
+          : fallback;
+      result = build({
+        for (final family in missing) family: replacement,
+      });
+    }
+    return _placeImportedVectorObjects(result.objects);
+  }
+
+  List<VectorObject> _placeImportedVectorObjects(
+    List<VectorObject> objects,
+  ) {
+    if (objects.isEmpty) return const [];
+    var minX = double.infinity;
+    var minY = double.infinity;
+    var maxX = -double.infinity;
+    var maxY = -double.infinity;
+    for (final obj in objects) {
+      final b = getObjectBounds(obj);
+      if (b.x < minX) minX = b.x;
+      if (b.y < minY) minY = b.y;
+      if (b.right > maxX) maxX = b.right;
+      if (b.bottom > maxY) maxY = b.bottom;
+    }
+    if (!minX.isFinite || !minY.isFinite) return const [];
+    final sourceW = math.max(1.0, maxX - minX);
+    final sourceH = math.max(1.0, maxY - minY);
+    final maxW = (doc.artboard.width * 0.56)
+        .clamp(120, double.infinity)
+        .toDouble();
+    final maxH = (doc.artboard.height * 0.56)
+        .clamp(120, double.infinity)
+        .toDouble();
+    final scale = math.min(maxW / sourceW, maxH / sourceH);
+    final targetW = sourceW * scale;
+    final targetH = sourceH * scale;
+    final targetX = doc.artboard.width / 2 - targetW / 2;
+    final targetY = doc.artboard.height / 2 - targetH / 2;
+    return objects.map((obj) {
+      final b = getObjectBounds(obj);
+      final mapped = BoundingBox(
+        targetX + (b.x - minX) * scale,
+        targetY + (b.y - minY) * scale,
+        math.max(1.0, b.width * scale),
+        math.max(1.0, b.height * scale),
+      );
+      return scaleObjectInBounds(obj, b, mapped);
+    }).toList();
   }
 
   ImageObject _createImageObject(LoadedImageAsset asset, {int index = 0}) {
