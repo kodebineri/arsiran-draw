@@ -1,4 +1,4 @@
-/// Shared sanitizers for values that come from imported `.kromia.json` files
+/// Shared sanitizers for values that come from imported `.arsir.json` files
 /// or are written into SVG/HTML export output.
 library;
 

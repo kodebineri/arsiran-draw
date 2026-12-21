@@ -180,7 +180,7 @@ class _EditableValueTextState extends State<EditableValueText> {
     final baseStyle = widget.textStyle ??
         TextStyle(
           fontSize: 12,
-          color: KromiaPalette.primaryText,
+          color: ArsirPalette.primaryText,
           fontFamily: 'JetBrains Mono',
         );
     if (_editing) {
@@ -202,18 +202,18 @@ class _EditableValueTextState extends State<EditableValueText> {
           decoration: InputDecoration(
             isDense: true,
             filled: true,
-            fillColor: KromiaPalette.adapt(const Color(0x40000000)),
+            fillColor: ArsirPalette.adapt(const Color(0x40000000)),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 6,
               vertical: 6,
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(6),
-              borderSide: BorderSide(color: KromiaPalette.accent),
+              borderSide: BorderSide(color: ArsirPalette.accent),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(6),
-              borderSide: BorderSide(color: KromiaPalette.accent, width: 1.5),
+              borderSide: BorderSide(color: ArsirPalette.accent, width: 1.5),
             ),
           ),
           onSubmitted: (_) => _commit(),

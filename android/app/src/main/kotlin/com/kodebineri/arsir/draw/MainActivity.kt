@@ -1,4 +1,4 @@
-package com.kromia.kromia_studio
+package com.kodebineri.arsir.draw
 
 import android.content.Intent
 import android.net.Uri
@@ -12,7 +12,7 @@ import java.io.File
 import java.io.FileOutputStream
 
 class MainActivity : FlutterActivity() {
-    private val channelName = "kromia_studio/open_with"
+    private val channelName = "com.kodebineri.arsir.draw/open_with"
     private var channel: MethodChannel? = null
     private val pendingFiles = mutableListOf<String>()
     private var copyCounter = 0

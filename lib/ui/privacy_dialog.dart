@@ -24,11 +24,11 @@ class _PrivacyPolicyDialog extends StatelessWidget {
     final maxHeight = MediaQuery.sizeOf(context).height * 0.62;
     return AlertDialog(
       key: ValueKey('privacy-dialog'),
-      backgroundColor: KromiaPalette.dialogSurface,
+      backgroundColor: ArsirPalette.dialogSurface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
+        side: BorderSide(color: ArsirPalette.adapt(Color(0x1FFFFFFF))),
       ),
       titlePadding: EdgeInsets.fromLTRB(22, 20, 18, 8),
       contentPadding: EdgeInsets.fromLTRB(22, 0, 22, 8),
@@ -38,13 +38,13 @@ class _PrivacyPolicyDialog extends StatelessWidget {
             width: 38,
             height: 38,
             decoration: BoxDecoration(
-              color: KromiaPalette.adapt(Color(0x264F7DF3)),
+              color: ArsirPalette.adapt(Color(0x264F7DF3)),
               borderRadius: BorderRadius.circular(11),
             ),
             child: Icon(
               LucideIcons.shieldCheck,
               size: 20,
-              color: KromiaPalette.adapt(Color(0xFF7DA2FF)),
+              color: ArsirPalette.adapt(Color(0xFF7DA2FF)),
             ),
           ),
           SizedBox(width: 12),
@@ -56,7 +56,7 @@ class _PrivacyPolicyDialog extends StatelessWidget {
                   'Privacy & Network',
                   key: ValueKey('privacy-dialog-title'),
                   style: TextStyle(
-                    color: KromiaPalette.white,
+                    color: ArsirPalette.white,
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
                     fontFamily: 'Plus Jakarta Sans',
@@ -64,9 +64,9 @@ class _PrivacyPolicyDialog extends StatelessWidget {
                 ),
                 SizedBox(height: 2),
                 Text(
-                  'How Kromia Studio handles your artwork, network requests, and asset credits.',
+                  'How Arsir Draw handles your artwork, network requests, and asset credits.',
                   style: TextStyle(
-                    color: KromiaPalette.adapt(Color(0xFF94A3B8)),
+                    color: ArsirPalette.adapt(Color(0xFF94A3B8)),
                     fontSize: 11,
                     height: 1.3,
                     fontFamily: 'Plus Jakarta Sans',
@@ -91,11 +91,11 @@ class _PrivacyPolicyDialog extends StatelessWidget {
                   title: 'Local-first storage',
                   children: [
                     _BodyText(
-                      'Projects, palettes, and settings are stored only on this device in the app documents folder (kromia_projects.json), with fonts cached under kromia_fonts/.',
+                      'Projects, palettes, and settings are stored only on this device in the app documents folder (arsir_projects.json), with fonts cached under arsir_fonts/.',
                     ),
                     SizedBox(height: 6),
                     _BodyText(
-                      'There are no accounts, no cloud sync, no advertising, and no analytics or crash-reporting uploads. Your artwork and projects are never sent to Kromia servers; there is no Kromia server.',
+                      'There are no accounts, no cloud sync, no advertising, and no analytics or crash-reporting uploads. Your artwork and projects are never sent to Arsir Draw servers; there is no Arsir Draw server.',
                     ),
                     SizedBox(height: 6),
                     _BodyText(
@@ -121,7 +121,7 @@ class _PrivacyPolicyDialog extends StatelessWidget {
                     _Bullet(
                       label: 'Font Library',
                       text:
-                          'Google Fonts is contacted for catalog metadata, previews, and font downloads. Downloaded fonts are cached locally in kromia_fonts/.',
+                          'Google Fonts is contacted for catalog metadata, previews, and font downloads. Downloaded fonts are cached locally in arsir_fonts/.',
                     ),
                     SizedBox(height: 7),
                     _BodyText(
@@ -146,7 +146,7 @@ class _PrivacyPolicyDialog extends StatelessWidget {
                       'Credits in this project (${attributions.length})',
                       key: ValueKey('privacy-attribution-count'),
                       style: TextStyle(
-                        color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
+                        color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
                         fontFamily: 'Plus Jakarta Sans',
@@ -176,7 +176,7 @@ class _PrivacyPolicyDialog extends StatelessWidget {
           key: ValueKey('privacy-close'),
           onPressed: () => Navigator.of(context).pop(),
           style: TextButton.styleFrom(
-            foregroundColor: KromiaPalette.adapt(Color(0xFF94A3B8)),
+            foregroundColor: ArsirPalette.adapt(Color(0xFF94A3B8)),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
@@ -198,22 +198,22 @@ class _PrivacyPolicyDialog extends StatelessWidget {
       margin: EdgeInsets.only(bottom: 10),
       padding: EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: KromiaPalette.adapt(Color(0x33000000)),
+        color: ArsirPalette.adapt(Color(0x33000000)),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: KromiaPalette.adapt(Color(0x14FFFFFF))),
+        border: Border.all(color: ArsirPalette.adapt(Color(0x14FFFFFF))),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(icon, size: 15, color: KromiaPalette.adapt(Color(0xFF7DA2FF))),
+              Icon(icon, size: 15, color: ArsirPalette.adapt(Color(0xFF7DA2FF))),
               SizedBox(width: 7),
               Expanded(
                 child: Text(
                   title,
                   style: TextStyle(
-                    color: KromiaPalette.white,
+                    color: ArsirPalette.white,
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
                     fontFamily: 'Plus Jakarta Sans',
@@ -245,9 +245,9 @@ class _AttributionCard extends StatelessWidget {
       margin: EdgeInsets.only(bottom: 7),
       padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: KromiaPalette.adapt(Color(0x40000000)),
+        color: ArsirPalette.adapt(Color(0x40000000)),
         borderRadius: BorderRadius.circular(9),
-        border: Border.all(color: KromiaPalette.adapt(Color(0x1AFFFFFF))),
+        border: Border.all(color: ArsirPalette.adapt(Color(0x1AFFFFFF))),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -255,7 +255,7 @@ class _AttributionCard extends StatelessWidget {
           Text(
             line.isEmpty ? attribution.kind : line,
             style: TextStyle(
-              color: KromiaPalette.adapt(Color(0xFFE2E8F0)),
+              color: ArsirPalette.adapt(Color(0xFFE2E8F0)),
               fontSize: 11.5,
               fontWeight: FontWeight.w600,
               height: 1.3,
@@ -267,7 +267,7 @@ class _AttributionCard extends StatelessWidget {
             Text(
               'Source: ${attribution.sourceUrl}',
               style: TextStyle(
-                color: KromiaPalette.adapt(Color(0xFF94A3B8)),
+                color: ArsirPalette.adapt(Color(0xFF94A3B8)),
                 fontSize: 10,
                 height: 1.3,
                 fontFamily: 'JetBrains Mono',
@@ -279,7 +279,7 @@ class _AttributionCard extends StatelessWidget {
             Text(
               'License: ${attribution.licenseUrl}',
               style: TextStyle(
-                color: KromiaPalette.adapt(Color(0xFF94A3B8)),
+                color: ArsirPalette.adapt(Color(0xFF94A3B8)),
                 fontSize: 10,
                 height: 1.3,
                 fontFamily: 'JetBrains Mono',
@@ -302,7 +302,7 @@ class _BodyText extends StatelessWidget {
     return Text(
       text,
       style: TextStyle(
-        color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
+        color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
         fontSize: 11.5,
         height: 1.45,
         fontFamily: 'Plus Jakarta Sans',
@@ -327,7 +327,7 @@ class _Bullet extends StatelessWidget {
           child: Icon(
             LucideIcons.dot,
             size: 12,
-            color: KromiaPalette.adapt(Color(0xFF7DA2FF)),
+            color: ArsirPalette.adapt(Color(0xFF7DA2FF)),
           ),
         ),
         SizedBox(width: 5),
@@ -335,7 +335,7 @@ class _Bullet extends StatelessWidget {
           child: Text.rich(
             TextSpan(
               style: TextStyle(
-                color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
+                color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
                 fontSize: 11.5,
                 height: 1.45,
                 fontFamily: 'Plus Jakarta Sans',
@@ -345,7 +345,7 @@ class _Bullet extends StatelessWidget {
                   text: '$label: ',
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
-                    color: KromiaPalette.adapt(Color(0xFFE2E8F0)),
+                    color: ArsirPalette.adapt(Color(0xFFE2E8F0)),
                   ),
                 ),
                 TextSpan(text: text),

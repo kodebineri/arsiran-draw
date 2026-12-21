@@ -82,16 +82,16 @@ class _TextEditDialogState extends State<_TextEditDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: KromiaPalette.dialogSurface,
+      backgroundColor: ArsirPalette.dialogSurface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
+        side: BorderSide(color: ArsirPalette.adapt(Color(0x1FFFFFFF))),
       ),
       title: Text(
         widget.title,
         style: TextStyle(
-          color: KromiaPalette.white,
+          color: ArsirPalette.white,
           fontSize: 17,
           fontWeight: FontWeight.w600,
           fontFamily: 'Plus Jakarta Sans',
@@ -105,21 +105,21 @@ class _TextEditDialogState extends State<_TextEditDialog> {
           maxLines: null,
           minLines: 3,
           style: TextStyle(
-            color: KromiaPalette.white,
+            color: ArsirPalette.white,
             fontFamily: 'Plus Jakarta Sans',
           ),
           decoration: InputDecoration(
             hintText: widget.hint,
-            hintStyle: TextStyle(color: KromiaPalette.adapt(Color(0xFF64748B))),
+            hintStyle: TextStyle(color: ArsirPalette.adapt(Color(0xFF64748B))),
             filled: true,
-            fillColor: KromiaPalette.adapt(Color(0x4D000000)),
+            fillColor: ArsirPalette.adapt(Color(0x4D000000)),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: KromiaPalette.adapt(Color(0x26FFFFFF))),
+              borderSide: BorderSide(color: ArsirPalette.adapt(Color(0x26FFFFFF))),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: KromiaPalette.adapt(Color(0xFF4F7DF3))),
+              borderSide: BorderSide(color: ArsirPalette.adapt(Color(0xFF4F7DF3))),
             ),
           ),
         ),
@@ -128,7 +128,7 @@ class _TextEditDialogState extends State<_TextEditDialog> {
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           style: TextButton.styleFrom(
-            foregroundColor: KromiaPalette.adapt(Color(0xFF94A3B8)),
+            foregroundColor: ArsirPalette.adapt(Color(0xFF94A3B8)),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
@@ -138,8 +138,8 @@ class _TextEditDialogState extends State<_TextEditDialog> {
         FilledButton(
           onPressed: () => Navigator.of(context).pop(_controller.text),
           style: FilledButton.styleFrom(
-            backgroundColor: KromiaPalette.adapt(Color(0xFF4F7DF3)),
-            foregroundColor: KromiaPalette.onAccent,
+            backgroundColor: ArsirPalette.adapt(Color(0xFF4F7DF3)),
+            foregroundColor: ArsirPalette.onAccent,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),

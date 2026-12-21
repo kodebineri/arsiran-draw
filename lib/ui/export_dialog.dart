@@ -83,7 +83,7 @@ class _ExportDialogState extends State<_ExportDialog> {
 
     String summary;
     if (_format == ExportFormat.json) {
-      summary = 'Kromia project data · layers, objects, styles, and templates';
+      summary = 'Arsir Draw project data · layers, objects, styles, and templates';
     } else if (_format == ExportFormat.pdf) {
       summary =
           'Page $physical · embedded raster ${dims.width} × ${dims.height} px';
@@ -97,16 +97,16 @@ class _ExportDialogState extends State<_ExportDialog> {
     }
 
     return AlertDialog(
-      backgroundColor: KromiaPalette.dialogSurface,
+      backgroundColor: ArsirPalette.dialogSurface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
+        side: BorderSide(color: ArsirPalette.adapt(Color(0x1FFFFFFF))),
       ),
       title: Text(
         'Export Artwork',
         style: TextStyle(
-          color: KromiaPalette.white,
+          color: ArsirPalette.white,
           fontSize: 16,
           fontWeight: FontWeight.w600,
           fontFamily: 'Plus Jakarta Sans',
@@ -125,9 +125,9 @@ class _ExportDialogState extends State<_ExportDialog> {
                   vertical: 10,
                 ),
                 decoration: BoxDecoration(
-                  color: KromiaPalette.adapt(Color(0x40000000)),
+                  color: ArsirPalette.adapt(Color(0x40000000)),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: KromiaPalette.adapt(Color(0x14FFFFFF))),
+                  border: Border.all(color: ArsirPalette.adapt(Color(0x14FFFFFF))),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -139,7 +139,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: KromiaPalette.white,
+                        color: ArsirPalette.white,
                         fontFamily: 'Plus Jakarta Sans',
                       ),
                     ),
@@ -148,7 +148,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                       '$physical · project ${sanitizeDpi(artboard.dpi).round()} DPI',
                       style: TextStyle(
                         fontSize: 11.5,
-                        color: KromiaPalette.adapt(Color(0xFF94A3B8)),
+                        color: ArsirPalette.adapt(Color(0xFF94A3B8)),
                         fontFamily: 'JetBrains Mono',
                       ),
                     ),
@@ -161,7 +161,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
+                  color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
@@ -229,7 +229,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
+                          color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
                           fontFamily: 'Plus Jakarta Sans',
                         ),
                       ),
@@ -246,19 +246,19 @@ class _ExportDialogState extends State<_ExportDialog> {
                         style: TextStyle(
                           fontSize: 12.5,
                           color: _parsedDpi == null
-                              ? KromiaPalette.adapt(Color(0xFFFDA4AF))
-                              : KromiaPalette.white,
+                              ? ArsirPalette.adapt(Color(0xFFFDA4AF))
+                              : ArsirPalette.white,
                           fontFamily: 'JetBrains Mono',
                         ),
                         decoration: InputDecoration(
                           suffixText: 'DPI',
                           suffixStyle: TextStyle(
                             fontSize: 10.5,
-                            color: KromiaPalette.adapt(Color(0xFF94A3B8)),
+                            color: ArsirPalette.adapt(Color(0xFF94A3B8)),
                             fontFamily: 'JetBrains Mono',
                           ),
                           filled: true,
-                          fillColor: KromiaPalette.adapt(Color(0x4D000000)),
+                          fillColor: ArsirPalette.adapt(Color(0x4D000000)),
                           contentPadding: EdgeInsets.symmetric(
                             horizontal: 10,
                             vertical: 8,
@@ -267,16 +267,16 @@ class _ExportDialogState extends State<_ExportDialog> {
                             borderRadius: BorderRadius.circular(10),
                             borderSide: BorderSide(
                               color: _parsedDpi == null
-                                  ? KromiaPalette.adapt(Color(0xAAFB7185))
-                                  : KromiaPalette.adapt(Color(0x1FFFFFFF)),
+                                  ? ArsirPalette.adapt(Color(0xAAFB7185))
+                                  : ArsirPalette.adapt(Color(0x1FFFFFFF)),
                             ),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(10),
                             borderSide: BorderSide(
                               color: _parsedDpi == null
-                                  ? KromiaPalette.adapt(Color(0xFFFB7185))
-                                  : KromiaPalette.adapt(Color(0xFF4F7DF3)),
+                                  ? ArsirPalette.adapt(Color(0xFFFB7185))
+                                  : ArsirPalette.adapt(Color(0xFF4F7DF3)),
                             ),
                           ),
                         ),
@@ -300,7 +300,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                       'Enter a DPI between 36 and 2400.',
                       style: TextStyle(
                         fontSize: 11,
-                        color: KromiaPalette.adapt(Color(0xFFFDA4AF)),
+                        color: ArsirPalette.adapt(Color(0xFFFDA4AF)),
                         fontFamily: 'Plus Jakarta Sans',
                       ),
                     ),
@@ -314,7 +314,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                       'Raster dimensions are capped at 8192 px on the longest side.',
                       style: TextStyle(
                         fontSize: 10.5,
-                        color: KromiaPalette.adapt(Color(0xFF64748B)),
+                        color: ArsirPalette.adapt(Color(0xFF64748B)),
                         fontFamily: 'Plus Jakarta Sans',
                       ),
                     ),
@@ -326,16 +326,16 @@ class _ExportDialogState extends State<_ExportDialog> {
                     vertical: 9,
                   ),
                   decoration: BoxDecoration(
-                    color: KromiaPalette.adapt(Color(0x334F7DF3)),
+                    color: ArsirPalette.adapt(Color(0x334F7DF3)),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: KromiaPalette.adapt(Color(0x404F7DF3))),
+                    border: Border.all(color: ArsirPalette.adapt(Color(0x404F7DF3))),
                   ),
                   child: Text(
                     summary,
                     style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w500,
-                      color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
+                      color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
                       fontFamily: 'JetBrains Mono',
                     ),
                   ),
@@ -347,16 +347,16 @@ class _ExportDialogState extends State<_ExportDialog> {
                     vertical: 9,
                   ),
                   decoration: BoxDecoration(
-                    color: KromiaPalette.adapt(Color(0x334F7DF3)),
+                    color: ArsirPalette.adapt(Color(0x334F7DF3)),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: KromiaPalette.adapt(Color(0x404F7DF3))),
+                    border: Border.all(color: ArsirPalette.adapt(Color(0x404F7DF3))),
                   ),
                   child: Text(
                     summary,
                     style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w500,
-                      color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
+                      color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
                       fontFamily: 'Plus Jakarta Sans',
                     ),
                   ),
@@ -368,9 +368,9 @@ class _ExportDialogState extends State<_ExportDialog> {
                   key: ValueKey('export-attributions'),
                   padding: EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: KromiaPalette.adapt(Color(0x40000000)),
+                    color: ArsirPalette.adapt(Color(0x40000000)),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: KromiaPalette.adapt(Color(0x1AFFFFFF))),
+                    border: Border.all(color: ArsirPalette.adapt(Color(0x1AFFFFFF))),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -380,7 +380,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                           Icon(
                             LucideIcons.fileText,
                             size: 14,
-                            color: KromiaPalette.adapt(Color(0xFF7DA2FF)),
+                            color: ArsirPalette.adapt(Color(0xFF7DA2FF)),
                           ),
                           SizedBox(width: 6),
                           Expanded(
@@ -389,7 +389,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                               style: TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w600,
-                                color: KromiaPalette.adapt(Color(0xFFE2E8F0)),
+                                color: ArsirPalette.adapt(Color(0xFFE2E8F0)),
                                 fontFamily: 'Plus Jakarta Sans',
                               ),
                             ),
@@ -407,7 +407,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                             style: TextStyle(
                               fontSize: 11,
                               height: 1.35,
-                              color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
+                              color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
                               fontFamily: 'Plus Jakarta Sans',
                             ),
                           ),
@@ -418,7 +418,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                         style: TextStyle(
                           fontSize: 10,
                           height: 1.35,
-                          color: KromiaPalette.adapt(Color(0xFF64748B)),
+                          color: ArsirPalette.adapt(Color(0xFF64748B)),
                           fontFamily: 'Plus Jakarta Sans',
                         ),
                       ),
@@ -434,7 +434,7 @@ class _ExportDialogState extends State<_ExportDialog> {
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           style: TextButton.styleFrom(
-            foregroundColor: KromiaPalette.secondaryText,
+            foregroundColor: ArsirPalette.secondaryText,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
@@ -453,9 +453,9 @@ class _ExportDialogState extends State<_ExportDialog> {
                   )
               : null,
           style: OutlinedButton.styleFrom(
-            foregroundColor: KromiaPalette.accent,
-            disabledForegroundColor: KromiaPalette.mutedText,
-            side: BorderSide(color: KromiaPalette.adapt(Color(0x994F7DF3))),
+            foregroundColor: ArsirPalette.accent,
+            disabledForegroundColor: ArsirPalette.mutedText,
+            side: BorderSide(color: ArsirPalette.adapt(Color(0x994F7DF3))),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
@@ -475,10 +475,10 @@ class _ExportDialogState extends State<_ExportDialog> {
                   )
               : null,
           style: FilledButton.styleFrom(
-            backgroundColor: KromiaPalette.accent,
-            foregroundColor: KromiaPalette.onAccent,
-            disabledBackgroundColor: KromiaPalette.adapt(Color(0x334F7DF3)),
-            disabledForegroundColor: KromiaPalette.mutedText,
+            backgroundColor: ArsirPalette.accent,
+            foregroundColor: ArsirPalette.onAccent,
+            disabledBackgroundColor: ArsirPalette.adapt(Color(0x334F7DF3)),
+            disabledForegroundColor: ArsirPalette.mutedText,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
@@ -509,13 +509,13 @@ class _ExportDialogState extends State<_ExportDialog> {
           padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
             color: selected
-                ? KromiaPalette.adapt(Color(0x264F7DF3))
-                : KromiaPalette.adapt(Color(0x40000000)),
+                ? ArsirPalette.adapt(Color(0x264F7DF3))
+                : ArsirPalette.adapt(Color(0x40000000)),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: selected
-                  ? KromiaPalette.adapt(Color(0xAA4F7DF3))
-                  : KromiaPalette.adapt(Color(0x1FFFFFFF)),
+                  ? ArsirPalette.adapt(Color(0xAA4F7DF3))
+                  : ArsirPalette.adapt(Color(0x1FFFFFFF)),
             ),
           ),
           child: Row(
@@ -525,16 +525,16 @@ class _ExportDialogState extends State<_ExportDialog> {
                 height: 32,
                 decoration: BoxDecoration(
                   color: selected
-                      ? KromiaPalette.adapt(Color(0x334F7DF3))
-                      : KromiaPalette.adapt(Color(0x14FFFFFF)),
+                      ? ArsirPalette.adapt(Color(0x334F7DF3))
+                      : ArsirPalette.adapt(Color(0x14FFFFFF)),
                   borderRadius: BorderRadius.circular(9),
                 ),
                 child: Icon(
                   icon,
                   size: 16,
                   color: selected
-                      ? KromiaPalette.adapt(Color(0xFF7DA2FF))
-                      : KromiaPalette.adapt(Color(0xFFCBD5E1)),
+                      ? ArsirPalette.adapt(Color(0xFF7DA2FF))
+                      : ArsirPalette.adapt(Color(0xFFCBD5E1)),
                 ),
               ),
               SizedBox(width: 9),
@@ -549,8 +549,8 @@ class _ExportDialogState extends State<_ExportDialog> {
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
                         color: selected
-                            ? KromiaPalette.white
-                            : KromiaPalette.adapt(Color(0xFFE2E8F0)),
+                            ? ArsirPalette.white
+                            : ArsirPalette.adapt(Color(0xFFE2E8F0)),
                         fontFamily: 'Plus Jakarta Sans',
                       ),
                     ),
@@ -562,7 +562,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                       style: TextStyle(
                         fontSize: 10,
                         height: 1.2,
-                        color: KromiaPalette.adapt(Color(0xFF94A3B8)),
+                        color: ArsirPalette.adapt(Color(0xFF94A3B8)),
                         fontFamily: 'Plus Jakarta Sans',
                       ),
                     ),
@@ -573,7 +573,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                 Icon(
                   LucideIcons.check,
                   size: 14,
-                  color: KromiaPalette.adapt(Color(0xFF7DA2FF)),
+                  color: ArsirPalette.adapt(Color(0xFF7DA2FF)),
                 ),
             ],
           ),
@@ -592,7 +592,7 @@ class _ExportDialogState extends State<_ExportDialog> {
         padding: EdgeInsets.symmetric(horizontal: 11),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? KromiaPalette.adapt(Color(0xFF4F7DF3)) : KromiaPalette.adapt(Color(0x14FFFFFF)),
+          color: selected ? ArsirPalette.adapt(Color(0xFF4F7DF3)) : ArsirPalette.adapt(Color(0x14FFFFFF)),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Text(
@@ -600,7 +600,7 @@ class _ExportDialogState extends State<_ExportDialog> {
           style: TextStyle(
             fontSize: 11.5,
             fontWeight: FontWeight.w600,
-            color: selected ? KromiaPalette.onAccent : KromiaPalette.adapt(Color(0xFFCBD5E1)),
+            color: selected ? ArsirPalette.onAccent : ArsirPalette.adapt(Color(0xFFCBD5E1)),
             fontFamily: 'JetBrains Mono',
           ),
         ),

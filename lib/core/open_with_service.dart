@@ -6,7 +6,7 @@ class OpenWithService {
   const OpenWithService();
 
   static const MethodChannel _channel =
-      MethodChannel('kromia_studio/open_with');
+      MethodChannel('com.kodebineri.arsir.draw/open_with');
 
   Future<List<String>> initialFiles() async {
     try {

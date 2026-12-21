@@ -4,34 +4,34 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kromia_studio/core/boolean_ops.dart';
-import 'package:kromia_studio/core/file_service.dart';
-import 'package:kromia_studio/core/font_manager.dart';
-import 'package:kromia_studio/core/open_with_service.dart';
-import 'package:kromia_studio/core/geometry.dart';
-import 'package:kromia_studio/core/project_store.dart';
-import 'package:kromia_studio/core/renderer.dart';
-import 'package:kromia_studio/core/settings_store.dart';
-import 'package:kromia_studio/core/sample_document.dart';
-import 'package:kromia_studio/core/text_layout.dart';
-import 'package:kromia_studio/core/svg_export.dart';
-import 'package:kromia_studio/core/templates.dart';
-import 'package:kromia_studio/core/toolbar_items.dart';
-import 'package:kromia_studio/core/units.dart';
-import 'package:kromia_studio/main.dart';
-import 'package:kromia_studio/models/vector.dart';
-import 'package:kromia_studio/state/studio_controller.dart';
-import 'package:kromia_studio/ui/app_palette.dart';
-import 'package:kromia_studio/ui/export_dialog.dart';
-import 'package:kromia_studio/ui/font_catalog_dialog.dart';
-import 'package:kromia_studio/ui/glass_surface.dart';
-import 'package:kromia_studio/ui/liquid_glass_background.dart';
-import 'package:kromia_studio/ui/visual_effects.dart';
-import 'package:kromia_studio/ui/inspector_panel.dart' show showColorPickerDialog;
-import 'package:kromia_studio/ui/slider_batch_scope.dart';
-import 'package:kromia_studio/ui/studio_canvas.dart';
-import 'package:kromia_studio/ui/studio_screen.dart';
-import 'package:kromia_studio/ui/touch_pulse.dart';
+import 'package:arsir_draw/core/boolean_ops.dart';
+import 'package:arsir_draw/core/file_service.dart';
+import 'package:arsir_draw/core/font_manager.dart';
+import 'package:arsir_draw/core/open_with_service.dart';
+import 'package:arsir_draw/core/geometry.dart';
+import 'package:arsir_draw/core/project_store.dart';
+import 'package:arsir_draw/core/renderer.dart';
+import 'package:arsir_draw/core/settings_store.dart';
+import 'package:arsir_draw/core/sample_document.dart';
+import 'package:arsir_draw/core/text_layout.dart';
+import 'package:arsir_draw/core/svg_export.dart';
+import 'package:arsir_draw/core/templates.dart';
+import 'package:arsir_draw/core/toolbar_items.dart';
+import 'package:arsir_draw/core/units.dart';
+import 'package:arsir_draw/main.dart';
+import 'package:arsir_draw/models/vector.dart';
+import 'package:arsir_draw/state/studio_controller.dart';
+import 'package:arsir_draw/ui/app_palette.dart';
+import 'package:arsir_draw/ui/export_dialog.dart';
+import 'package:arsir_draw/ui/font_catalog_dialog.dart';
+import 'package:arsir_draw/ui/glass_surface.dart';
+import 'package:arsir_draw/ui/liquid_glass_background.dart';
+import 'package:arsir_draw/ui/visual_effects.dart';
+import 'package:arsir_draw/ui/inspector_panel.dart' show showColorPickerDialog;
+import 'package:arsir_draw/ui/slider_batch_scope.dart';
+import 'package:arsir_draw/ui/studio_canvas.dart';
+import 'package:arsir_draw/ui/studio_screen.dart';
+import 'package:arsir_draw/ui/touch_pulse.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _MemoryProjectStore extends ProjectStore {
@@ -414,10 +414,10 @@ void main() {
 
     final controller = StudioController(store: _MemoryProjectStore());
     await controller.init();
-    await tester.pumpWidget(KromiaApp(controller: controller));
+    await tester.pumpWidget(ArsirApp(controller: controller));
     await tester.pumpAndSettle();
 
-    expect(find.text('Welcome to Kromia Studio'), findsOneWidget);
+    expect(find.text('Welcome to Arsir Draw'), findsOneWidget);
     expect(find.text('Bauhaus Poster'), findsWidgets);
     expect(find.byKey(const ValueKey('welcome-privacy-button')), findsNothing);
     expect(find.byKey(const ValueKey('welcome-settings-button')), findsOneWidget);
@@ -469,7 +469,7 @@ void main() {
     addTearDown(controller.dispose);
     await controller.init();
     await tester.pumpWidget(
-      KromiaApp(controller: controller, openWithService: openWith),
+      ArsirApp(controller: controller, openWithService: openWith),
     );
     await tester.pumpAndSettle();
     expect(controller.showWelcome, isFalse);
@@ -498,9 +498,9 @@ void main() {
       settingsStore: settingsStore,
     );
     addTearDown(controller.dispose);
-    addTearDown(() => KromiaVisualEffects.setEnabled(true));
+    addTearDown(() => ArsirVisualEffects.setEnabled(true));
     await controller.init();
-    await tester.pumpWidget(KromiaApp(controller: controller));
+    await tester.pumpWidget(ArsirApp(controller: controller));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('welcome-settings-button')));
@@ -543,8 +543,8 @@ void main() {
       tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
       ThemeMode.dark,
     );
-    expect(KromiaPalette.isLiquid, isTrue);
-    expect(KromiaPalette.isDark, isTrue);
+    expect(ArsirPalette.isLiquid, isTrue);
+    expect(ArsirPalette.isDark, isTrue);
     expect(find.byType(LiquidGlassBackground), findsWidgets);
     await tapSetting('settings-theme-liquidLight');
     expect(controller.settings.theme, AppThemePreference.liquidLight);
@@ -552,8 +552,8 @@ void main() {
       tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
       ThemeMode.light,
     );
-    expect(KromiaPalette.isLiquid, isTrue);
-    expect(KromiaPalette.isDark, isFalse);
+    expect(ArsirPalette.isLiquid, isTrue);
+    expect(ArsirPalette.isDark, isFalse);
     expect(find.byType(BackdropFilter), findsWidgets);
     await tapSetting('settings-theme-dark');
     expect(
@@ -565,14 +565,14 @@ void main() {
     expect(controller.settings.accentColor, '#F97316');
     expect(settingsStore.settings.accentColor, '#F97316');
     expect(
-      KromiaPalette.accent.toARGB32(),
+      ArsirPalette.accent.toARGB32(),
       const Color(0xFFF97316).toARGB32(),
     );
     await tapSetting('settings-accent-default');
     expect(controller.settings.accentColor, isNull);
     expect(settingsStore.settings.accentColor, isNull);
     expect(
-      KromiaPalette.accent.toARGB32(),
+      ArsirPalette.accent.toARGB32(),
       const Color(0xFF4F7DF3).toARGB32(),
     );
     await tapSetting('settings-accent-custom');
@@ -583,7 +583,7 @@ void main() {
     await tapSetting('settings-visual-effects');
     expect(controller.settings.visualEffects, isFalse);
     expect(settingsStore.settings.visualEffects, isFalse);
-    expect(KromiaVisualEffects.enabled, isFalse);
+    expect(ArsirVisualEffects.enabled, isFalse);
     expect(
       find.byKey(const ValueKey('settings-visual-effects-status')),
       findsOneWidget,
@@ -591,7 +591,7 @@ void main() {
     await tapSetting('settings-visual-effects');
     expect(controller.settings.visualEffects, isTrue);
     expect(settingsStore.settings.visualEffects, isTrue);
-    expect(KromiaVisualEffects.enabled, isTrue);
+    expect(ArsirVisualEffects.enabled, isTrue);
 
     await tapSetting('settings-privacy-tile');
     expect(find.byKey(const ValueKey('privacy-dialog')), findsOneWidget);
@@ -721,7 +721,7 @@ void main() {
       settingsStore: settingsStore,
     );
     addTearDown(controller.dispose);
-    addTearDown(() => KromiaVisualEffects.setEnabled(true));
+    addTearDown(() => ArsirVisualEffects.setEnabled(true));
     await controller.init();
     await controller.createCustomProject(
       name: 'Grid And Reset Settings Test',
@@ -1319,12 +1319,12 @@ void main() {
       of: find.byType(AlertDialog),
       matching: find.byType(TextField),
     );
-    await tester.enterText(textField, 'Hello Kromia');
+    await tester.enterText(textField, 'Hello Arsir');
     await tester.tap(find.text('Apply'));
     await tester.pumpAndSettle();
 
     final inserted = controller.doc.objects.whereType<TextObject>().single;
-    expect(inserted.content, 'Hello Kromia');
+    expect(inserted.content, 'Hello Arsir');
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 2));
   });
@@ -1900,7 +1900,7 @@ void main() {
     final controller = StudioController(store: _MemoryProjectStore());
     addTearDown(controller.dispose);
     await controller.init();
-    await tester.pumpWidget(KromiaApp(controller: controller));
+    await tester.pumpWidget(ArsirApp(controller: controller));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
 
@@ -1935,7 +1935,7 @@ void main() {
     final controller = StudioController(store: _MemoryProjectStore());
     addTearDown(controller.dispose);
     await controller.init();
-    await tester.pumpWidget(KromiaApp(controller: controller));
+    await tester.pumpWidget(ArsirApp(controller: controller));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Custom Canvas').first);
@@ -1976,7 +1976,7 @@ void main() {
     final controller = StudioController(store: _MemoryProjectStore());
     addTearDown(controller.dispose);
     await controller.init();
-    await tester.pumpWidget(KromiaApp(controller: controller));
+    await tester.pumpWidget(ArsirApp(controller: controller));
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.text('Custom Canvas').first);
@@ -2026,7 +2026,7 @@ void main() {
     final controller = StudioController(store: _MemoryProjectStore());
     addTearDown(controller.dispose);
     await controller.init();
-    await tester.pumpWidget(KromiaApp(controller: controller));
+    await tester.pumpWidget(ArsirApp(controller: controller));
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.text('Custom Canvas').first);
@@ -2075,7 +2075,7 @@ void main() {
     final controller = StudioController(store: _MemoryProjectStore());
     addTearDown(controller.dispose);
     await controller.init();
-    await tester.pumpWidget(KromiaApp(controller: controller));
+    await tester.pumpWidget(ArsirApp(controller: controller));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Custom Canvas').first);
@@ -3539,12 +3539,12 @@ void main() {
   testWidgets('liquid glass surfaces blur the aurora backdrop',
       (tester) async {
     addTearDown(() {
-      KromiaPalette.setThemePreference(AppThemePreference.system);
-      KromiaPalette.setBrightness(Brightness.dark);
-      KromiaVisualEffects.setEnabled(true);
+      ArsirPalette.setThemePreference(AppThemePreference.system);
+      ArsirPalette.setBrightness(Brightness.dark);
+      ArsirVisualEffects.setEnabled(true);
     });
-    KromiaPalette.setThemePreference(AppThemePreference.liquidLight);
-    KromiaPalette.setBrightness(Brightness.light);
+    ArsirPalette.setThemePreference(AppThemePreference.liquidLight);
+    ArsirPalette.setBrightness(Brightness.light);
     Widget buildTree() => MaterialApp(
       theme: ThemeData(brightness: Brightness.light),
       home: Scaffold(
@@ -3570,14 +3570,14 @@ void main() {
     expect(find.text('Frosted Glass'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    KromiaVisualEffects.setEnabled(false);
+    ArsirVisualEffects.setEnabled(false);
     await tester.pumpWidget(buildTree());
     await tester.pumpAndSettle();
     expect(find.byType(BackdropFilter), findsNothing);
     expect(find.text('Frosted Glass'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    KromiaVisualEffects.setEnabled(true);
+    ArsirVisualEffects.setEnabled(true);
     await tester.pumpWidget(buildTree());
     await tester.pumpAndSettle();
     expect(find.byType(BackdropFilter), findsOneWidget);
@@ -3586,16 +3586,16 @@ void main() {
   testWidgets('export dialog stays readable in liquid glass themes',
       (tester) async {
     addTearDown(() {
-      KromiaPalette.setThemePreference(AppThemePreference.system);
-      KromiaPalette.setBrightness(Brightness.dark);
+      ArsirPalette.setThemePreference(AppThemePreference.system);
+      ArsirPalette.setBrightness(Brightness.dark);
     });
     for (final preference in [
       AppThemePreference.liquidDark,
       AppThemePreference.liquidLight,
     ]) {
       final dark = preference == AppThemePreference.liquidDark;
-      KromiaPalette.setThemePreference(preference);
-      KromiaPalette.setBrightness(
+      ArsirPalette.setThemePreference(preference);
+      ArsirPalette.setBrightness(
         dark ? Brightness.dark : Brightness.light,
       );
       await tester.pumpWidget(
@@ -3623,7 +3623,7 @@ void main() {
 
       final dialog = tester.widget<AlertDialog>(find.byType(AlertDialog));
       final surface = dialog.backgroundColor!;
-      expect(surface.toARGB32(), KromiaPalette.dialogSurface.toARGB32());
+      expect(surface.toARGB32(), ArsirPalette.dialogSurface.toARGB32());
       expect((surface.toARGB32() >> 24) & 0xFF, greaterThanOrEqualTo(0xF0));
 
       final confirm = tester.widget<FilledButton>(
@@ -3632,17 +3632,17 @@ void main() {
       final confirmStyle = confirm.style!;
       expect(
         confirmStyle.backgroundColor?.resolve(<WidgetState>{}),
-        KromiaPalette.accent,
+        ArsirPalette.accent,
       );
       expect(
         confirmStyle.foregroundColor?.resolve(<WidgetState>{}),
-        KromiaPalette.onAccent,
+        ArsirPalette.onAccent,
       );
       if (dark) {
         // Bright cyan accent needs a dark label rather than white.
-        expect(KromiaPalette.onAccent, const Color(0xFF061425));
+        expect(ArsirPalette.onAccent, const Color(0xFF061425));
       } else {
-        expect(KromiaPalette.onAccent, const Color(0xFFFFFFFF));
+        expect(ArsirPalette.onAccent, const Color(0xFFFFFFFF));
       }
 
       await tester.tap(find.text('Cancel'));

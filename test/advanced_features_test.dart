@@ -3,32 +3,32 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
-import 'package:kromia_studio/core/color_palette.dart';
-import 'package:kromia_studio/core/image_trace.dart';
-import 'package:kromia_studio/core/brush_engine.dart';
-import 'package:kromia_studio/core/eps_import.dart';
-import 'package:kromia_studio/core/file_service.dart';
-import 'package:kromia_studio/core/geometry.dart';
-import 'package:kromia_studio/core/group_mask.dart';
-import 'package:kromia_studio/core/html_export.dart';
-import 'package:kromia_studio/core/import_types.dart';
-import 'package:kromia_studio/core/project_store.dart';
-import 'package:kromia_studio/core/sample_document.dart';
-import 'package:kromia_studio/core/settings_store.dart';
-import 'package:kromia_studio/core/snapping.dart';
-import 'package:kromia_studio/core/svg_export.dart';
-import 'package:kromia_studio/core/svg_import.dart';
-import 'package:kromia_studio/core/text_layout.dart';
-import 'package:kromia_studio/core/toolbar_items.dart';
-import 'package:kromia_studio/core/units.dart';
-import 'package:kromia_studio/models/vector.dart';
-import 'package:kromia_studio/state/studio_controller.dart';
-import 'package:kromia_studio/ui/app_palette.dart';
-import 'package:kromia_studio/ui/privacy_dialog.dart';
-import 'package:kromia_studio/ui/spiral_icon.dart';
-import 'package:kromia_studio/ui/studio_canvas.dart';
-import 'package:kromia_studio/ui/transform_panel.dart';
-import 'package:kromia_studio/ui/studio_screen.dart';
+import 'package:arsir_draw/core/color_palette.dart';
+import 'package:arsir_draw/core/image_trace.dart';
+import 'package:arsir_draw/core/brush_engine.dart';
+import 'package:arsir_draw/core/eps_import.dart';
+import 'package:arsir_draw/core/file_service.dart';
+import 'package:arsir_draw/core/geometry.dart';
+import 'package:arsir_draw/core/group_mask.dart';
+import 'package:arsir_draw/core/html_export.dart';
+import 'package:arsir_draw/core/import_types.dart';
+import 'package:arsir_draw/core/project_store.dart';
+import 'package:arsir_draw/core/sample_document.dart';
+import 'package:arsir_draw/core/settings_store.dart';
+import 'package:arsir_draw/core/snapping.dart';
+import 'package:arsir_draw/core/svg_export.dart';
+import 'package:arsir_draw/core/svg_import.dart';
+import 'package:arsir_draw/core/text_layout.dart';
+import 'package:arsir_draw/core/toolbar_items.dart';
+import 'package:arsir_draw/core/units.dart';
+import 'package:arsir_draw/models/vector.dart';
+import 'package:arsir_draw/state/studio_controller.dart';
+import 'package:arsir_draw/ui/app_palette.dart';
+import 'package:arsir_draw/ui/privacy_dialog.dart';
+import 'package:arsir_draw/ui/spiral_icon.dart';
+import 'package:arsir_draw/ui/studio_canvas.dart';
+import 'package:arsir_draw/ui/transform_panel.dart';
+import 'package:arsir_draw/ui/studio_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _MemoryProjectStore extends ProjectStore {
@@ -714,7 +714,7 @@ void main() {
     expect(html, contains('<style>'));
     expect(html, contains('--artboard-w: 800px;'));
     expect(html, contains('--artboard-h: 400px;'));
-    expect(html, contains('.kromia-artboard'));
+    expect(html, contains('.arsir-artboard'));
     expect(html, contains('.k-o-html-rect {'));
     expect(html, contains('fill: #f97316;'));
     expect(html, contains('stroke: #0f172a;'));
@@ -724,7 +724,7 @@ void main() {
     expect(html, contains('font-family:'));
     expect(html, contains('Hello HTML'));
     expect(html, contains('<g class="k-l-'));
-    expect(html, contains('<main class="kromia-artboard"'));
+    expect(html, contains('<main class="arsir-artboard"'));
     expect(html, isNot(contains('fill="#F97316"')));
   });
 
@@ -1012,7 +1012,7 @@ void main() {
     expect(find.text('Privacy & Network'), findsOneWidget);
     expect(find.byKey(const ValueKey('privacy-local-storage')), findsOneWidget);
     expect(find.byKey(const ValueKey('privacy-network-disclosure')), findsOneWidget);
-    expect(find.textContaining('kromia_projects.json'), findsWidgets);
+    expect(find.textContaining('arsir_projects.json'), findsWidgets);
     expect(find.textContaining('Iconify'), findsWidgets);
     expect(find.textContaining('Openverse'), findsWidgets);
     expect(find.textContaining('Picsum'), findsWidgets);
@@ -1573,53 +1573,53 @@ binary-private-data''';
 
   test('custom accent recolors legacy accent literals and adapts per theme', () {
     addTearDown(() {
-      KromiaPalette.setThemePreference(AppThemePreference.system);
-      KromiaPalette.setBrightness(Brightness.dark);
-      KromiaPalette.setAccentHex(null);
+      ArsirPalette.setThemePreference(AppThemePreference.system);
+      ArsirPalette.setBrightness(Brightness.dark);
+      ArsirPalette.setAccentHex(null);
     });
-    KromiaPalette.setThemePreference(AppThemePreference.dark);
-    KromiaPalette.setBrightness(Brightness.dark);
-    KromiaPalette.setAccentHex('#F97316');
-    expect(KromiaPalette.hasCustomAccent, isTrue);
+    ArsirPalette.setThemePreference(AppThemePreference.dark);
+    ArsirPalette.setBrightness(Brightness.dark);
+    ArsirPalette.setAccentHex('#F97316');
+    expect(ArsirPalette.hasCustomAccent, isTrue);
     expect(
-      KromiaPalette.accent.toARGB32(),
+      ArsirPalette.accent.toARGB32(),
       const Color(0xFFF97316).toARGB32(),
     );
     expect(
-      KromiaPalette.adapt(const Color(0xFF4F7DF3)).toARGB32(),
+      ArsirPalette.adapt(const Color(0xFF4F7DF3)).toARGB32(),
       const Color(0xFFF97316).toARGB32(),
     );
     expect(
-      KromiaPalette.adapt(const Color(0x334F7DF3)).toARGB32(),
+      ArsirPalette.adapt(const Color(0x334F7DF3)).toARGB32(),
       const Color(0x33F97316).toARGB32(),
     );
     expect(
-      KromiaPalette.accentSoft.toARGB32(),
+      ArsirPalette.accentSoft.toARGB32(),
       isNot(const Color(0xFF7DA2FF).toARGB32()),
     );
     expect(
-      KromiaPalette.adapt(const Color(0xFF7DA2FF)).toARGB32(),
-      KromiaPalette.accentSoft.toARGB32(),
+      ArsirPalette.adapt(const Color(0xFF7DA2FF)).toARGB32(),
+      ArsirPalette.accentSoft.toARGB32(),
     );
     expect(
-      KromiaPalette.onAccent.toARGB32(),
+      ArsirPalette.onAccent.toARGB32(),
       const Color(0xFF061425).toARGB32(),
     );
 
-    KromiaPalette.setThemePreference(AppThemePreference.light);
-    KromiaPalette.setBrightness(Brightness.light);
+    ArsirPalette.setThemePreference(AppThemePreference.light);
+    ArsirPalette.setBrightness(Brightness.light);
     expect(
-      KromiaPalette.accent.toARGB32(),
+      ArsirPalette.accent.toARGB32(),
       const Color(0xFFF97316).toARGB32(),
     );
     expect(
-      KromiaPalette.adapt(const Color(0x334F7DF3)).toARGB32(),
+      ArsirPalette.adapt(const Color(0x334F7DF3)).toARGB32(),
       const Color(0x33F97316).toARGB32(),
     );
 
-    KromiaPalette.setThemePreference(AppThemePreference.liquidDark);
-    KromiaPalette.setBrightness(Brightness.dark);
-    final liquidDarkAccent = KromiaPalette.accent;
+    ArsirPalette.setThemePreference(AppThemePreference.liquidDark);
+    ArsirPalette.setBrightness(Brightness.dark);
+    final liquidDarkAccent = ArsirPalette.accent;
     expect(
       liquidDarkAccent.toARGB32(),
       isNot(const Color(0xFFF97316).toARGB32()),
@@ -1627,51 +1627,51 @@ binary-private-data''';
     expect(liquidDarkAccent.computeLuminance(), greaterThan(0.3));
 
     // The built-in default hex resets to theme-native accent mapping.
-    KromiaPalette.setAccentHex('#4F7DF3');
-    expect(KromiaPalette.hasCustomAccent, isFalse);
+    ArsirPalette.setAccentHex('#4F7DF3');
+    expect(ArsirPalette.hasCustomAccent, isFalse);
     expect(
-      KromiaPalette.accent.toARGB32(),
+      ArsirPalette.accent.toARGB32(),
       const Color(0xFF5CC8FF).toARGB32(),
     );
   });
 
   test('liquid glass palettes use frosted translucent surfaces and accents', () {
     addTearDown(() {
-      KromiaPalette.setThemePreference(AppThemePreference.system);
-      KromiaPalette.setBrightness(Brightness.dark);
+      ArsirPalette.setThemePreference(AppThemePreference.system);
+      ArsirPalette.setBrightness(Brightness.dark);
     });
-    KromiaPalette.setThemePreference(AppThemePreference.liquidDark);
-    KromiaPalette.setBrightness(Brightness.dark);
-    final darkPanel = KromiaPalette.adapt(const Color(0xFF191C23));
-    final darkPage = KromiaPalette.adapt(const Color(0xFF111317));
+    ArsirPalette.setThemePreference(AppThemePreference.liquidDark);
+    ArsirPalette.setBrightness(Brightness.dark);
+    final darkPanel = ArsirPalette.adapt(const Color(0xFF191C23));
+    final darkPage = ArsirPalette.adapt(const Color(0xFF111317));
     expect((darkPanel.toARGB32() >> 24) & 0xFF, lessThan(255));
     expect((darkPage.toARGB32() >> 24) & 0xFF, lessThan(255));
     expect(
-      KromiaPalette.adapt(const Color(0xFF4F7DF3)).toARGB32(),
+      ArsirPalette.adapt(const Color(0xFF4F7DF3)).toARGB32(),
       isNot(const Color(0xFF4F7DF3).toARGB32()),
     );
-    expect(KromiaPalette.isLiquid, isTrue);
-    expect(KromiaPalette.isDark, isTrue);
-    final darkDialog = KromiaPalette.dialogSurface;
+    expect(ArsirPalette.isLiquid, isTrue);
+    expect(ArsirPalette.isDark, isTrue);
+    final darkDialog = ArsirPalette.dialogSurface;
     expect((darkDialog.toARGB32() >> 24) & 0xFF, greaterThanOrEqualTo(0xF0));
-    expect(KromiaPalette.onAccent, const Color(0xFF061425));
+    expect(ArsirPalette.onAccent, const Color(0xFF061425));
 
-    KromiaPalette.setThemePreference(AppThemePreference.liquidLight);
-    KromiaPalette.setBrightness(Brightness.light);
-    final lightPanel = KromiaPalette.adapt(const Color(0xFF191C23));
-    final lightPage = KromiaPalette.adapt(const Color(0xFF111317));
+    ArsirPalette.setThemePreference(AppThemePreference.liquidLight);
+    ArsirPalette.setBrightness(Brightness.light);
+    final lightPanel = ArsirPalette.adapt(const Color(0xFF191C23));
+    final lightPage = ArsirPalette.adapt(const Color(0xFF111317));
     expect((lightPanel.toARGB32() >> 24) & 0xFF, lessThan(255));
     expect((lightPage.toARGB32() >> 24) & 0xFF, lessThan(255));
     // Light glass panes must stay translucent enough to pick up aurora color.
     expect((lightPanel.toARGB32() >> 24) & 0xFF, lessThanOrEqualTo(0xB0));
     expect((lightPage.toARGB32() >> 24) & 0xFF, lessThanOrEqualTo(0x30));
-    final lightFloating = KromiaPalette.adapt(const Color(0xF2191C23));
+    final lightFloating = ArsirPalette.adapt(const Color(0xF2191C23));
     expect((lightFloating.toARGB32() >> 24) & 0xFF, lessThanOrEqualTo(0xC0));
-    final lightDialog = KromiaPalette.dialogSurface;
+    final lightDialog = ArsirPalette.dialogSurface;
     expect((lightDialog.toARGB32() >> 24) & 0xFF, greaterThanOrEqualTo(0xF0));
-    expect(KromiaPalette.onAccent, const Color(0xFFFFFFFF));
-    expect(KromiaPalette.isLiquid, isTrue);
-    expect(KromiaPalette.isDark, isFalse);
+    expect(ArsirPalette.onAccent, const Color(0xFFFFFFFF));
+    expect(ArsirPalette.isLiquid, isTrue);
+    expect(ArsirPalette.isDark, isFalse);
   });
 
   test('image tracer converts a black square on white into vector paths', () {
@@ -2121,7 +2121,7 @@ binary-private-data''';
       textMode: TextMode.point,
       x: 220,
       y: 180,
-      content: 'Hello Kromia',
+      content: 'Hello Arsir',
       fillColor: '#111827',
       fillOpacity: 1,
       opacity: 1,
@@ -2172,7 +2172,7 @@ binary-private-data''';
 
     final svg = serializeDocumentToSvg(controller.doc);
     expect(svg, contains('<textPath href="#textfollow_path-text"'));
-    expect(svg, contains('Hello Kromia'));
+    expect(svg, contains('Hello Arsir'));
 
     await tester.pump();
     expect(tester.takeException(), isNull);
@@ -2415,7 +2415,7 @@ binary-private-data''';
       textMode: TextMode.point,
       x: 120,
       y: 120,
-      content: 'Kromia',
+      content: 'Arsir',
       fillColor: '#111827',
       fillOpacity: 1,
       opacity: 1,

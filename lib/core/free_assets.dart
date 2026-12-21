@@ -190,7 +190,7 @@ String _wikimediaThumbnailUrl(String svgUrl) {
 }
 
 class FreeAssetService {
-  static const _userAgent = 'KromiaVectorStudio/1.0 (Flutter; Android)';
+  static const _userAgent = 'ArsirDraw/1.0 (Flutter; Android)';
 
   Future<String> _getText(Uri uri) async {
     Object? lastError;

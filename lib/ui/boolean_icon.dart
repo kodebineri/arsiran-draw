@@ -23,7 +23,7 @@ class BooleanIcon extends StatelessWidget {
       size: Size.square(size),
       painter: _BooleanIconPainter(
         op: op,
-        color: color ?? KromiaPalette.accentSoft,
+        color: color ?? ArsirPalette.accentSoft,
       ),
     );
   }

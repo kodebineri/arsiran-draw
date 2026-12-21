@@ -6,7 +6,7 @@ import 'ids.dart';
 import 'text_layout.dart';
 import 'vector_import_result.dart';
 
-/// Converts a (typically monochrome) SVG icon into editable Kromia path
+/// Converts a (typically monochrome) SVG icon into editable Arsir path
 /// objects, scaled to [targetSize] and centered on [center].
 List<VectorObject> svgToVectorObjects(
   String svg, {

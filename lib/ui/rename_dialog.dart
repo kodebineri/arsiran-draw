@@ -59,16 +59,16 @@ class _RenameDialogState extends State<_RenameDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: KromiaPalette.dialogSurface,
+      backgroundColor: ArsirPalette.dialogSurface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
+        side: BorderSide(color: ArsirPalette.adapt(Color(0x1FFFFFFF))),
       ),
       title: Text(
         widget.title,
         style: TextStyle(
-          color: KromiaPalette.white,
+          color: ArsirPalette.white,
           fontSize: 16,
           fontWeight: FontWeight.w600,
           fontFamily: 'Plus Jakarta Sans',
@@ -82,22 +82,22 @@ class _RenameDialogState extends State<_RenameDialog> {
           autofocus: true,
           onSubmitted: (_) => _submit(),
           style: TextStyle(
-            color: KromiaPalette.white,
+            color: ArsirPalette.white,
             fontFamily: 'Plus Jakarta Sans',
             fontSize: 14,
           ),
           decoration: InputDecoration(
             hintText: 'Enter name…',
-            hintStyle: TextStyle(color: KromiaPalette.adapt(Color(0xFF64748B))),
+            hintStyle: TextStyle(color: ArsirPalette.adapt(Color(0xFF64748B))),
             filled: true,
-            fillColor: KromiaPalette.adapt(Color(0x4D000000)),
+            fillColor: ArsirPalette.adapt(Color(0x4D000000)),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: KromiaPalette.adapt(Color(0x26FFFFFF))),
+              borderSide: BorderSide(color: ArsirPalette.adapt(Color(0x26FFFFFF))),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: KromiaPalette.adapt(Color(0xFF4F7DF3))),
+              borderSide: BorderSide(color: ArsirPalette.adapt(Color(0xFF4F7DF3))),
             ),
           ),
         ),
@@ -106,7 +106,7 @@ class _RenameDialogState extends State<_RenameDialog> {
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           style: TextButton.styleFrom(
-            foregroundColor: KromiaPalette.adapt(Color(0xFF94A3B8)),
+            foregroundColor: ArsirPalette.adapt(Color(0xFF94A3B8)),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
@@ -116,8 +116,8 @@ class _RenameDialogState extends State<_RenameDialog> {
         FilledButton(
           onPressed: _submit,
           style: FilledButton.styleFrom(
-            backgroundColor: KromiaPalette.adapt(Color(0xFF4F7DF3)),
-            foregroundColor: KromiaPalette.onAccent,
+            backgroundColor: ArsirPalette.adapt(Color(0xFF4F7DF3)),
+            foregroundColor: ArsirPalette.onAccent,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),

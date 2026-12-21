@@ -4,9 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 /// App-wide toggle for optional GPU-heavy chrome effects. Flutter's base
 /// canvas is always rendered by the platform engine; these flags only control
-/// visual effects that Kromia can skip on low-end devices.
-class KromiaVisualEffects {
-  KromiaVisualEffects._();
+/// visual effects that Arsir can skip on low-end devices.
+class ArsirVisualEffects {
+  ArsirVisualEffects._();
 
   static bool _enabled = true;
 
@@ -31,7 +31,7 @@ class AdaptiveBackdropFilter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!KromiaVisualEffects.enabled || blurSigma <= 0) {
+    if (!ArsirVisualEffects.enabled || blurSigma <= 0) {
       return child;
     }
     return BackdropFilter(

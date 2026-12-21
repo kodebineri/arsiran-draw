@@ -57,7 +57,7 @@ class _TouchPulsePainter extends CustomPainter {
     canvas.drawCircle(
       center,
       maxRadius,
-      Paint()..color = KromiaPalette.adapt(Color(0x1F4F7DF3)),
+      Paint()..color = ArsirPalette.adapt(Color(0x1F4F7DF3)),
     );
 
     // Two staggered expanding rings.
@@ -84,12 +84,12 @@ class _TouchPulsePainter extends CustomPainter {
     canvas.drawCircle(
       center,
       15,
-      Paint()..color = KromiaPalette.adapt(Color(0x334F7DF3)),
+      Paint()..color = ArsirPalette.adapt(Color(0x334F7DF3)),
     );
     canvas.drawCircle(
       center,
       7,
-      Paint()..color = KromiaPalette.adapt(Color(0xFF7DA2FF)),
+      Paint()..color = ArsirPalette.adapt(Color(0xFF7DA2FF)),
     );
     canvas.drawCircle(
       center,
@@ -97,7 +97,7 @@ class _TouchPulsePainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5
-        ..color = KromiaPalette.adapt(Color(0xCCFFFFFF)),
+        ..color = ArsirPalette.adapt(Color(0xCCFFFFFF)),
     );
   }
 

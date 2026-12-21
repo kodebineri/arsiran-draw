@@ -33,11 +33,11 @@ void main() async {
   final controller = StudioController();
   await controller.init();
   await FontManager.instance.init();
-  runApp(KromiaApp(controller: controller));
+  runApp(ArsirApp(controller: controller));
 }
 
-class KromiaApp extends StatefulWidget {
-  const KromiaApp({
+class ArsirApp extends StatefulWidget {
+  const ArsirApp({
     super.key,
     required this.controller,
     this.openWithService,
@@ -47,10 +47,10 @@ class KromiaApp extends StatefulWidget {
   final OpenWithService? openWithService;
 
   @override
-  State<KromiaApp> createState() => _KromiaAppState();
+  State<ArsirApp> createState() => _ArsirAppState();
 }
 
-class _KromiaAppState extends State<KromiaApp> {
+class _ArsirAppState extends State<ArsirApp> {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   late final OpenWithService _openWith =
       widget.openWithService ?? const OpenWithService();
@@ -110,12 +110,12 @@ class _KromiaAppState extends State<KromiaApp> {
 
   ThemeData _buildTheme(Brightness brightness, {bool liquid = false}) {
     final dark = brightness == Brightness.dark;
-    final accent = KromiaPalette.accentForTheme(dark: dark, liquid: liquid);
-    final accentSoft = KromiaPalette.accentSoftForTheme(
+    final accent = ArsirPalette.accentForTheme(dark: dark, liquid: liquid);
+    final accentSoft = ArsirPalette.accentSoftForTheme(
       dark: dark,
       liquid: liquid,
     );
-    final onAccent = KromiaPalette.onColor(accent);
+    final onAccent = ArsirPalette.onColor(accent);
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
@@ -127,7 +127,7 @@ class _KromiaAppState extends State<KromiaApp> {
               primary: accent,
               onPrimary: onAccent,
               secondary: accentSoft,
-              onSecondary: KromiaPalette.onColor(accentSoft),
+              onSecondary: ArsirPalette.onColor(accentSoft),
               surface: liquid
                   ? const Color(0xFF14223B)
                   : const Color(0xFF191C23),
@@ -136,7 +136,7 @@ class _KromiaAppState extends State<KromiaApp> {
               primary: accent,
               onPrimary: onAccent,
               secondary: accentSoft,
-              onSecondary: KromiaPalette.onColor(accentSoft),
+              onSecondary: ArsirPalette.onColor(accentSoft),
               surface: const Color(0xFFFBFCFE),
             ),
       fontFamily: 'Plus Jakarta Sans',
@@ -196,12 +196,12 @@ class _KromiaAppState extends State<KromiaApp> {
   }
 
   Widget _buildHome(BuildContext context) {
-    final liquid = KromiaPalette.isLiquid;
+    final liquid = ArsirPalette.isLiquid;
     return Stack(
       children: [
         if (liquid)
           Positioned.fill(
-            child: LiquidGlassBackground(dark: KromiaPalette.isDark),
+            child: LiquidGlassBackground(dark: ArsirPalette.isDark),
           ),
         if (!controller.initialized)
           const ColoredBox(
@@ -258,21 +258,21 @@ class _KromiaAppState extends State<KromiaApp> {
       valueListenable: controller.settingsNotifier,
       builder: (context, settings, _) {
         final preference = settings.theme;
-        KromiaPalette.setThemePreference(preference);
-        KromiaPalette.setAccentHex(settings.accentColor);
-        KromiaVisualEffects.setEnabled(settings.visualEffects);
+        ArsirPalette.setThemePreference(preference);
+        ArsirPalette.setAccentHex(settings.accentColor);
+        ArsirVisualEffects.setEnabled(settings.visualEffects);
         final liquid = preference == AppThemePreference.liquidDark ||
             preference == AppThemePreference.liquidLight;
         return MaterialApp(
           navigatorKey: _navigatorKey,
-          title: 'Kromia Vector Studio',
+          title: 'Arsir Draw',
           debugShowCheckedModeBanner: false,
           themeMode: _themeMode(preference),
           theme: _buildTheme(Brightness.light, liquid: liquid),
           darkTheme: _buildTheme(Brightness.dark, liquid: liquid),
           builder: (context, child) {
             final brightness = Theme.of(context).brightness;
-            KromiaPalette.setBrightness(brightness);
+            ArsirPalette.setBrightness(brightness);
             final dark = brightness == Brightness.dark;
             SystemChrome.setSystemUIOverlayStyle(
               SystemUiOverlayStyle(

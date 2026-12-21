@@ -49,7 +49,7 @@ class _TraceImageDialogState extends State<_TraceImageDialog> {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
+                  color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
@@ -58,7 +58,7 @@ class _TraceImageDialogState extends State<_TraceImageDialog> {
               valueLabel,
               style: TextStyle(
                 fontSize: 11.5,
-                color: KromiaPalette.adapt(Color(0xFF94A3B8)),
+                color: ArsirPalette.adapt(Color(0xFF94A3B8)),
                 fontFamily: 'JetBrains Mono',
               ),
             ),
@@ -69,9 +69,9 @@ class _TraceImageDialogState extends State<_TraceImageDialog> {
           child: SliderTheme(
             data: SliderTheme.of(context).copyWith(
               trackHeight: 3,
-              activeTrackColor: KromiaPalette.adapt(Color(0xFF4F7DF3)),
-              inactiveTrackColor: KromiaPalette.adapt(Color(0x33FFFFFF)),
-              thumbColor: KromiaPalette.white,
+              activeTrackColor: ArsirPalette.adapt(Color(0xFF4F7DF3)),
+              inactiveTrackColor: ArsirPalette.adapt(Color(0x33FFFFFF)),
+              thumbColor: ArsirPalette.white,
               thumbShape: RoundSliderThumbShape(enabledThumbRadius: 7),
               overlayShape: RoundSliderOverlayShape(overlayRadius: 14),
             ),
@@ -99,9 +99,9 @@ class _TraceImageDialogState extends State<_TraceImageDialog> {
         child: Container(
           padding: EdgeInsets.all(18),
           decoration: BoxDecoration(
-            color: KromiaPalette.dialogSurface,
+            color: ArsirPalette.dialogSurface,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
+            border: Border.all(color: ArsirPalette.adapt(Color(0x1FFFFFFF))),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -112,7 +112,7 @@ class _TraceImageDialogState extends State<_TraceImageDialog> {
                   Icon(
                     LucideIcons.spline,
                     size: 18,
-                    color: KromiaPalette.adapt(Color(0xFF7DA2FF)),
+                    color: ArsirPalette.adapt(Color(0xFF7DA2FF)),
                   ),
                   SizedBox(width: 10),
                   Expanded(
@@ -124,7 +124,7 @@ class _TraceImageDialogState extends State<_TraceImageDialog> {
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
-                            color: KromiaPalette.white,
+                            color: ArsirPalette.white,
                             fontFamily: 'Plus Jakarta Sans',
                           ),
                         ),
@@ -133,7 +133,7 @@ class _TraceImageDialogState extends State<_TraceImageDialog> {
                           'Convert raster pixels into editable filled vector paths',
                           style: TextStyle(
                             fontSize: 11,
-                            color: KromiaPalette.adapt(Color(0xFF94A3B8)),
+                            color: ArsirPalette.adapt(Color(0xFF94A3B8)),
                             fontFamily: 'Plus Jakarta Sans',
                           ),
                         ),
@@ -147,7 +147,7 @@ class _TraceImageDialogState extends State<_TraceImageDialog> {
                     icon: Icon(
                       LucideIcons.x,
                       size: 18,
-                      color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
+                      color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
                     ),
                   ),
                 ],
@@ -187,7 +187,7 @@ class _TraceImageDialogState extends State<_TraceImageDialog> {
                 style: TextStyle(
                   fontSize: 10.5,
                   height: 1.4,
-                  color: KromiaPalette.adapt(Color(0xFF94A3B8)),
+                  color: ArsirPalette.adapt(Color(0xFF94A3B8)),
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
@@ -200,7 +200,7 @@ class _TraceImageDialogState extends State<_TraceImageDialog> {
                     child: Text(
                       'Cancel',
                       style: TextStyle(
-                        color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
+                        color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
                         fontFamily: 'Plus Jakarta Sans',
                       ),
                     ),

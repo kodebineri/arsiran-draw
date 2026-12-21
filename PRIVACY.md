@@ -1,12 +1,12 @@
-# Kromia Studio Privacy & Network Policy
+# Arsir Draw Privacy & Network Policy
 
 ## Local-first storage
 
-Kromia Studio stores projects, palettes, and settings only on your device in the app documents folder (`kromia_projects.json`), with downloaded and custom fonts cached under `kromia_fonts/`.
+Arsir Draw stores projects, palettes, and settings only on your device in the app documents folder (`arsir_projects.json`), with downloaded and custom fonts cached under `arsir_fonts/`.
 
 - There are no accounts and no cloud sync.
 - There is no advertising, analytics, or crash-reporting upload.
-- Your artwork and projects are never sent to Kromia servers; there is no Kromia server.
+- Your artwork and projects are never sent to Arsir Draw servers; there is no Arsir Draw server.
 - Files leave your device only when you choose **Export** or **Share**, or when you explicitly use a network feature below.
 
 ## Network features (used only on demand)
@@ -14,7 +14,7 @@ Kromia Studio stores projects, palettes, and settings only on your device in the
 The editor itself works offline. Network requests happen only when you open one of these libraries:
 
 - **Free Assets** — Searches and downloads use Iconify (icons), Openverse and source hosts such as Wikimedia (vector designs and Creative Commons photos), and Picsum/Unsplash (photos). Search terms and standard connection data such as your IP address are sent to those providers to return results.
-- **Font Library** — Google Fonts is contacted for catalog metadata, previews, and font downloads. Downloaded fonts are cached locally in `kromia_fonts/`.
+- **Font Library** — Google Fonts is contacted for catalog metadata, previews, and font downloads. Downloaded fonts are cached locally in `arsir_fonts/`.
 
 Third-party providers process requests under their own privacy policies and terms. Downloads may be unavailable offline or when a provider rate-limits requests.
 

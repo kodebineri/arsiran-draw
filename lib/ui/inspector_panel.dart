@@ -28,12 +28,12 @@ import 'touch_pulse.dart';
 import 'trace_image_dialog.dart';
 import 'transform_panel.dart';
 
-Color get _panel => KromiaPalette.adapt(Color(0xFF191C23));
-Color get _accent => KromiaPalette.adapt(Color(0xFF4F7DF3));
-Color get _accentSoft => KromiaPalette.adapt(Color(0xFF7DA2FF));
-Color get _muted => KromiaPalette.adapt(Color(0xFF94A3B8));
-Color get _slate300 => KromiaPalette.adapt(Color(0xFFCBD5E1));
-Color get _slate400 => KromiaPalette.adapt(Color(0xFF94A3B8));
+Color get _panel => ArsirPalette.adapt(Color(0xFF191C23));
+Color get _accent => ArsirPalette.adapt(Color(0xFF4F7DF3));
+Color get _accentSoft => ArsirPalette.adapt(Color(0xFF7DA2FF));
+Color get _muted => ArsirPalette.adapt(Color(0xFF94A3B8));
+Color get _slate300 => ArsirPalette.adapt(Color(0xFFCBD5E1));
+Color get _slate400 => ArsirPalette.adapt(Color(0xFF94A3B8));
 final _swatches = [
   '#0F172A',
   '#FFFFFF',
@@ -164,16 +164,16 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
     ).toColor();
 
     return AlertDialog(
-      backgroundColor: KromiaPalette.dialogSurface,
+      backgroundColor: ArsirPalette.dialogSurface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
+        side: BorderSide(color: ArsirPalette.adapt(Color(0x1FFFFFFF))),
       ),
       title: Text(
         'Color Picker',
         style: TextStyle(
-          color: KromiaPalette.white,
+          color: ArsirPalette.white,
           fontSize: 16,
           fontWeight: FontWeight.w600,
           fontFamily: 'Plus Jakarta Sans',
@@ -225,20 +225,20 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
                       controller: _controller,
                       onChanged: _handleHexChanged,
                       style: TextStyle(
-                        color: KromiaPalette.white,
+                        color: ArsirPalette.white,
                         fontFamily: 'JetBrains Mono',
                         fontSize: 13,
                       ),
                       decoration: InputDecoration(
                         filled: true,
-                        fillColor: KromiaPalette.adapt(Color(0x4D000000)),
+                        fillColor: ArsirPalette.adapt(Color(0x4D000000)),
                         contentPadding: EdgeInsets.symmetric(
                           horizontal: 12,
                           vertical: 11,
                         ),
                         enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
+                          borderSide: BorderSide(color: ArsirPalette.adapt(Color(0x1FFFFFFF))),
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
@@ -270,8 +270,8 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
                         data: SliderTheme.of(context).copyWith(
                           trackHeight: 4,
                           activeTrackColor: fullBrightness,
-                          inactiveTrackColor: KromiaPalette.adapt(Color(0x40000000)),
-                          thumbColor: KromiaPalette.white,
+                          inactiveTrackColor: ArsirPalette.adapt(Color(0x40000000)),
+                          thumbColor: ArsirPalette.white,
                           thumbShape: RoundSliderThumbShape(enabledThumbRadius: 7),
                           overlayShape: RoundSliderOverlayShape(overlayRadius: 14),
                         ),
@@ -333,7 +333,7 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
           onPressed: () => Navigator.of(context).pop(selectedHex),
           style: FilledButton.styleFrom(
             backgroundColor: _accent,
-            foregroundColor: KromiaPalette.onAccent,
+            foregroundColor: ArsirPalette.onAccent,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
@@ -364,13 +364,13 @@ class _ColorWheelPainter extends CustomPainter {
       Paint()
         ..shader = SweepGradient(
           colors: [
-            KromiaPalette.adapt(Color(0xFFFF0000)),
-            KromiaPalette.adapt(Color(0xFFFFFF00)),
-            KromiaPalette.adapt(Color(0xFF00FF00)),
-            KromiaPalette.adapt(Color(0xFF00FFFF)),
-            KromiaPalette.adapt(Color(0xFF0000FF)),
-            KromiaPalette.adapt(Color(0xFFFF00FF)),
-            KromiaPalette.adapt(Color(0xFFFF0000)),
+            ArsirPalette.adapt(Color(0xFFFF0000)),
+            ArsirPalette.adapt(Color(0xFFFFFF00)),
+            ArsirPalette.adapt(Color(0xFF00FF00)),
+            ArsirPalette.adapt(Color(0xFF00FFFF)),
+            ArsirPalette.adapt(Color(0xFF0000FF)),
+            ArsirPalette.adapt(Color(0xFFFF00FF)),
+            ArsirPalette.adapt(Color(0xFFFF0000)),
           ],
           stops: [0.0, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6, 1.0],
         ).createShader(rect),
@@ -397,7 +397,7 @@ class _ColorWheelPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2
-        ..color = KromiaPalette.adapt(Color(0x33FFFFFF)),
+        ..color = ArsirPalette.adapt(Color(0x33FFFFFF)),
     );
 
     final angle = hsv.hue * math.pi / 180;
@@ -405,7 +405,7 @@ class _ColorWheelPainter extends CustomPainter {
       center.dx + math.cos(angle) * radius * hsv.saturation,
       center.dy + math.sin(angle) * radius * hsv.saturation,
     );
-    canvas.drawCircle(marker, 10.5, Paint()..color = KromiaPalette.adapt(Color(0x66000000)));
+    canvas.drawCircle(marker, 10.5, Paint()..color = ArsirPalette.adapt(Color(0x66000000)));
     canvas.drawCircle(
       marker,
       9,
@@ -420,7 +420,7 @@ class _ColorWheelPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 0.8
-        ..color = KromiaPalette.adapt(Color(0x99000000)),
+        ..color = ArsirPalette.adapt(Color(0x99000000)),
     );
   }
 
@@ -521,12 +521,12 @@ class _InspectorPanelState extends State<InspectorPanel> {
         constraints: BoxConstraints(maxWidth: 210),
         padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
-          color: KromiaPalette.adapt(Color(0xF2191C23)),
+          color: ArsirPalette.adapt(Color(0xF2191C23)),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: KromiaPalette.adapt(Color(0x804F7DF3))),
+          border: Border.all(color: ArsirPalette.adapt(Color(0x804F7DF3))),
           boxShadow: [
             BoxShadow(
-              color: KromiaPalette.adapt(Color(0x99000000)),
+              color: ArsirPalette.adapt(Color(0x99000000)),
               blurRadius: 18,
               offset: Offset(0, 8),
             ),
@@ -624,8 +624,8 @@ class _InspectorPanelState extends State<InspectorPanel> {
           borderRadius: BorderRadius.zero,
           border: Border(
             left: BorderSide(
-              color: KromiaPalette.adapt(
-                KromiaPalette.isLiquid
+              color: ArsirPalette.adapt(
+                ArsirPalette.isLiquid
                     ? Color(0x66FFFFFF)
                     : Color(0x1AFFFFFF),
               ),
@@ -727,7 +727,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                                   style: TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w600,
-                                    color: KromiaPalette.white,
+                                    color: ArsirPalette.white,
                                     fontFamily: 'Plus Jakarta Sans',
                                   ),
                                 ),
@@ -752,7 +752,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
-                          color: KromiaPalette.white,
+                          color: ArsirPalette.white,
                           fontFamily: 'Plus Jakarta Sans',
                         ),
                       ),
@@ -1057,9 +1057,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
                       Container(
                         padding: EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: KromiaPalette.adapt(Color(0x40000000)),
+                          color: ArsirPalette.adapt(Color(0x40000000)),
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: KromiaPalette.adapt(Color(0x14FFFFFF))),
+                          border: Border.all(color: ArsirPalette.adapt(Color(0x14FFFFFF))),
                         ),
                         child: Column(
                           children: [
@@ -1218,8 +1218,8 @@ class _InspectorPanelState extends State<InspectorPanel> {
                                   alignment: Alignment.center,
                                   decoration: BoxDecoration(
                                     color: grad.angle.round() == deg
-                                        ? KromiaPalette.adapt(Color(0x404F7DF3))
-                                        : KromiaPalette.adapt(Color(0x0FFFFFFF)),
+                                        ? ArsirPalette.adapt(Color(0x404F7DF3))
+                                        : ArsirPalette.adapt(Color(0x0FFFFFFF)),
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: Text(
@@ -1281,7 +1281,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                                   decoration: BoxDecoration(
                                     borderRadius: BorderRadius.circular(8),
                                     border: Border.all(
-                                      color: KromiaPalette.adapt(Color(0x33FFFFFF)),
+                                      color: ArsirPalette.adapt(Color(0x33FFFFFF)),
                                     ),
                                     gradient: LinearGradient(
                                       begin: Alignment.topLeft,
@@ -1552,9 +1552,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
                         height: 34,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: KromiaPalette.adapt(Color(0x14FFFFFF)),
+                          color: ArsirPalette.adapt(Color(0x14FFFFFF)),
                           borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: KromiaPalette.adapt(Color(0x1AFFFFFF))),
+                          border: Border.all(color: ArsirPalette.adapt(Color(0x1AFFFFFF))),
                         ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -1610,9 +1610,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     padding: EdgeInsets.all(9),
                     margin: EdgeInsets.only(bottom: 8),
                     decoration: BoxDecoration(
-                      color: KromiaPalette.adapt(Color(0x33000000)),
+                      color: ArsirPalette.adapt(Color(0x33000000)),
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: KromiaPalette.adapt(Color(0x14FFFFFF))),
+                      border: Border.all(color: ArsirPalette.adapt(Color(0x14FFFFFF))),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1834,7 +1834,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               'Select 2 or more unlocked components in the same layer to group.',
               style: TextStyle(
                 fontSize: 11,
-                color: KromiaPalette.adapt(Color(0xCCFCD34D)),
+                color: ArsirPalette.adapt(Color(0xCCFCD34D)),
                 fontFamily: 'Plus Jakarta Sans',
               ),
             ),
@@ -1877,7 +1877,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               'Select 2 or more unlocked shapes or paths (not text, lines, or images) to combine.',
               style: TextStyle(
                 fontSize: 11,
-                color: KromiaPalette.adapt(Color(0xCCFCD34D)),
+                color: ArsirPalette.adapt(Color(0xCCFCD34D)),
                 fontFamily: 'Plus Jakarta Sans',
               ),
             ),
@@ -2099,13 +2099,13 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     padding: EdgeInsets.all(4),
                     decoration: BoxDecoration(
                       color: c.activeBrush == type
-                          ? KromiaPalette.adapt(Color(0x334F7DF3))
-                          : KromiaPalette.adapt(Color(0x0DFFFFFF)),
+                          ? ArsirPalette.adapt(Color(0x334F7DF3))
+                          : ArsirPalette.adapt(Color(0x0DFFFFFF)),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
                         color: c.activeBrush == type
-                            ? KromiaPalette.adapt(Color(0xFF7DA2FF))
-                            : KromiaPalette.adapt(Color(0x14FFFFFF)),
+                            ? ArsirPalette.adapt(Color(0xFF7DA2FF))
+                            : ArsirPalette.adapt(Color(0x14FFFFFF)),
                       ),
                     ),
                     child: Column(
@@ -2115,7 +2115,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                           icons[type] ?? LucideIcons.brush,
                           size: 18,
                           color: c.activeBrush == type
-                              ? KromiaPalette.white
+                              ? ArsirPalette.white
                               : _slate300,
                         ),
                         SizedBox(height: 4),
@@ -2129,7 +2129,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                                 ? FontWeight.w600
                                 : FontWeight.w400,
                             color: c.activeBrush == type
-                                ? KromiaPalette.white
+                                ? ArsirPalette.white
                                 : _slate400,
                             fontFamily: 'Plus Jakarta Sans',
                           ),
@@ -2698,7 +2698,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
           padding: EdgeInsets.only(bottom: 16),
           margin: EdgeInsets.only(bottom: 16),
           decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: KromiaPalette.adapt(Color(0x1AFFFFFF)))),
+            border: Border(bottom: BorderSide(color: ArsirPalette.adapt(Color(0x1AFFFFFF)))),
           ),
           child: Row(
             children: [
@@ -2962,14 +2962,14 @@ class _InspectorPanelState extends State<InspectorPanel> {
                       decoration: BoxDecoration(
                         color: obj.fontStyle == TextFontStyle.italic
                             ? _accent
-                            : KromiaPalette.adapt(Color(0x40000000)),
+                            : ArsirPalette.adapt(Color(0x40000000)),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Icon(
                         LucideIcons.italic,
                         size: 17,
                         color: obj.fontStyle == TextFontStyle.italic
-                            ? KromiaPalette.onAccent
+                            ? ArsirPalette.onAccent
                             : _slate400,
                       ),
                     ),
@@ -3233,14 +3233,14 @@ class _InspectorPanelState extends State<InspectorPanel> {
                       decoration: BoxDecoration(
                         color: obj.fontStyle == TextFontStyle.italic
                             ? _accent
-                            : KromiaPalette.adapt(Color(0x40000000)),
+                            : ArsirPalette.adapt(Color(0x40000000)),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Icon(
                         LucideIcons.italic,
                         size: 17,
                         color: obj.fontStyle == TextFontStyle.italic
-                            ? KromiaPalette.onAccent
+                            ? ArsirPalette.onAccent
                             : _slate400,
                       ),
                     ),
@@ -3663,16 +3663,16 @@ class _InspectorPanelState extends State<InspectorPanel> {
 
   Widget _objectPreview(VectorObject obj) {
     if (obj is GroupObject) {
-      return Icon(LucideIcons.folder, size: 16, color: KromiaPalette.adapt(Color(0xFFA78BFA)));
+      return Icon(LucideIcons.folder, size: 16, color: ArsirPalette.adapt(Color(0xFFA78BFA)));
     }
     if (obj is ImageObject) {
       return Container(
         width: 16,
         height: 16,
         decoration: BoxDecoration(
-          color: KromiaPalette.adapt(Color(0x4D000000)),
+          color: ArsirPalette.adapt(Color(0x4D000000)),
           borderRadius: BorderRadius.circular(3),
-          border: Border.all(color: KromiaPalette.adapt(Color(0x40FFFFFF))),
+          border: Border.all(color: ArsirPalette.adapt(Color(0x40FFFFFF))),
         ),
         child: Icon(LucideIcons.image, size: 11, color: _muted),
       );
@@ -3686,7 +3686,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
         : null;
     final borderColor = style.strokeEnabled
         ? parseColor(style.strokeColor)
-        : KromiaPalette.adapt(Color(0x40FFFFFF));
+        : ArsirPalette.adapt(Color(0x40FFFFFF));
     return Container(
       width: 14,
       height: 14,
@@ -3736,7 +3736,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
           padding: EdgeInsets.only(bottom: 12),
           margin: EdgeInsets.only(bottom: 16),
           decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: KromiaPalette.adapt(Color(0x1AFFFFFF)))),
+            border: Border(bottom: BorderSide(color: ArsirPalette.adapt(Color(0x1AFFFFFF)))),
           ),
           child: Row(
             children: [
@@ -3757,7 +3757,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
-                          color: KromiaPalette.white,
+                          color: ArsirPalette.white,
                           fontFamily: 'Plus Jakarta Sans',
                         ),
                       ),
@@ -3788,14 +3788,14 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(LucideIcons.plus, size: 16, color: KromiaPalette.onAccent),
+                      Icon(LucideIcons.plus, size: 16, color: ArsirPalette.onAccent),
                       SizedBox(width: 6),
                       Text(
                         'New Layer',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: KromiaPalette.onAccent,
+                          color: ArsirPalette.onAccent,
                           fontFamily: 'Plus Jakarta Sans',
                         ),
                       ),
@@ -3810,16 +3810,16 @@ class _InspectorPanelState extends State<InspectorPanel> {
           padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           margin: EdgeInsets.only(bottom: 16),
           decoration: BoxDecoration(
-            color: KromiaPalette.adapt(Color(0x0AFFFFFF)),
+            color: ArsirPalette.adapt(Color(0x0AFFFFFF)),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: KromiaPalette.adapt(Color(0x14FFFFFF))),
+            border: Border.all(color: ArsirPalette.adapt(Color(0x14FFFFFF))),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
                 padding: EdgeInsets.only(top: 1),
-                child: Icon(LucideIcons.scissors, size: 14, color: KromiaPalette.adapt(Color(0xFF22D3EE))),
+                child: Icon(LucideIcons.scissors, size: 14, color: ArsirPalette.adapt(Color(0xFF22D3EE))),
               ),
               SizedBox(width: 8),
               Expanded(
@@ -3841,9 +3841,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
             padding: EdgeInsets.all(12),
             margin: EdgeInsets.only(bottom: 16),
             decoration: BoxDecoration(
-              color: KromiaPalette.adapt(Color(0x40000000)),
+              color: ArsirPalette.adapt(Color(0x40000000)),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: KromiaPalette.adapt(Color(0x14FFFFFF))),
+              border: Border.all(color: ArsirPalette.adapt(Color(0x14FFFFFF))),
             ),
             child: Column(
               children: [
@@ -3928,17 +3928,17 @@ class _InspectorPanelState extends State<InspectorPanel> {
         return Container(
       decoration: BoxDecoration(
         color: dropHover
-            ? KromiaPalette.adapt(Color(0x294F7DF3))
+            ? ArsirPalette.adapt(Color(0x294F7DF3))
             : isActive
-                ? KromiaPalette.adapt(Color(0x1F4F7DF3))
-                : KromiaPalette.adapt(Color(0x0AFFFFFF)),
+                ? ArsirPalette.adapt(Color(0x1F4F7DF3))
+                : ArsirPalette.adapt(Color(0x0AFFFFFF)),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: dropHover
-              ? KromiaPalette.adapt(Color(0xFF7DA2FF))
+              ? ArsirPalette.adapt(Color(0xFF7DA2FF))
               : isActive
-                  ? KromiaPalette.adapt(Color(0x804F7DF3))
-                  : KromiaPalette.adapt(Color(0x14FFFFFF)),
+                  ? ArsirPalette.adapt(Color(0x804F7DF3))
+                  : ArsirPalette.adapt(Color(0x14FFFFFF)),
           width: dropHover ? 1.5 : 1,
         ),
       ),
@@ -3983,7 +3983,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: KromiaPalette.white,
+                            color: ArsirPalette.white,
                             fontFamily: 'Plus Jakarta Sans',
                           ),
                         ),
@@ -4003,7 +4003,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     icon: layer.visible
                         ? LucideIcons.eye
                         : LucideIcons.eyeOff,
-                    color: layer.visible ? _slate300 : KromiaPalette.adapt(Color(0xFF64748B)),
+                    color: layer.visible ? _slate300 : ArsirPalette.adapt(Color(0xFF64748B)),
                     onTap: () => c.updateLayer(
                       layer.id,
                       (l) => l.copyWith(visible: !l.visible),
@@ -4013,7 +4013,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     icon: layer.locked
                         ? LucideIcons.lock
                         : LucideIcons.unlock,
-                    color: layer.locked ? KromiaPalette.adapt(Color(0xFFFBBF24)) : _slate400,
+                    color: layer.locked ? ArsirPalette.adapt(Color(0xFFFBBF24)) : _slate400,
                     onTap: () => c.updateLayer(
                       layer.id,
                       (l) => l.copyWith(locked: !l.locked),
@@ -4027,7 +4027,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
             Container(
               padding: EdgeInsets.fromLTRB(8, 4, 8, 8),
               decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: KromiaPalette.adapt(Color(0x14FFFFFF)))),
+                border: Border(top: BorderSide(color: ArsirPalette.adapt(Color(0x14FFFFFF)))),
               ),
               child: Row(
                 children: [
@@ -4069,15 +4069,15 @@ class _InspectorPanelState extends State<InspectorPanel> {
           if (isExpanded && topLevel.isNotEmpty)
             Container(
               decoration: BoxDecoration(
-                color: KromiaPalette.adapt(Color(0x33000000)),
-                border: Border(top: BorderSide(color: KromiaPalette.adapt(Color(0x14FFFFFF)))),
+                color: ArsirPalette.adapt(Color(0x33000000)),
+                border: Border(top: BorderSide(color: ArsirPalette.adapt(Color(0x14FFFFFF)))),
               ),
               child: Column(
                 children: [
                   for (var i = 0; i < topLevel.length; i++) ...[
                     ..._renderObjectRows(topLevel[i], allObjs, 0),
                     if (i < topLevel.length - 1)
-                      Container(height: 1, color: KromiaPalette.adapt(Color(0x0DFFFFFF))),
+                      Container(height: 1, color: ArsirPalette.adapt(Color(0x0DFFFFFF))),
                   ],
                 ],
               ),
@@ -4112,7 +4112,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
         constraints: BoxConstraints(minHeight: 42),
         padding: EdgeInsets.only(left: 8.0 + depth * 16, right: 8),
         decoration: BoxDecoration(
-          color: selected ? KromiaPalette.adapt(Color(0x334F7DF3)) : Colors.transparent,
+          color: selected ? ArsirPalette.adapt(Color(0x334F7DF3)) : Colors.transparent,
         ),
         child: Row(
           children: [
@@ -4133,7 +4133,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   child: Icon(
                     LucideIcons.gripVertical,
                     size: 15,
-                    color: KromiaPalette.adapt(Color(0xFF64748B)),
+                    color: ArsirPalette.adapt(Color(0xFF64748B)),
                   ),
                 ),
               ),
@@ -4143,7 +4143,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 child: Icon(
                   LucideIcons.gripVertical,
                   size: 15,
-                  color: KromiaPalette.adapt(Color(0xFF64748B)),
+                  color: ArsirPalette.adapt(Color(0xFF64748B)),
                 ),
               ),
             ),
@@ -4154,8 +4154,8 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   LucideIcons.cornerDownRight,
                   size: 14,
                   color: isClippedChild
-                      ? KromiaPalette.adapt(Color(0xFF22D3EE))
-                      : KromiaPalette.adapt(Color(0xFFA78BFA)),
+                      ? ArsirPalette.adapt(Color(0xFF22D3EE))
+                      : ArsirPalette.adapt(Color(0xFFA78BFA)),
                 ),
               ),
             if (directChildren.isNotEmpty)
@@ -4200,13 +4200,13 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     SizedBox(width: 6),
                     _TypeBadge(
                       text: 'Group · ${directChildren.length}',
-                      color: KromiaPalette.adapt(Color(0xFFA78BFA)),
+                      color: ArsirPalette.adapt(Color(0xFFA78BFA)),
                     ),
                   ] else if (directChildren.isNotEmpty) ...[
                     SizedBox(width: 6),
                     _TypeBadge(
                       text: 'Mask · ${directChildren.length}',
-                      color: KromiaPalette.adapt(Color(0xFF22D3EE)),
+                      color: ArsirPalette.adapt(Color(0xFF22D3EE)),
                     ),
                   ],
                 ],
@@ -4216,7 +4216,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               icon: obj.visible
                   ? LucideIcons.eye
                   : LucideIcons.eyeOff,
-              color: obj.visible ? _slate400 : KromiaPalette.adapt(Color(0xFF64748B)),
+              color: obj.visible ? _slate400 : ArsirPalette.adapt(Color(0xFF64748B)),
               tooltip: 'Toggle object visibility',
               onTap: () => c.commitObjectChange(
                 obj.copyBase(visible: !obj.visible),
@@ -4226,7 +4226,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               icon: obj.locked
                   ? LucideIcons.lock
                   : LucideIcons.unlock,
-              color: obj.locked ? KromiaPalette.adapt(Color(0xFFFBBF24)) : KromiaPalette.adapt(Color(0xFF64748B)),
+              color: obj.locked ? ArsirPalette.adapt(Color(0xFFFBBF24)) : ArsirPalette.adapt(Color(0xFF64748B)),
               tooltip: 'Toggle object lock',
               onTap: () => c.commitObjectChange(
                 obj.copyBase(locked: !obj.locked),
@@ -4236,7 +4236,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               _ObjectRowButton(
                 key: ValueKey('release-mask-${obj.id}'),
                 icon: LucideIcons.link2Off,
-                color: KromiaPalette.adapt(Color(0xFF22D3EE)),
+                color: ArsirPalette.adapt(Color(0xFF22D3EE)),
                 tooltip: 'Release from mask',
                 onTap: () {
                   c.selectObjects([obj.id]);
@@ -4252,7 +4252,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
             ),
             _ObjectRowButton(
               icon: LucideIcons.trash2,
-              color: KromiaPalette.adapt(Color(0xFF64748B)),
+              color: ArsirPalette.adapt(Color(0xFF64748B)),
               tooltip: 'Delete object',
               onTap: () {
                 c.selectObjects([obj.id]);
@@ -4301,8 +4301,8 @@ class _InspectorPanelState extends State<InspectorPanel> {
         if (candidateData.isEmpty) return holdDraggable;
         return DecoratedBox(
           decoration: BoxDecoration(
-            color: KromiaPalette.adapt(Color(0x2622D3EE)),
-            border: Border.all(color: KromiaPalette.adapt(Color(0xFF22D3EE))),
+            color: ArsirPalette.adapt(Color(0x2622D3EE)),
+            border: Border.all(color: ArsirPalette.adapt(Color(0xFF22D3EE))),
           ),
           child: holdDraggable,
         );
@@ -4329,7 +4329,7 @@ class _DividedSection extends StatelessWidget {
       padding: EdgeInsets.only(bottom: 16),
       margin: EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: KromiaPalette.adapt(Color(0x1AFFFFFF)))),
+        border: Border(bottom: BorderSide(color: ArsirPalette.adapt(Color(0x1AFFFFFF)))),
       ),
       child: child,
     );
@@ -4467,8 +4467,8 @@ class _ValueSliderState extends State<_ValueSlider> {
             data: SliderTheme.of(context).copyWith(
               trackHeight: 3,
               activeTrackColor: _accent,
-              inactiveTrackColor: KromiaPalette.adapt(Color(0x33FFFFFF)),
-              thumbColor: KromiaPalette.white,
+              inactiveTrackColor: ArsirPalette.adapt(Color(0x33FFFFFF)),
+              thumbColor: ArsirPalette.white,
               thumbShape: RoundSliderThumbShape(enabledThumbRadius: 7),
               overlayShape: RoundSliderOverlayShape(overlayRadius: 14),
               trackShape: RoundedRectSliderTrackShape(),
@@ -4592,8 +4592,8 @@ class _FlatSlider extends StatelessWidget {
         data: SliderTheme.of(context).copyWith(
           trackHeight: 3,
           activeTrackColor: _accent,
-          inactiveTrackColor: KromiaPalette.adapt(Color(0x33FFFFFF)),
-          thumbColor: KromiaPalette.white,
+          inactiveTrackColor: ArsirPalette.adapt(Color(0x33FFFFFF)),
+          thumbColor: ArsirPalette.white,
           thumbShape: RoundSliderThumbShape(enabledThumbRadius: 7),
           overlayShape: RoundSliderOverlayShape(overlayRadius: 14),
         ),
@@ -4629,7 +4629,7 @@ class _EnabledButton extends StatelessWidget {
         padding: EdgeInsets.symmetric(horizontal: 12),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: enabled ? KromiaPalette.adapt(Color(0x334F7DF3)) : KromiaPalette.adapt(Color(0x0FFFFFFF)),
+          color: enabled ? ArsirPalette.adapt(Color(0x334F7DF3)) : ArsirPalette.adapt(Color(0x0FFFFFFF)),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Text(
@@ -4676,9 +4676,9 @@ class _SegmentedGrid extends StatelessWidget {
         final (label, selected, onTap) = items[i + col];
         final icon = iconFor?.call(label);
         final activeBg = neutralSelected && selected
-            ? KromiaPalette.adapt(Color(0x26FFFFFF))
+            ? ArsirPalette.adapt(Color(0x26FFFFFF))
             : _accent;
-        final activeFg = neutralSelected && selected ? KromiaPalette.adapt(Color(0xFFE2E8F0)) : KromiaPalette.onAccent;
+        final activeFg = neutralSelected && selected ? ArsirPalette.adapt(Color(0xFFE2E8F0)) : ArsirPalette.onAccent;
         cells.add(
           Expanded(
             child: InkWell(
@@ -4719,7 +4719,7 @@ class _SegmentedGrid extends StatelessWidget {
     return Container(
       padding: EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: KromiaPalette.adapt(Color(0x40000000)),
+        color: ArsirPalette.adapt(Color(0x40000000)),
         borderRadius: BorderRadius.circular(outerRadius),
       ),
       child: Column(children: rows),
@@ -4761,8 +4761,8 @@ class _SwatchGrid extends StatelessWidget {
                     borderRadius: BorderRadius.circular(6),
                     border: Border.all(
                       color: selected == hex.toUpperCase()
-                          ? KromiaPalette.white
-                          : KromiaPalette.adapt(Color(0x26FFFFFF)),
+                          ? ArsirPalette.white
+                          : ArsirPalette.adapt(Color(0x26FFFFFF)),
                     ),
                     boxShadow: selected == hex.toUpperCase()
                         ? [
@@ -4851,7 +4851,7 @@ class _GradientStrip extends StatelessWidget {
                 height: 36,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: KromiaPalette.adapt(Color(0x26FFFFFF))),
+                  border: Border.all(color: ArsirPalette.adapt(Color(0x26FFFFFF))),
                   gradient: sorted.isEmpty
                       ? null
                       : LinearGradient(
@@ -4877,8 +4877,8 @@ class _GradientStrip extends StatelessWidget {
                         shape: BoxShape.circle,
                         border: Border.all(
                           color: stop.id == activeStopId
-                              ? KromiaPalette.white
-                              : KromiaPalette.adapt(Color(0xFF0F172A)),
+                              ? ArsirPalette.white
+                              : ArsirPalette.adapt(Color(0xFF0F172A)),
                           width: 2,
                         ),
                         boxShadow: stop.id == activeStopId
@@ -4887,7 +4887,7 @@ class _GradientStrip extends StatelessWidget {
                               ]
                             : [
                                 BoxShadow(
-                                  color: KromiaPalette.adapt(Color(0x66000000)),
+                                  color: ArsirPalette.adapt(Color(0x66000000)),
                                   blurRadius: 6,
                                   offset: Offset(0, 2),
                                 ),
@@ -4931,7 +4931,7 @@ class _SmallPillButton extends StatelessWidget {
           height: 32,
           padding: EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
-            color: danger ? KromiaPalette.adapt(Color(0x26F43F5E)) : KromiaPalette.adapt(Color(0x14FFFFFF)),
+            color: danger ? ArsirPalette.adapt(Color(0x26F43F5E)) : ArsirPalette.adapt(Color(0x14FFFFFF)),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Row(
@@ -4941,7 +4941,7 @@ class _SmallPillButton extends StatelessWidget {
                 Icon(
                   icon,
                   size: 14,
-                  color: danger ? KromiaPalette.adapt(Color(0xFFFDA4AF)) : _slate300,
+                  color: danger ? ArsirPalette.adapt(Color(0xFFFDA4AF)) : _slate300,
                 ),
                 SizedBox(width: 4),
               ],
@@ -4950,7 +4950,7 @@ class _SmallPillButton extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
-                  color: danger ? KromiaPalette.adapt(Color(0xFFFDA4AF)) : _slate300,
+                  color: danger ? ArsirPalette.adapt(Color(0xFFFDA4AF)) : _slate300,
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
@@ -4982,7 +4982,7 @@ class _TintedAction extends StatelessWidget {
         constraints: BoxConstraints(minHeight: 40),
         padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: KromiaPalette.adapt(Color(0x264F7DF3)),
+          color: ArsirPalette.adapt(Color(0x264F7DF3)),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Row(
@@ -5026,20 +5026,20 @@ class _VioletAction extends StatelessWidget {
         constraints: BoxConstraints(minHeight: 40),
         padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: KromiaPalette.adapt(Color(0x33A78BFA)),
+          color: ArsirPalette.adapt(Color(0x33A78BFA)),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 14, color: KromiaPalette.adapt(Color(0xFFC4B5FD))),
+            Icon(icon, size: 14, color: ArsirPalette.adapt(Color(0xFFC4B5FD))),
             SizedBox(width: 6),
             Text(
               label,
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: KromiaPalette.adapt(Color(0xFFC4B5FD)),
+                color: ArsirPalette.adapt(Color(0xFFC4B5FD)),
                 fontFamily: 'Plus Jakarta Sans',
               ),
             ),
@@ -5071,16 +5071,16 @@ class _SectionActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bg = violet
-        ? KromiaPalette.adapt(Color(0x33A78BFA))
+        ? ArsirPalette.adapt(Color(0x33A78BFA))
         : active
-            ? KromiaPalette.adapt(Color(0x334F7DF3))
-            : KromiaPalette.adapt(Color(0x14FFFFFF));
+            ? ArsirPalette.adapt(Color(0x334F7DF3))
+            : ArsirPalette.adapt(Color(0x14FFFFFF));
     final fg = violet
-        ? KromiaPalette.adapt(Color(0xFFE9D5FF))
+        ? ArsirPalette.adapt(Color(0xFFE9D5FF))
         : active
             ? _accentSoft
             : _slate200();
-    final iconColor = violet ? KromiaPalette.adapt(Color(0xFFC4B5FD)) : active ? _accentSoft : _slate300;
+    final iconColor = violet ? ArsirPalette.adapt(Color(0xFFC4B5FD)) : active ? _accentSoft : _slate300;
     return Opacity(
       opacity: disabled ? 0.35 : 1,
       child: InkWell(
@@ -5119,7 +5119,7 @@ class _SectionActionButton extends StatelessWidget {
     );
   }
 
-  Color _slate200() => KromiaPalette.adapt(Color(0xFFE2E8F0));
+  Color _slate200() => ArsirPalette.adapt(Color(0xFFE2E8F0));
 }
 
 class _BooleanSectionButton extends StatelessWidget {
@@ -5150,7 +5150,7 @@ class _BooleanSectionButton extends StatelessWidget {
           constraints: BoxConstraints(minHeight: 42),
           padding: EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
-            color: KromiaPalette.adapt(Color(0x14FFFFFF)),
+            color: ArsirPalette.adapt(Color(0x14FFFFFF)),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Row(
@@ -5165,7 +5165,7 @@ class _BooleanSectionButton extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: KromiaPalette.adapt(Color(0xFFE2E8F0)),
+                    color: ArsirPalette.adapt(Color(0xFFE2E8F0)),
                     fontFamily: 'Plus Jakarta Sans',
                   ),
                 ),
@@ -5199,7 +5199,7 @@ class _ArrangeButton extends StatelessWidget {
       child: Container(
         height: 42,
         decoration: BoxDecoration(
-          color: danger ? KromiaPalette.adapt(Color(0x26F43F5E)) : KromiaPalette.adapt(Color(0x0FFFFFFF)),
+          color: danger ? ArsirPalette.adapt(Color(0x26F43F5E)) : ArsirPalette.adapt(Color(0x0FFFFFFF)),
           borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
@@ -5208,7 +5208,7 @@ class _ArrangeButton extends StatelessWidget {
             Icon(
               icon,
               size: 14,
-              color: danger ? KromiaPalette.adapt(Color(0xFFFDA4AF)) : _slate300,
+              color: danger ? ArsirPalette.adapt(Color(0xFFFDA4AF)) : _slate300,
             ),
             SizedBox(width: 5),
             Flexible(
@@ -5219,7 +5219,7 @@ class _ArrangeButton extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
-                  color: danger ? KromiaPalette.adapt(Color(0xFFFDA4AF)) : _slate300,
+                  color: danger ? ArsirPalette.adapt(Color(0xFFFDA4AF)) : _slate300,
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
@@ -5259,9 +5259,9 @@ class _FontFamilyPickerButton extends StatelessWidget {
         height: 40,
         padding: EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
-          color: KromiaPalette.adapt(Color(0x4D000000)),
+          color: ArsirPalette.adapt(Color(0x4D000000)),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
+          border: Border.all(color: ArsirPalette.adapt(Color(0x1FFFFFFF))),
         ),
         child: Row(
           children: [
@@ -5273,7 +5273,7 @@ class _FontFamilyPickerButton extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: KromiaPalette.white,
+                  color: ArsirPalette.white,
                   fontFamily: previewFamily.isEmpty ? null : previewFamily,
                 ),
               ),
@@ -5298,9 +5298,9 @@ class _CheckerPainter extends CustomPainter {
     final cell = 8.0;
     canvas.drawRect(
       Offset.zero & size,
-      Paint()..color = KromiaPalette.adapt(Color(0xFF242830)),
+      Paint()..color = ArsirPalette.adapt(Color(0xFF242830)),
     );
-    final light = Paint()..color = KromiaPalette.adapt(Color(0xFF323742));
+    final light = Paint()..color = ArsirPalette.adapt(Color(0xFF323742));
     for (var y = 0.0; y < size.height; y += cell) {
       for (var x = 0.0; x < size.width; x += cell) {
         if (((x + y) / cell).floor().isOdd) {
@@ -5362,19 +5362,19 @@ class _ButtonContentEditorState extends State<_ButtonContentEditor> {
       minLines: 1,
       style: TextStyle(
         fontSize: 12,
-        color: KromiaPalette.white,
+        color: ArsirPalette.white,
         fontFamily: 'Plus Jakarta Sans',
       ),
       decoration: InputDecoration(
         hintText: 'Button label…',
-        hintStyle: TextStyle(color: KromiaPalette.adapt(Color(0xFF64748B))),
+        hintStyle: TextStyle(color: ArsirPalette.adapt(Color(0xFF64748B))),
         filled: true,
-        fillColor: KromiaPalette.adapt(Color(0x4D000000)),
+        fillColor: ArsirPalette.adapt(Color(0x4D000000)),
         contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(
-            color: KromiaPalette.adapt(Color(0x1FFFFFFF)),
+            color: ArsirPalette.adapt(Color(0x1FFFFFFF)),
           ),
         ),
         focusedBorder: OutlineInputBorder(
@@ -5442,18 +5442,18 @@ class _TextContentEditorState extends State<TextContentEditor> {
       minLines: 2,
       style: TextStyle(
         fontSize: 12,
-        color: KromiaPalette.white,
+        color: ArsirPalette.white,
         fontFamily: 'Plus Jakarta Sans',
       ),
       decoration: InputDecoration(
         hintText: 'Enter text...',
-        hintStyle: TextStyle(color: KromiaPalette.adapt(Color(0xFF64748B))),
+        hintStyle: TextStyle(color: ArsirPalette.adapt(Color(0xFF64748B))),
         filled: true,
-        fillColor: KromiaPalette.adapt(Color(0x4D000000)),
+        fillColor: ArsirPalette.adapt(Color(0x4D000000)),
         contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
+          borderSide: BorderSide(color: ArsirPalette.adapt(Color(0x1FFFFFFF))),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
@@ -5494,7 +5494,7 @@ class _TinyBlendButton extends StatelessWidget {
         height: 32,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: active ? _accent : KromiaPalette.adapt(Color(0x0FFFFFFF)),
+          color: active ? _accent : ArsirPalette.adapt(Color(0x0FFFFFFF)),
           borderRadius: BorderRadius.circular(6),
         ),
         child: Text(
@@ -5504,7 +5504,7 @@ class _TinyBlendButton extends StatelessWidget {
           style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w500,
-            color: active ? KromiaPalette.onAccent : _slate400,
+            color: active ? ArsirPalette.onAccent : _slate400,
             fontFamily: 'Plus Jakarta Sans',
           ),
         ),
@@ -5567,13 +5567,13 @@ class _LayerActionButton extends StatelessWidget {
             width: 38,
             height: 36,
             decoration: BoxDecoration(
-              color: danger ? KromiaPalette.adapt(Color(0x26F43F5E)) : KromiaPalette.adapt(Color(0x0FFFFFFF)),
+              color: danger ? ArsirPalette.adapt(Color(0x26F43F5E)) : ArsirPalette.adapt(Color(0x0FFFFFFF)),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Icon(
               icon,
               size: 15,
-              color: danger ? KromiaPalette.adapt(Color(0xFFFDA4AF)) : _slate300,
+              color: danger ? ArsirPalette.adapt(Color(0xFFFDA4AF)) : _slate300,
             ),
           ),
         ),

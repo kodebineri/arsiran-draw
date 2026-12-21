@@ -70,18 +70,18 @@ IconData _toolbarItemIcon(String id) => switch (id) {
   _ => LucideIcons.settings,
 };
 
-Future<void> showAboutKromiaDialog(BuildContext context) {
-  final text = KromiaPalette.primaryText;
-  final muted = KromiaPalette.mutedText;
+Future<void> showAboutArsirDialog(BuildContext context) {
+  final text = ArsirPalette.primaryText;
+  final muted = ArsirPalette.mutedText;
   return showDialog<void>(
     context: context,
     builder: (dialogContext) => AlertDialog(
       key: const ValueKey('about-dialog'),
-      backgroundColor: KromiaPalette.dialogSurface,
+      backgroundColor: ArsirPalette.dialogSurface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: KromiaPalette.border),
+        side: BorderSide(color: ArsirPalette.border),
       ),
       title: Row(
         children: [
@@ -89,13 +89,13 @@ Future<void> showAboutKromiaDialog(BuildContext context) {
             width: 38,
             height: 38,
             decoration: BoxDecoration(
-              color: KromiaPalette.adapt(const Color(0x264F7DF3)),
+              color: ArsirPalette.adapt(const Color(0x264F7DF3)),
               borderRadius: BorderRadius.circular(11),
             ),
             child: Icon(
               LucideIcons.info,
               size: 20,
-              color: KromiaPalette.accent,
+              color: ArsirPalette.accent,
             ),
           ),
           const SizedBox(width: 12),
@@ -104,7 +104,7 @@ Future<void> showAboutKromiaDialog(BuildContext context) {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'About Kromia Studio',
+                  'About Arsir Draw',
                   key: const ValueKey('about-title'),
                   style: TextStyle(
                     color: text,
@@ -134,7 +134,7 @@ Future<void> showAboutKromiaDialog(BuildContext context) {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Tablet-first vector illustration studio for Android and iOS, built with Flutter.',
+              'Arsir Draw is a tablet-first vector illustration studio for Android and iOS, built with Flutter.',
               style: TextStyle(
                 color: text,
                 fontSize: 12,
@@ -170,11 +170,11 @@ Future<void> showAboutKromiaDialog(BuildContext context) {
           key: const ValueKey('about-licenses-button'),
           onPressed: () => showLicensePage(
             context: dialogContext,
-            applicationName: 'Kromia Vector Studio',
+            applicationName: 'Arsir Draw',
             applicationVersion: '1.0.0',
           ),
           style: TextButton.styleFrom(
-            foregroundColor: KromiaPalette.accent,
+            foregroundColor: ArsirPalette.accent,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
@@ -207,13 +207,13 @@ class SettingsPage extends StatelessWidget {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        final dark = KromiaPalette.isDark;
-        final liquid = KromiaPalette.isLiquid;
-        final bg = liquid ? Colors.transparent : KromiaPalette.pageBackground;
-        final panel = KromiaPalette.panel;
-        final text = KromiaPalette.primaryText;
-        final muted = KromiaPalette.mutedText;
-        final border = KromiaPalette.border;
+        final dark = ArsirPalette.isDark;
+        final liquid = ArsirPalette.isLiquid;
+        final bg = liquid ? Colors.transparent : ArsirPalette.pageBackground;
+        final panel = ArsirPalette.panel;
+        final text = ArsirPalette.primaryText;
+        final muted = ArsirPalette.mutedText;
+        final border = ArsirPalette.border;
         final settings = controller.settings;
 
         final scaffold = Scaffold(
@@ -240,13 +240,13 @@ class SettingsPage extends StatelessWidget {
                           height: 42,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: KromiaPalette.adapt(const Color(0x14FFFFFF)),
+                            color: ArsirPalette.adapt(const Color(0x14FFFFFF)),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Icon(
                             LucideIcons.arrowLeft,
                             size: 18,
-                            color: KromiaPalette.adapt(const Color(0xFFCBD5E1)),
+                            color: ArsirPalette.adapt(const Color(0xFFCBD5E1)),
                           ),
                         ),
                       ),
@@ -570,9 +570,9 @@ class SettingsPage extends StatelessWidget {
                                     key: const ValueKey('settings-about-tile'),
                                     border: border,
                                     icon: LucideIcons.info,
-                                    title: 'About Kromia Studio',
+                                    title: 'About Arsir Draw',
                                     subtitle: 'Version 1.0.0, licenses, and third-party notices',
-                                    onTap: () => showAboutKromiaDialog(context),
+                                    onTap: () => showAboutArsirDialog(context),
                                   ),
                                 ],
                               ),
@@ -626,21 +626,21 @@ class _SettingsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = KromiaPalette.primaryText;
-    final muted = KromiaPalette.mutedText;
+    final text = ArsirPalette.primaryText;
+    final muted = ArsirPalette.mutedText;
     return GlassSurface(
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(18),
       color: panel,
       borderRadius: BorderRadius.circular(16),
-      border: KromiaPalette.isLiquid ? null : Border.all(color: border),
+      border: ArsirPalette.isLiquid ? null : Border.all(color: border),
       blurSigma: 16,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(icon, size: 17, color: KromiaPalette.accentSoft),
+              Icon(icon, size: 17, color: ArsirPalette.accentSoft),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -681,16 +681,16 @@ class _VisualEffectsTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final muted = KromiaPalette.mutedText;
+    final muted = ArsirPalette.mutedText;
     return InkWell(
       onTap: () => onChanged(!enabled),
       borderRadius: BorderRadius.circular(12),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: KromiaPalette.adapt(const Color(0x0FFFFFFF)),
+          color: ArsirPalette.adapt(const Color(0x0FFFFFFF)),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: KromiaPalette.border),
+          border: Border.all(color: ArsirPalette.border),
         ),
         child: Row(
           children: [
@@ -698,13 +698,13 @@ class _VisualEffectsTile extends StatelessWidget {
               width: 34,
               height: 34,
               decoration: BoxDecoration(
-                color: KromiaPalette.adapt(const Color(0x264F7DF3)),
+                color: ArsirPalette.adapt(const Color(0x264F7DF3)),
                 borderRadius: BorderRadius.circular(9),
               ),
               child: Icon(
                 LucideIcons.sparkles,
                 size: 17,
-                color: KromiaPalette.accentSoft,
+                color: ArsirPalette.accentSoft,
               ),
             ),
             const SizedBox(width: 11),
@@ -715,7 +715,7 @@ class _VisualEffectsTile extends StatelessWidget {
                   Text(
                     'Enhanced Visual Effects',
                     style: TextStyle(
-                      color: KromiaPalette.primaryText,
+                      color: ArsirPalette.primaryText,
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
                       fontFamily: 'Plus Jakarta Sans',
@@ -820,9 +820,9 @@ class _AccentSwatchButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = KromiaPalette.accent;
+    final accent = ArsirPalette.accent;
     final swatch = hex == null
-        ? KromiaPalette.adapt(const Color(0x14FFFFFF))
+        ? ArsirPalette.adapt(const Color(0x14FFFFFF))
         : parseColor(hex!);
     return InkWell(
       onTap: onTap,
@@ -833,10 +833,10 @@ class _AccentSwatchButton extends StatelessWidget {
         decoration: BoxDecoration(
           color: selected
               ? accent.withValues(alpha: 0.16)
-              : KromiaPalette.adapt(const Color(0x14FFFFFF)),
+              : ArsirPalette.adapt(const Color(0x14FFFFFF)),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: selected ? accent : KromiaPalette.border,
+            color: selected ? accent : ArsirPalette.border,
             width: selected ? 1.5 : 1,
           ),
         ),
@@ -850,16 +850,16 @@ class _AccentSwatchButton extends StatelessWidget {
                 color: swatch,
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: KromiaPalette.adapt(const Color(0x33FFFFFF)),
+                  color: ArsirPalette.adapt(const Color(0x33FFFFFF)),
                 ),
               ),
               child: icon != null
-                  ? Icon(icon, size: 12, color: KromiaPalette.mutedText)
+                  ? Icon(icon, size: 12, color: ArsirPalette.mutedText)
                   : (selected && hex != null
                         ? Icon(
                             LucideIcons.check,
                             size: 12,
-                            color: KromiaPalette.onColor(swatch),
+                            color: ArsirPalette.onColor(swatch),
                           )
                         : null),
             ),
@@ -870,8 +870,8 @@ class _AccentSwatchButton extends StatelessWidget {
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
                 color: selected
-                    ? KromiaPalette.primaryText
-                    : KromiaPalette.secondaryText,
+                    ? ArsirPalette.primaryText
+                    : ArsirPalette.secondaryText,
                 fontFamily: 'Plus Jakarta Sans',
               ),
             ),
@@ -945,7 +945,7 @@ class _GridSizeSettingState extends State<_GridSizeSetting> {
 
   @override
   Widget build(BuildContext context) {
-    final muted = KromiaPalette.mutedText;
+    final muted = ArsirPalette.mutedText;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -976,7 +976,7 @@ class _GridSizeSettingState extends State<_GridSizeSetting> {
                 textInputAction: TextInputAction.done,
                 style: TextStyle(
                   fontSize: 12.5,
-                  color: KromiaPalette.primaryText,
+                  color: ArsirPalette.primaryText,
                   fontFamily: 'JetBrains Mono',
                 ),
                 decoration: InputDecoration(
@@ -993,18 +993,18 @@ class _GridSizeSettingState extends State<_GridSizeSetting> {
                     fontFamily: 'JetBrains Mono',
                   ),
                   filled: true,
-                  fillColor: KromiaPalette.adapt(const Color(0x14FFFFFF)),
+                  fillColor: ArsirPalette.adapt(const Color(0x14FFFFFF)),
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 10,
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(color: KromiaPalette.border),
+                    borderSide: BorderSide(color: ArsirPalette.border),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(color: KromiaPalette.accent),
+                    borderSide: BorderSide(color: ArsirPalette.accent),
                   ),
                 ),
                 onFieldSubmitted: _applyText,
@@ -1053,9 +1053,9 @@ class _SettingsToolbarCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = KromiaPalette.accent;
+    final accent = ArsirPalette.accent;
     final iconColor =
-        selected ? KromiaPalette.onAccent : KromiaPalette.mutedText;
+        selected ? ArsirPalette.onAccent : ArsirPalette.mutedText;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
@@ -1065,10 +1065,10 @@ class _SettingsToolbarCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: selected
               ? accent.withValues(alpha: 0.16)
-              : KromiaPalette.adapt(const Color(0x14FFFFFF)),
+              : ArsirPalette.adapt(const Color(0x14FFFFFF)),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: selected ? accent : KromiaPalette.border,
+            color: selected ? accent : ArsirPalette.border,
             width: selected ? 1.5 : 1,
           ),
         ),
@@ -1081,12 +1081,12 @@ class _SettingsToolbarCard extends StatelessWidget {
               decoration: BoxDecoration(
                 color: selected
                     ? accent
-                    : KromiaPalette.adapt(const Color(0x1FFFFFFF)),
+                    : ArsirPalette.adapt(const Color(0x1FFFFFFF)),
                 shape: BoxShape.circle,
                 border: Border.all(
                   color: selected
                       ? accent
-                      : KromiaPalette.adapt(const Color(0x33FFFFFF)),
+                      : ArsirPalette.adapt(const Color(0x33FFFFFF)),
                 ),
               ),
               child: iconBuilder != null
@@ -1104,8 +1104,8 @@ class _SettingsToolbarCard extends StatelessWidget {
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
                 color: selected
-                    ? KromiaPalette.primaryText
-                    : KromiaPalette.secondaryText,
+                    ? ArsirPalette.primaryText
+                    : ArsirPalette.secondaryText,
                 fontFamily: 'Plus Jakarta Sans',
               ),
             ),
@@ -1138,15 +1138,15 @@ class _SettingsLinkTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = KromiaPalette.primaryText;
-    final muted = KromiaPalette.mutedText;
+    final text = ArsirPalette.primaryText;
+    final muted = ArsirPalette.mutedText;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
         decoration: BoxDecoration(
-          color: KromiaPalette.adapt(const Color(0x0FFFFFFF)),
+          color: ArsirPalette.adapt(const Color(0x0FFFFFFF)),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: border),
         ),
@@ -1156,10 +1156,10 @@ class _SettingsLinkTile extends StatelessWidget {
               width: 34,
               height: 34,
               decoration: BoxDecoration(
-                color: KromiaPalette.adapt(const Color(0x264F7DF3)),
+                color: ArsirPalette.adapt(const Color(0x264F7DF3)),
                 borderRadius: BorderRadius.circular(9),
               ),
-              child: Icon(icon, size: 17, color: KromiaPalette.accentSoft),
+              child: Icon(icon, size: 17, color: ArsirPalette.accentSoft),
             ),
             const SizedBox(width: 11),
             Expanded(

@@ -9,10 +9,10 @@ import 'artboard_limit_dialog.dart';
 import 'glass_surface.dart';
 import 'rename_dialog.dart';
 
-Color get _accent => KromiaPalette.adapt(Color(0xFF4F7DF3));
-Color get _accentSoft => KromiaPalette.adapt(Color(0xFF7DA2FF));
-Color get _muted => KromiaPalette.adapt(Color(0xFF94A3B8));
-Color get _slate300 => KromiaPalette.adapt(Color(0xFFCBD5E1));
+Color get _accent => ArsirPalette.adapt(Color(0xFF4F7DF3));
+Color get _accentSoft => ArsirPalette.adapt(Color(0xFF7DA2FF));
+Color get _muted => ArsirPalette.adapt(Color(0xFF94A3B8));
+Color get _slate300 => ArsirPalette.adapt(Color(0xFFCBD5E1));
 class PageNavigator extends StatelessWidget {
   const PageNavigator({super.key, required this.controller});
 
@@ -29,18 +29,18 @@ class PageNavigator extends StatelessWidget {
     return GlassSurface(
       height: 40,
       padding: EdgeInsets.all(3),
-      color: KromiaPalette.adapt(Color(0xF2191C23)),
+      color: ArsirPalette.adapt(Color(0xF2191C23)),
       borderRadius: BorderRadius.circular(12),
       border: Border.all(
-        color: KromiaPalette.adapt(
-          KromiaPalette.isLiquid
+        color: ArsirPalette.adapt(
+          ArsirPalette.isLiquid
               ? Color(0x66FFFFFF)
               : Color(0x26FFFFFF),
         ),
       ),
       boxShadow: [
         BoxShadow(
-          color: KromiaPalette.adapt(Color(0x66000000)),
+          color: ArsirPalette.adapt(Color(0x66000000)),
           blurRadius: 14,
           offset: Offset(0, 5),
         ),
@@ -167,7 +167,7 @@ class _PageNavIcon extends StatelessWidget {
             child: Icon(
               icon,
               size: 15,
-              color: highlighted ? KromiaPalette.onAccent : _slate300,
+              color: highlighted ? ArsirPalette.onAccent : _slate300,
             ),
           ),
         ),
@@ -333,12 +333,12 @@ class _NewPageDialogState extends State<_NewPageDialog> {
           onSubmitted: (_) => _create(),
           style: TextStyle(
             fontSize: 13,
-            color: KromiaPalette.white,
+            color: ArsirPalette.white,
             fontFamily: numeric ? 'JetBrains Mono' : 'Plus Jakarta Sans',
           ),
           decoration: InputDecoration(
             filled: true,
-            fillColor: KromiaPalette.adapt(Color(0x4D000000)),
+            fillColor: ArsirPalette.adapt(Color(0x4D000000)),
             helperText: helper,
             helperStyle: TextStyle(
               fontSize: 10.5,
@@ -351,7 +351,7 @@ class _NewPageDialogState extends State<_NewPageDialog> {
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
+              borderSide: BorderSide(color: ArsirPalette.adapt(Color(0x1FFFFFFF))),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
@@ -371,16 +371,16 @@ class _NewPageDialogState extends State<_NewPageDialog> {
         ? 'Enter valid dimensions'
         : '${pxW.round()} × ${pxH.round()} px';
     return AlertDialog(
-      backgroundColor: KromiaPalette.dialogSurface,
+      backgroundColor: ArsirPalette.dialogSurface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
+        side: BorderSide(color: ArsirPalette.adapt(Color(0x1FFFFFFF))),
       ),
       title: Text(
         'New Page',
         style: TextStyle(
-          color: KromiaPalette.white,
+          color: ArsirPalette.white,
           fontSize: 16,
           fontWeight: FontWeight.w600,
           fontFamily: 'Plus Jakarta Sans',
@@ -438,7 +438,7 @@ class _NewPageDialogState extends State<_NewPageDialog> {
                   key: ValueKey('new-page-error'),
                   style: TextStyle(
                     fontSize: 11,
-                    color: KromiaPalette.adapt(Color(0xFFFDA4AF)),
+                    color: ArsirPalette.adapt(Color(0xFFFDA4AF)),
                     fontFamily: 'Plus Jakarta Sans',
                   ),
                 ),
@@ -463,7 +463,7 @@ class _NewPageDialogState extends State<_NewPageDialog> {
           onPressed: () => _create(),
           style: FilledButton.styleFrom(
             backgroundColor: _accent,
-            foregroundColor: KromiaPalette.onAccent,
+            foregroundColor: ArsirPalette.onAccent,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
@@ -503,16 +503,16 @@ class _PagesDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: KromiaPalette.dialogSurface,
+      backgroundColor: ArsirPalette.dialogSurface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
+        side: BorderSide(color: ArsirPalette.adapt(Color(0x1FFFFFFF))),
       ),
       title: Text(
         'Pages',
         style: TextStyle(
-          color: KromiaPalette.white,
+          color: ArsirPalette.white,
           fontSize: 16,
           fontWeight: FontWeight.w600,
           fontFamily: 'Plus Jakarta Sans',
@@ -596,10 +596,10 @@ class _PageRow extends StatelessWidget {
       child: Container(
         padding: EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: active ? KromiaPalette.adapt(Color(0x334F7DF3)) : KromiaPalette.adapt(Color(0x40000000)),
+          color: active ? ArsirPalette.adapt(Color(0x334F7DF3)) : ArsirPalette.adapt(Color(0x40000000)),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: active ? _accentSoft : KromiaPalette.adapt(Color(0x1FFFFFFF)),
+            color: active ? _accentSoft : ArsirPalette.adapt(Color(0x1FFFFFFF)),
           ),
         ),
         child: Row(
@@ -609,7 +609,7 @@ class _PageRow extends StatelessWidget {
               height: 34,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: active ? _accent : KromiaPalette.adapt(Color(0x14FFFFFF)),
+                color: active ? _accent : ArsirPalette.adapt(Color(0x14FFFFFF)),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
@@ -617,7 +617,7 @@ class _PageRow extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: active ? KromiaPalette.onAccent : KromiaPalette.white,
+                  color: active ? ArsirPalette.onAccent : ArsirPalette.white,
                   fontFamily: 'JetBrains Mono',
                 ),
               ),
@@ -702,13 +702,13 @@ class _PageRowButton extends StatelessWidget {
             margin: EdgeInsets.only(left: 4),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: danger ? KromiaPalette.adapt(Color(0x26F43F5E)) : KromiaPalette.adapt(Color(0x14FFFFFF)),
+              color: danger ? ArsirPalette.adapt(Color(0x26F43F5E)) : ArsirPalette.adapt(Color(0x14FFFFFF)),
               borderRadius: BorderRadius.circular(7),
             ),
             child: Icon(
               icon,
               size: 13,
-              color: danger ? KromiaPalette.adapt(Color(0xFFFDA4AF)) : _slate300,
+              color: danger ? ArsirPalette.adapt(Color(0xFFFDA4AF)) : _slate300,
             ),
           ),
         ),

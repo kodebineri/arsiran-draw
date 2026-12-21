@@ -68,19 +68,19 @@ class LoadedImportAsset {
 class ProjectFileService {
   Future<VectorDocument?> pickImportProject() async {
     final file = await FilePicker.pickFile(
-      dialogTitle: 'Import Kromia project',
+      dialogTitle: 'Import Arsir Draw project',
       type: FileType.custom,
       allowedExtensions: const ['json'],
     );
     if (file == null) return null;
     final bytes = await file.readAsBytes();
     final parsed = jsonDecode(utf8.decode(bytes));
-    if (parsed is! Map) throw const FormatException('Invalid Kromia project file.');
+    if (parsed is! Map) throw const FormatException('Invalid Arsir Draw project file.');
     final map = Map<String, dynamic>.from(parsed);
     if (!map.containsKey('artboard') ||
         map['layers'] is! List ||
         map['objects'] is! List) {
-      throw const FormatException('Invalid Kromia project file.');
+      throw const FormatException('Invalid Arsir Draw project file.');
     }
     return VectorDocument.fromJson(map);
   }
@@ -560,7 +560,7 @@ class ProjectFileService {
           bytes: Uint8List.fromList(
             utf8.encode(const JsonEncoder.withIndent('  ').convert(doc.toJson())),
           ),
-          filename: _safeName(doc.name, '.kromia.json'),
+          filename: _safeName(doc.name, '.arsir.json'),
           mimeType: 'application/json',
         );
       case ExportFormat.svg:

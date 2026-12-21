@@ -14,12 +14,12 @@ import 'glass_surface.dart';
 import 'inspector_panel.dart' show showColorPickerDialog;
 import 'settings_page.dart';
 
-Color get _bg => KromiaPalette.adapt(Color(0xFF111317));
-Color get _panel => KromiaPalette.adapt(Color(0xFF191C23));
-Color get _surface => KromiaPalette.adapt(Color(0xFF0D0F14));
-Color get _accent => KromiaPalette.adapt(Color(0xFF4F7DF3));
-Color get _accentSoft => KromiaPalette.adapt(Color(0xFF7DA2FF));
-Color get _muted => KromiaPalette.adapt(Color(0xFF94A3B8));
+Color get _bg => ArsirPalette.adapt(Color(0xFF111317));
+Color get _panel => ArsirPalette.adapt(Color(0xFF191C23));
+Color get _surface => ArsirPalette.adapt(Color(0xFF0D0F14));
+Color get _accent => ArsirPalette.adapt(Color(0xFF4F7DF3));
+Color get _accentSoft => ArsirPalette.adapt(Color(0xFF7DA2FF));
+Color get _muted => ArsirPalette.adapt(Color(0xFF94A3B8));
 class _DocumentThumbnail extends StatelessWidget {
   const _DocumentThumbnail({
     required this.doc,
@@ -202,7 +202,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    KromiaPalette.setBrightness(Theme.of(context).brightness);
+    ArsirPalette.setBrightness(Theme.of(context).brightness);
     final currentSettings = c.settings;
     if (!identical(_appliedSettings, currentSettings)) {
       _appliedSettings = currentSettings;
@@ -244,11 +244,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Welcome to Kromia Studio',
+                            'Welcome to Arsir Draw',
                             style: TextStyle(
                               fontSize: 30,
                               fontWeight: FontWeight.w700,
-                              color: KromiaPalette.white,
+                              color: ArsirPalette.white,
                               letterSpacing: -0.5,
                             ),
                           ),
@@ -264,7 +264,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                             padding: EdgeInsets.only(top: 8),
                             decoration: BoxDecoration(
                               border: Border(
-                                top: BorderSide(color: KromiaPalette.adapt(Color(0x1AFFFFFF))),
+                                top: BorderSide(color: ArsirPalette.adapt(Color(0x1AFFFFFF))),
                               ),
                             ),
                             child: _buildCreateSection(filteredTemplates),
@@ -289,7 +289,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       color: _panel,
       borderRadius: BorderRadius.zero,
       border: Border(
-        bottom: BorderSide(color: KromiaPalette.adapt(Color(0x1AFFFFFF))),
+        bottom: BorderSide(color: ArsirPalette.adapt(Color(0x1AFFFFFF))),
       ),
       blurSigma: 18,
       child: LayoutBuilder(
@@ -299,13 +299,13 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             children: [
               Flexible(
                 child: Text(
-                  'Kromia',
+                  'Arsir Draw',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
-                    color: KromiaPalette.white,
+                    color: ArsirPalette.white,
                     letterSpacing: -0.2,
                   ),
                 ),
@@ -366,14 +366,14 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: KromiaPalette.onAccent,
+                              color: ArsirPalette.onAccent,
                             ),
                           ),
                           SizedBox(width: 8),
                           Icon(
                             LucideIcons.arrowRight,
                             size: 16,
-                            color: KromiaPalette.onAccent,
+                            color: ArsirPalette.onAccent,
                           ),
                         ],
                       ),
@@ -408,7 +408,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w600,
-                      color: KromiaPalette.white,
+                      color: ArsirPalette.white,
                     ),
                   ),
                 ),
@@ -428,10 +428,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               height: 40,
               child: TextField(
                 onChanged: (v) => setState(() => _projectSearch = v),
-                style: TextStyle(fontSize: 12, color: KromiaPalette.white),
+                style: TextStyle(fontSize: 12, color: ArsirPalette.white),
                 decoration: InputDecoration(
                   hintText: 'Search saved projects...',
-                  hintStyle: TextStyle(color: KromiaPalette.adapt(Color(0xFF64748B))),
+                  hintStyle: TextStyle(color: ArsirPalette.adapt(Color(0xFF64748B))),
                   prefixIcon: Icon(
                     LucideIcons.search,
                     size: 18,
@@ -442,7 +442,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   contentPadding: EdgeInsets.symmetric(vertical: 8),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: KromiaPalette.adapt(Color(0x1AFFFFFF))),
+                    borderSide: BorderSide(color: ArsirPalette.adapt(Color(0x1AFFFFFF))),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -483,7 +483,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               decoration: BoxDecoration(
                 color: _panel,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: KromiaPalette.adapt(Color(0x1AFFFFFF))),
+                border: Border.all(color: ArsirPalette.adapt(Color(0x1AFFFFFF))),
               ),
               child: LayoutBuilder(
                 builder: (context, constraints) {
@@ -496,7 +496,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
-                          color: KromiaPalette.white,
+                          color: ArsirPalette.white,
                         ),
                       ),
                       SizedBox(height: 4),
@@ -508,7 +508,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   );
                   final importButton = _HeaderButton(
                     icon: LucideIcons.folderOpen,
-                    label: compact ? 'Import' : 'Import .kromia.json',
+                    label: compact ? 'Import' : 'Import .arsir.json',
                     onPressed: c.importProjectFromFile,
                   );
                   if (compact) {
@@ -617,7 +617,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w600,
-                        color: KromiaPalette.white,
+                        color: ArsirPalette.white,
                       ),
                     ),
                     SizedBox(height: 2),
@@ -787,7 +787,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
+                  color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
                 ),
               ),
               SizedBox(height: 6),
@@ -816,7 +816,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
+                  color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
                 ),
               ),
               SizedBox(height: 6),
@@ -838,7 +838,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
+                  color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
                 ),
               ),
               SizedBox(height: 6),
@@ -871,7 +871,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
+                  color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
                 ),
               ),
               SizedBox(height: 8),
@@ -917,7 +917,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
+                            color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
                           ),
                         ),
                         SizedBox(height: 6),
@@ -945,13 +945,13 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       height: 44,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: KromiaPalette.adapt(Color(0x14FFFFFF)),
+                        color: ArsirPalette.adapt(Color(0x14FFFFFF)),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Icon(
                         LucideIcons.arrowLeftRight,
                         size: 17,
-                        color: KromiaPalette.adapt(Color(0xFFE2E8F0)),
+                        color: ArsirPalette.adapt(Color(0xFFE2E8F0)),
                       ),
                     ),
                   ),
@@ -965,7 +965,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
+                            color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
                           ),
                         ),
                         SizedBox(height: 6),
@@ -997,7 +997,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
+                  color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
                 ),
               ),
               SizedBox(height: 8),
@@ -1062,7 +1062,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   decoration: BoxDecoration(
                     color: _surface,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: KromiaPalette.adapt(Color(0x1AFFFFFF))),
+                    border: Border.all(color: ArsirPalette.adapt(Color(0x1AFFFFFF))),
                   ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -1082,7 +1082,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         '${formatDimensionValue(widthValue)} × ${formatDimensionValue(heightValue)} ${_customUnit.label}',
                         style: TextStyle(
                           fontSize: 12,
-                          color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
+                          color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
                           fontFamily: 'JetBrains Mono',
                         ),
                       ),
@@ -1162,7 +1162,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   },
                   style: FilledButton.styleFrom(
                     backgroundColor: _accent,
-                    foregroundColor: KromiaPalette.onAccent,
+                    foregroundColor: ArsirPalette.onAccent,
                     padding: EdgeInsets.symmetric(horizontal: 20),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     shape: RoundedRectangleBorder(
@@ -1175,7 +1175,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
-                      color: KromiaPalette.onAccent,
+                      color: ArsirPalette.onAccent,
                     ),
                   ),
                 ),
@@ -1195,7 +1195,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   width: rightWidth,
                   padding: EdgeInsets.only(left: 24),
                   decoration: BoxDecoration(
-                    border: Border(left: BorderSide(color: KromiaPalette.adapt(Color(0x1AFFFFFF)))),
+                    border: Border(left: BorderSide(color: ArsirPalette.adapt(Color(0x1AFFFFFF)))),
                   ),
                   child: preview,
                 ),
@@ -1242,13 +1242,13 @@ class _HeaderIconButton extends StatelessWidget {
           height: 42,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: accent ? _accent : KromiaPalette.adapt(Color(0x14FFFFFF)),
+            color: accent ? _accent : ArsirPalette.adapt(Color(0x14FFFFFF)),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Icon(
             icon,
             size: 18,
-            color: accent ? KromiaPalette.onAccent : _accentSoft,
+            color: accent ? ArsirPalette.onAccent : _accentSoft,
           ),
         ),
       ),
@@ -1272,8 +1272,8 @@ class _HeaderButton extends StatelessWidget {
     return TextButton.icon(
       onPressed: onPressed,
       style: TextButton.styleFrom(
-        backgroundColor: KromiaPalette.adapt(Color(0x14FFFFFF)),
-        foregroundColor: KromiaPalette.adapt(Color(0xFFE2E8F0)),
+        backgroundColor: ArsirPalette.adapt(Color(0x14FFFFFF)),
+        foregroundColor: ArsirPalette.adapt(Color(0xFFE2E8F0)),
         minimumSize: Size(0, 42),
         padding: EdgeInsets.symmetric(horizontal: 16),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1319,7 +1319,7 @@ class _ModeTab extends StatelessWidget {
             Icon(
               icon,
               size: 16,
-              color: selected ? KromiaPalette.onAccent : KromiaPalette.adapt(Color(0xFFCBD5E1)),
+              color: selected ? ArsirPalette.onAccent : ArsirPalette.adapt(Color(0xFFCBD5E1)),
             ),
             SizedBox(width: 7),
             Flexible(
@@ -1330,7 +1330,7 @@ class _ModeTab extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: selected ? KromiaPalette.onAccent : KromiaPalette.adapt(Color(0xFFCBD5E1)),
+                  color: selected ? ArsirPalette.onAccent : ArsirPalette.adapt(Color(0xFFCBD5E1)),
                 ),
               ),
             ),
@@ -1362,10 +1362,10 @@ class _CategoryChip extends StatelessWidget {
         padding: EdgeInsets.symmetric(horizontal: 13),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? KromiaPalette.adapt(Color(0x24FFFFFF)) : _panel,
+          color: selected ? ArsirPalette.adapt(Color(0x24FFFFFF)) : _panel,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: selected ? KromiaPalette.adapt(Color(0x2EFFFFFF)) : KromiaPalette.adapt(Color(0x14FFFFFF)),
+            color: selected ? ArsirPalette.adapt(Color(0x2EFFFFFF)) : ArsirPalette.adapt(Color(0x14FFFFFF)),
           ),
         ),
         child: Text(
@@ -1373,7 +1373,7 @@ class _CategoryChip extends StatelessWidget {
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w500,
-            color: selected ? KromiaPalette.white : _muted,
+            color: selected ? ArsirPalette.white : _muted,
           ),
         ),
       ),
@@ -1417,7 +1417,7 @@ class _ProjectCard extends StatelessWidget {
                       child: _DocumentThumbnail(
                         doc: project.doc,
                         padding: 0,
-                        background: KromiaPalette.adapt(Color(0xFF0D0F14)),
+                        background: ArsirPalette.adapt(Color(0xFF0D0F14)),
                       ),
                     ),
                   ),
@@ -1433,7 +1433,7 @@ class _ProjectCard extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
-                            color: KromiaPalette.white,
+                            color: ArsirPalette.white,
                             height: 1.25,
                           ),
                         ),
@@ -1463,8 +1463,8 @@ class _ProjectCard extends StatelessWidget {
                 TextButton(
                   onPressed: onOpen,
                   style: TextButton.styleFrom(
-                    backgroundColor: KromiaPalette.adapt(Color(0x0FFFFFFF)),
-                    foregroundColor: KromiaPalette.adapt(Color(0xFFE2E8F0)),
+                    backgroundColor: ArsirPalette.adapt(Color(0x0FFFFFFF)),
+                    foregroundColor: ArsirPalette.adapt(Color(0xFFE2E8F0)),
                     minimumSize: Size(0, 38),
                     padding: EdgeInsets.symmetric(horizontal: 12),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1499,8 +1499,8 @@ class _ProjectCard extends StatelessWidget {
                   TextButton.icon(
                     onPressed: onDelete,
                     style: TextButton.styleFrom(
-                      backgroundColor: KromiaPalette.adapt(Color(0x40F43F5E)),
-                      foregroundColor: KromiaPalette.adapt(Color(0xFFFDA4AF)),
+                      backgroundColor: ArsirPalette.adapt(Color(0x40F43F5E)),
+                      foregroundColor: ArsirPalette.adapt(Color(0xFFFDA4AF)),
                       minimumSize: Size(0, 38),
                       padding: EdgeInsets.symmetric(horizontal: 10),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1561,15 +1561,15 @@ class _TemplateCard extends StatelessWidget {
                   width: double.infinity,
                   padding: EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: KromiaPalette.adapt(Color(0xFF0D0F14)),
+                    color: ArsirPalette.adapt(Color(0xFF0D0F14)),
                     border: Border(
-                      bottom: BorderSide(color: KromiaPalette.adapt(Color(0x14FFFFFF))),
+                      bottom: BorderSide(color: ArsirPalette.adapt(Color(0x14FFFFFF))),
                     ),
                   ),
                   child: _DocumentThumbnail(
                     doc: previewDoc,
                     padding: 0,
-                    background: KromiaPalette.adapt(Color(0xFF0D0F14)),
+                    background: ArsirPalette.adapt(Color(0xFF0D0F14)),
                   ),
                 ),
               ),
@@ -1593,7 +1593,7 @@ class _TemplateCard extends StatelessWidget {
                                   style: TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w600,
-                                    color: KromiaPalette.white,
+                                    color: ArsirPalette.white,
                                     height: 1.25,
                                   ),
                                 ),
@@ -1686,10 +1686,10 @@ class _CustomUnitButton extends StatelessWidget {
         height: 44,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? _accent : KromiaPalette.adapt(Color(0x40000000)),
+          color: selected ? _accent : ArsirPalette.adapt(Color(0x40000000)),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: selected ? _accent : KromiaPalette.adapt(Color(0x14FFFFFF)),
+            color: selected ? _accent : ArsirPalette.adapt(Color(0x14FFFFFF)),
           ),
         ),
         child: Center(
@@ -1700,7 +1700,7 @@ class _CustomUnitButton extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: selected ? KromiaPalette.onAccent : KromiaPalette.adapt(Color(0xFFCBD5E1)),
+                color: selected ? ArsirPalette.onAccent : ArsirPalette.adapt(Color(0xFFCBD5E1)),
                 fontFamily: 'JetBrains Mono',
               ),
             ),
@@ -1735,10 +1735,10 @@ class _PresetButton extends StatelessWidget {
         width: double.infinity,
         padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: selected ? KromiaPalette.adapt(Color(0x2E4F7DF3)) : KromiaPalette.adapt(Color(0x40000000)),
+          color: selected ? ArsirPalette.adapt(Color(0x2E4F7DF3)) : ArsirPalette.adapt(Color(0x40000000)),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: selected ? _accent : KromiaPalette.adapt(Color(0x14FFFFFF)),
+            color: selected ? _accent : ArsirPalette.adapt(Color(0x14FFFFFF)),
           ),
         ),
         child: Column(
@@ -1752,7 +1752,7 @@ class _PresetButton extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
-                color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
+                color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
                 height: 1.2,
               ),
             ),
@@ -1805,18 +1805,18 @@ class _DarkTextField extends StatelessWidget {
         onChanged: onChanged,
         style: TextStyle(
           fontSize: fontSize,
-          color: KromiaPalette.white,
+          color: ArsirPalette.white,
           fontFamily: mono ? 'JetBrains Mono' : 'Plus Jakarta Sans',
         ),
         decoration: InputDecoration(
           hintText: hintText,
-          hintStyle: TextStyle(color: KromiaPalette.adapt(Color(0xFF64748B))),
+          hintStyle: TextStyle(color: ArsirPalette.adapt(Color(0xFF64748B))),
           filled: true,
-          fillColor: KromiaPalette.adapt(Color(0x4D000000)),
+          fillColor: ArsirPalette.adapt(Color(0x4D000000)),
           contentPadding: EdgeInsets.symmetric(horizontal: 14),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
+            borderSide: BorderSide(color: ArsirPalette.adapt(Color(0x1FFFFFFF))),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
@@ -1852,10 +1852,10 @@ class _BackgroundButton extends StatelessWidget {
         height: 40,
         padding: EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
-          color: selected ? KromiaPalette.adapt(Color(0x334F7DF3)) : KromiaPalette.adapt(Color(0x40000000)),
+          color: selected ? ArsirPalette.adapt(Color(0x334F7DF3)) : ArsirPalette.adapt(Color(0x40000000)),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: selected ? _accent : KromiaPalette.adapt(Color(0x1AFFFFFF)),
+            color: selected ? _accent : ArsirPalette.adapt(Color(0x1AFFFFFF)),
           ),
         ),
         child: Row(
@@ -1867,7 +1867,7 @@ class _BackgroundButton extends StatelessWidget {
               decoration: BoxDecoration(
                 color: transparent ? null : parseColor(color),
                 borderRadius: BorderRadius.circular(4),
-                border: Border.all(color: KromiaPalette.adapt(Color(0x33FFFFFF))),
+                border: Border.all(color: ArsirPalette.adapt(Color(0x33FFFFFF))),
               ),
               child: transparent
                   ? CustomPaint(painter: _CheckerPainter())
@@ -1879,7 +1879,7 @@ class _BackgroundButton extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
-                color: selected ? KromiaPalette.adapt(Color(0xFFE2E8F0)) : KromiaPalette.adapt(Color(0xFFCBD5E1)),
+                color: selected ? ArsirPalette.adapt(Color(0xFFE2E8F0)) : ArsirPalette.adapt(Color(0xFFCBD5E1)),
               ),
             ),
           ],

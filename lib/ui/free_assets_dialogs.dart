@@ -11,10 +11,10 @@ import '../core/svg_import.dart';
 import '../models/vector.dart';
 import 'privacy_dialog.dart';
 
-Color get _accent => KromiaPalette.adapt(Color(0xFF4F7DF3));
-Color get _accentSoft => KromiaPalette.adapt(Color(0xFF7DA2FF));
-Color get _muted => KromiaPalette.adapt(Color(0xFF94A3B8));
-Color get _slate300 => KromiaPalette.adapt(Color(0xFFCBD5E1));
+Color get _accent => ArsirPalette.adapt(Color(0xFF4F7DF3));
+Color get _accentSoft => ArsirPalette.adapt(Color(0xFF7DA2FF));
+Color get _muted => ArsirPalette.adapt(Color(0xFF94A3B8));
+Color get _slate300 => ArsirPalette.adapt(Color(0xFFCBD5E1));
 enum FreeAssetTab { icons, vectors, images }
 
 enum FreeAssetKind { icon, vector, image }
@@ -157,9 +157,9 @@ class _FreeAssetDialogState extends State<_FreeAssetDialog> {
         ),
         child: Container(
           decoration: BoxDecoration(
-            color: KromiaPalette.dialogSurface,
+            color: ArsirPalette.dialogSurface,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
+            border: Border.all(color: ArsirPalette.adapt(Color(0x1FFFFFFF))),
           ),
           clipBehavior: Clip.antiAlias,
           child: Column(
@@ -184,7 +184,7 @@ class _FreeAssetDialogState extends State<_FreeAssetDialog> {
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
-                              color: KromiaPalette.white,
+                              color: ArsirPalette.white,
                               fontFamily: 'Plus Jakarta Sans',
                             ),
                           ),
@@ -220,9 +220,9 @@ class _FreeAssetDialogState extends State<_FreeAssetDialog> {
                 child: Container(
                   padding: EdgeInsets.all(4),
                   decoration: BoxDecoration(
-                    color: KromiaPalette.adapt(Color(0x66000000)),
+                    color: ArsirPalette.adapt(Color(0x66000000)),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: KromiaPalette.adapt(Color(0x14FFFFFF))),
+                    border: Border.all(color: ArsirPalette.adapt(Color(0x14FFFFFF))),
                   ),
                   child: Row(
                     children: [
@@ -282,8 +282,8 @@ class _FreeAssetDialogState extends State<_FreeAssetDialog> {
                 key: ValueKey('free-asset-network-disclosure'),
                 padding: EdgeInsets.fromLTRB(18, 8, 12, 8),
                 decoration: BoxDecoration(
-                  color: KromiaPalette.adapt(Color(0x40000000)),
-                  border: Border(top: BorderSide(color: KromiaPalette.adapt(Color(0x1AFFFFFF)))),
+                  color: ArsirPalette.adapt(Color(0x40000000)),
+                  border: Border(top: BorderSide(color: ArsirPalette.adapt(Color(0x1AFFFFFF)))),
                 ),
                 child: Row(
                   children: [
@@ -376,7 +376,7 @@ class _AssetTabButton extends StatelessWidget {
             Icon(
               icon,
               size: 15,
-              color: active ? KromiaPalette.onAccent : _slate300,
+              color: active ? ArsirPalette.onAccent : _slate300,
             ),
             SizedBox(width: 6),
             Flexible(
@@ -387,7 +387,7 @@ class _AssetTabButton extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,
-                  color: active ? KromiaPalette.onAccent : _slate300,
+                  color: active ? ArsirPalette.onAccent : _slate300,
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
@@ -444,7 +444,7 @@ class _IconsPanelState extends State<_IconsPanel> {
   }
 
   Future<List<VectorObject>> _loadIconPreview(FreeIconResult icon) {
-    final ink = hexFromColor(KromiaPalette.adapt(const Color(0xFFE2E8F0)));
+    final ink = hexFromColor(ArsirPalette.adapt(const Color(0xFFE2E8F0)));
     return _previewCache.putIfAbsent('${icon.id}|$ink', () async {
       final svg = await widget.service.fetchIconSvg(icon);
       return svgToVectorObjects(
@@ -567,7 +567,7 @@ class _IconsPanelState extends State<_IconsPanel> {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 11,
-                color: KromiaPalette.adapt(Color(0xFFFDA4AF)),
+                color: ArsirPalette.adapt(Color(0xFFFDA4AF)),
                 fontFamily: 'Plus Jakarta Sans',
               ),
             ),
@@ -653,13 +653,13 @@ class _IconsPanelState extends State<_IconsPanel> {
                 padding: EdgeInsets.fromLTRB(6, 8, 6, 6),
                 decoration: BoxDecoration(
                   color: selected
-                      ? KromiaPalette.adapt(Color(0x334F7DF3))
-                      : KromiaPalette.adapt(Color(0x0DFFFFFF)),
+                      ? ArsirPalette.adapt(Color(0x334F7DF3))
+                      : ArsirPalette.adapt(Color(0x0DFFFFFF)),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
                     color: selected
-                        ? KromiaPalette.adapt(Color(0xFF7DA2FF))
-                        : KromiaPalette.adapt(Color(0x1AFFFFFF)),
+                        ? ArsirPalette.adapt(Color(0xFF7DA2FF))
+                        : ArsirPalette.adapt(Color(0x1AFFFFFF)),
                     width: selected ? 1.5 : 1,
                   ),
                 ),
@@ -679,7 +679,7 @@ class _IconsPanelState extends State<_IconsPanel> {
                       style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                        color: selected ? KromiaPalette.white : _slate300,
+                        color: selected ? ArsirPalette.white : _slate300,
                         fontFamily: 'Plus Jakarta Sans',
                       ),
                     ),
@@ -767,7 +767,7 @@ class _VectorsPanelState extends State<_VectorsPanel> {
 
   Future<List<VectorObject>> _loadPreview(FreeVectorResult vector) {
     final fallback = hexFromColor(
-      KromiaPalette.adapt(const Color(0xFFCBD5E1)),
+      ArsirPalette.adapt(const Color(0xFFCBD5E1)),
     );
     return _previewCache.putIfAbsent('${vector.id}|$fallback', () async {
       return _withPreviewSlot(() async {
@@ -900,7 +900,7 @@ class _VectorsPanelState extends State<_VectorsPanel> {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 11,
-                color: KromiaPalette.adapt(Color(0xFFFDA4AF)),
+                color: ArsirPalette.adapt(Color(0xFFFDA4AF)),
                 fontFamily: 'Plus Jakarta Sans',
               ),
             ),
@@ -986,12 +986,12 @@ class _VectorsPanelState extends State<_VectorsPanel> {
               child: Container(
                 clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
-                  color: KromiaPalette.adapt(Color(0x0DFFFFFF)),
+                  color: ArsirPalette.adapt(Color(0x0DFFFFFF)),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
                     color: selected
-                        ? KromiaPalette.adapt(Color(0xFF7DA2FF))
-                        : KromiaPalette.adapt(Color(0x1AFFFFFF)),
+                        ? ArsirPalette.adapt(Color(0xFF7DA2FF))
+                        : ArsirPalette.adapt(Color(0x1AFFFFFF)),
                     width: selected ? 1.6 : 1,
                   ),
                 ),
@@ -1004,7 +1004,7 @@ class _VectorsPanelState extends State<_VectorsPanel> {
                         children: [
                           Container(
                             padding: EdgeInsets.all(10),
-                            color: KromiaPalette.adapt(Color(0x22000000)),
+                            color: ArsirPalette.adapt(Color(0x22000000)),
                             child: _VectorDesignPreview(
                               preview: _loadPreview(vector),
                               thumbnailUrl: vector.thumbnailUrl,
@@ -1024,7 +1024,7 @@ class _VectorsPanelState extends State<_VectorsPanel> {
                                 child: Icon(
                                   LucideIcons.check,
                                   size: 13,
-                                  color: KromiaPalette.onAccent,
+                                  color: ArsirPalette.onAccent,
                                 ),
                               ),
                             ),
@@ -1117,7 +1117,7 @@ class _VectorDesignPreview extends StatelessWidget {
               thumbnailUrl,
               fit: BoxFit.contain,
               headers: {
-                'User-Agent': 'KromiaVectorStudio/1.0 (Flutter; Android)',
+                'User-Agent': 'ArsirDraw/1.0 (Flutter; Android)',
               },
               errorBuilder: (_, _, _) => _PreviewUnavailable(),
             );
@@ -1297,7 +1297,7 @@ class _ImagesPanelState extends State<_ImagesPanel> {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 11,
-                color: KromiaPalette.adapt(Color(0xFFFDA4AF)),
+                color: ArsirPalette.adapt(Color(0xFFFDA4AF)),
                 fontFamily: 'Plus Jakarta Sans',
               ),
             ),
@@ -1383,12 +1383,12 @@ class _ImagesPanelState extends State<_ImagesPanel> {
               child: Container(
                 clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
-                  color: KromiaPalette.adapt(Color(0x0DFFFFFF)),
+                  color: ArsirPalette.adapt(Color(0x0DFFFFFF)),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
                     color: selected
-                        ? KromiaPalette.adapt(Color(0xFF7DA2FF))
-                        : KromiaPalette.adapt(Color(0x1AFFFFFF)),
+                        ? ArsirPalette.adapt(Color(0xFF7DA2FF))
+                        : ArsirPalette.adapt(Color(0x1AFFFFFF)),
                     width: selected ? 1.8 : 1,
                   ),
                 ),
@@ -1403,7 +1403,7 @@ class _ImagesPanelState extends State<_ImagesPanel> {
                             image.thumbnailUrl,
                             fit: BoxFit.cover,
                             errorBuilder: (_, _, _) => ColoredBox(
-                              color: KromiaPalette.adapt(Color(0x22000000)),
+                              color: ArsirPalette.adapt(Color(0x22000000)),
                               child: Center(
                                 child: Icon(
                                   LucideIcons.imageOff,
@@ -1427,7 +1427,7 @@ class _ImagesPanelState extends State<_ImagesPanel> {
                                 child: Icon(
                                   LucideIcons.check,
                                   size: 13,
-                                  color: KromiaPalette.onAccent,
+                                  color: ArsirPalette.onAccent,
                                 ),
                               ),
                             ),
@@ -1562,9 +1562,9 @@ class _SearchRow extends StatelessWidget {
             height: 42,
             padding: EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
-              color: KromiaPalette.adapt(Color(0x14FFFFFF)),
+              color: ArsirPalette.adapt(Color(0x14FFFFFF)),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
+              border: Border.all(color: ArsirPalette.adapt(Color(0x1FFFFFFF))),
             ),
             child: Row(
               children: [
@@ -1587,7 +1587,7 @@ class _SearchRow extends StatelessWidget {
                       hintText: hint,
                       hintStyle: TextStyle(
                         fontSize: 12.5,
-                        color: KromiaPalette.adapt(Color(0xFF64748B)),
+                        color: ArsirPalette.adapt(Color(0xFF64748B)),
                         fontFamily: 'Plus Jakarta Sans',
                       ),
                     ),
@@ -1632,10 +1632,10 @@ class _SourceChip extends StatelessWidget {
         padding: EdgeInsets.symmetric(horizontal: 11),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: active ? _accent : KromiaPalette.adapt(Color(0x14FFFFFF)),
+          color: active ? _accent : ArsirPalette.adapt(Color(0x14FFFFFF)),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: active ? _accent : KromiaPalette.adapt(Color(0x1FFFFFFF)),
+            color: active ? _accent : ArsirPalette.adapt(Color(0x1FFFFFFF)),
           ),
         ),
         child: Text(
@@ -1643,7 +1643,7 @@ class _SourceChip extends StatelessWidget {
           style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w600,
-            color: active ? KromiaPalette.onAccent : _slate300,
+            color: active ? ArsirPalette.onAccent : _slate300,
             fontFamily: 'Plus Jakarta Sans',
           ),
         ),
@@ -1672,10 +1672,10 @@ class _ProviderChip extends StatelessWidget {
       child: Container(
         padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
-          color: active ? KromiaPalette.adapt(Color(0x334F7DF3)) : KromiaPalette.adapt(Color(0x0DFFFFFF)),
+          color: active ? ArsirPalette.adapt(Color(0x334F7DF3)) : ArsirPalette.adapt(Color(0x0DFFFFFF)),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: active ? KromiaPalette.adapt(Color(0xFF7DA2FF)) : KromiaPalette.adapt(Color(0x1AFFFFFF)),
+            color: active ? ArsirPalette.adapt(Color(0xFF7DA2FF)) : ArsirPalette.adapt(Color(0x1AFFFFFF)),
           ),
         ),
         child: Column(
@@ -1688,7 +1688,7 @@ class _ProviderChip extends StatelessWidget {
               style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
-                color: active ? KromiaPalette.white : _slate300,
+                color: active ? ArsirPalette.white : _slate300,
                 fontFamily: 'Plus Jakarta Sans',
               ),
             ),
@@ -1732,7 +1732,7 @@ class _EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 30, color: KromiaPalette.adapt(Color(0xFF64748B))),
+            Icon(icon, size: 30, color: ArsirPalette.adapt(Color(0xFF64748B))),
             SizedBox(height: 10),
             Text(
               text,
@@ -1780,9 +1780,9 @@ class _DialogButton extends StatelessWidget {
           height: 40,
           padding: EdgeInsets.symmetric(horizontal: 14),
           decoration: BoxDecoration(
-            color: primary ? _accent : KromiaPalette.adapt(Color(0x14FFFFFF)),
+            color: primary ? _accent : ArsirPalette.adapt(Color(0x14FFFFFF)),
             borderRadius: BorderRadius.circular(12),
-            border: primary ? null : Border.all(color: KromiaPalette.adapt(Color(0x1AFFFFFF))),
+            border: primary ? null : Border.all(color: ArsirPalette.adapt(Color(0x1AFFFFFF))),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -1791,7 +1791,7 @@ class _DialogButton extends StatelessWidget {
                 Icon(
                   icon,
                   size: 15,
-                  color: primary ? KromiaPalette.onAccent : _accentSoft,
+                  color: primary ? ArsirPalette.onAccent : _accentSoft,
                 ),
                 SizedBox(width: 6),
               ],
@@ -1800,7 +1800,7 @@ class _DialogButton extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,
-                  color: primary ? KromiaPalette.onAccent : _slate300,
+                  color: primary ? ArsirPalette.onAccent : _slate300,
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),

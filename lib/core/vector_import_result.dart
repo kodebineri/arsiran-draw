@@ -1,7 +1,7 @@
 import '../models/vector.dart';
 
 /// Result of parsing an external vector format (SVG/EPS) into editable
-/// Kromia objects at source coordinates.
+/// Arsir objects at source coordinates.
 class VectorImportResult {
   const VectorImportResult({
     required this.objects,

@@ -88,7 +88,7 @@ class ContextMenuLayer extends StatelessWidget {
               behavior: HitTestBehavior.opaque,
               onTap: c.closeContextMenu,
               onSecondaryTap: c.closeContextMenu,
-              child: ColoredBox(color: KromiaPalette.adapt(Color(0x00000000))),
+              child: ColoredBox(color: ArsirPalette.adapt(Color(0x00000000))),
             ),
           ),
           Positioned(
@@ -102,15 +102,15 @@ class ContextMenuLayer extends StatelessWidget {
                 child: Container(
                   padding: EdgeInsets.all(6),
                   decoration: BoxDecoration(
-                    color: KromiaVisualEffects.enabled
-                        ? KromiaPalette.adapt(Color(0xF2191C23))
-                        : KromiaPalette.dialogSurface,
+                    color: ArsirVisualEffects.enabled
+                        ? ArsirPalette.adapt(Color(0xF2191C23))
+                        : ArsirPalette.dialogSurface,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: KromiaPalette.adapt(Color(0x24FFFFFF))),
-                    boxShadow: KromiaVisualEffects.enabled
+                    border: Border.all(color: ArsirPalette.adapt(Color(0x24FFFFFF))),
+                    boxShadow: ArsirVisualEffects.enabled
                         ? [
                             BoxShadow(
-                              color: KromiaPalette.adapt(Color(0xCC000000)),
+                              color: ArsirPalette.adapt(Color(0xCC000000)),
                               blurRadius: 40,
                               offset: Offset(0, 18),
                             ),
@@ -134,7 +134,7 @@ class ContextMenuLayer extends StatelessWidget {
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
-                                  color: KromiaPalette.white,
+                                  color: ArsirPalette.white,
                                   fontFamily: 'Plus Jakarta Sans',
                                 ),
                               ),
@@ -145,7 +145,7 @@ class ContextMenuLayer extends StatelessWidget {
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w500,
-                                  color: KromiaPalette.adapt(Color(0xFFFBBF24)),
+                                  color: ArsirPalette.adapt(Color(0xFFFBBF24)),
                                   fontFamily: 'Plus Jakarta Sans',
                                 ),
                               ),
@@ -242,7 +242,7 @@ class ContextMenuLayer extends StatelessWidget {
                                       fontSize: 10,
                                       fontWeight: FontWeight.w600,
                                       letterSpacing: 0.8,
-                                      color: KromiaPalette.adapt(Color(0xFF94A3B8)),
+                                      color: ArsirPalette.adapt(Color(0xFF94A3B8)),
                                       fontFamily: 'Plus Jakarta Sans',
                                     ),
                                   ),
@@ -292,8 +292,8 @@ class ContextMenuLayer extends StatelessWidget {
                           icon: allLocked ? LucideIcons.unlock : LucideIcons.lock,
                           label: allLocked ? 'Unlock' : 'Lock',
                           iconColor: allLocked
-                              ? KromiaPalette.adapt(Color(0xFFFBBF24))
-                              : KromiaPalette.adapt(Color(0xFFCBD5E1)),
+                              ? ArsirPalette.adapt(Color(0xFFFBBF24))
+                              : ArsirPalette.adapt(Color(0xFFCBD5E1)),
                           onTap: () => runAndClose(c.toggleLockSelected),
                         ),
                         _menuDivider(),
@@ -318,7 +318,7 @@ class ContextMenuLayer extends StatelessWidget {
   Widget _menuDivider() => Container(
         height: 1,
         margin: EdgeInsets.symmetric(vertical: 2),
-        color: KromiaPalette.adapt(Color(0x1AFFFFFF)),
+        color: ArsirPalette.adapt(Color(0x1AFFFFFF)),
       );
 }
 
@@ -351,23 +351,23 @@ class _MenuButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Color foreground = KromiaPalette.adapt(Color(0xFFE2E8F0));
-    Color resolvedIconColor = iconColor ?? KromiaPalette.adapt(Color(0xFFCBD5E1));
+    Color foreground = ArsirPalette.adapt(Color(0xFFE2E8F0));
+    Color resolvedIconColor = iconColor ?? ArsirPalette.adapt(Color(0xFFCBD5E1));
     if (accent) {
-      foreground = KromiaPalette.adapt(Color(0xFF7DA2FF));
-      if (iconColor == null) resolvedIconColor = KromiaPalette.adapt(Color(0xFF7DA2FF));
+      foreground = ArsirPalette.adapt(Color(0xFF7DA2FF));
+      if (iconColor == null) resolvedIconColor = ArsirPalette.adapt(Color(0xFF7DA2FF));
     } else if (violet) {
-      foreground = KromiaPalette.adapt(Color(0xFFC4B5FD));
-      if (iconColor == null) resolvedIconColor = KromiaPalette.adapt(Color(0xFFC4B5FD));
+      foreground = ArsirPalette.adapt(Color(0xFFC4B5FD));
+      if (iconColor == null) resolvedIconColor = ArsirPalette.adapt(Color(0xFFC4B5FD));
     } else if (cyan) {
-      foreground = KromiaPalette.adapt(Color(0xFF67E8F9));
-      if (iconColor == null) resolvedIconColor = KromiaPalette.adapt(Color(0xFF67E8F9));
+      foreground = ArsirPalette.adapt(Color(0xFF67E8F9));
+      if (iconColor == null) resolvedIconColor = ArsirPalette.adapt(Color(0xFF67E8F9));
     } else if (danger) {
-      foreground = KromiaPalette.adapt(Color(0xFFFDA4AF));
-      if (iconColor == null) resolvedIconColor = KromiaPalette.adapt(Color(0xFFFDA4AF));
+      foreground = ArsirPalette.adapt(Color(0xFFFDA4AF));
+      if (iconColor == null) resolvedIconColor = ArsirPalette.adapt(Color(0xFFFDA4AF));
     }
     if (iconAccent && iconColor == null) {
-      resolvedIconColor = KromiaPalette.adapt(Color(0xFF7DA2FF));
+      resolvedIconColor = ArsirPalette.adapt(Color(0xFF7DA2FF));
     }
     return Opacity(
       opacity: disabled ? 0.35 : 1,
@@ -397,7 +397,7 @@ class _MenuButton extends StatelessWidget {
                   shortcut!,
                   style: TextStyle(
                     fontSize: 10,
-                    color: KromiaPalette.adapt(Color(0xFF64748B)),
+                    color: ArsirPalette.adapt(Color(0xFF64748B)),
                     fontFamily: 'JetBrains Mono',
                   ),
                 ),
@@ -431,20 +431,20 @@ class _BooleanMenuButton extends StatelessWidget {
         child: Container(
           height: 40,
           decoration: BoxDecoration(
-            color: KromiaPalette.adapt(Color(0x0FFFFFFF)),
+            color: ArsirPalette.adapt(Color(0x0FFFFFFF)),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              BooleanIcon(op: op, size: 14, color: KromiaPalette.adapt(Color(0xFF7DA2FF))),
+              BooleanIcon(op: op, size: 14, color: ArsirPalette.adapt(Color(0xFF7DA2FF))),
               SizedBox(height: 2),
               Text(
                 label,
                 style: TextStyle(
                   fontSize: 9,
                   fontWeight: FontWeight.w500,
-                  color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
+                  color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
