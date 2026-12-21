@@ -1,0 +1,1197 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../core/renderer.dart' show parseColor;
+import '../core/settings_store.dart';
+import '../core/toolbar_items.dart';
+import '../core/units.dart';
+import '../models/vector.dart';
+import '../state/studio_controller.dart';
+import 'app_palette.dart';
+import 'glass_surface.dart';
+import 'inspector_panel.dart' show showColorPickerDialog;
+import 'liquid_glass_background.dart';
+import 'privacy_dialog.dart';
+import 'spiral_icon.dart';
+
+const List<(String key, String label, String hex)> _accentPresets = [
+  ('rose', 'Rose', '#E5484D'),
+  ('orange', 'Orange', '#F97316'),
+  ('amber', 'Amber', '#F59E0B'),
+  ('emerald', 'Emerald', '#10B981'),
+  ('teal', 'Teal', '#0D9488'),
+  ('violet', 'Violet', '#8B5CF6'),
+  ('pink', 'Pink', '#EC4899'),
+];
+
+IconData _lengthUnitIcon(LengthUnit? unit) => switch (unit) {
+      null => LucideIcons.circleHelp,
+      LengthUnit.px => LucideIcons.grid3x3,
+      LengthUnit.dp => LucideIcons.tablet,
+      LengthUnit.cm => LucideIcons.ruler,
+      LengthUnit.mm => LucideIcons.ratio,
+      LengthUnit.inch => LucideIcons.maximize,
+    };
+
+IconData _dpiIcon(int? dpi) =>
+    dpi == null ? LucideIcons.circleHelp : LucideIcons.gauge;
+
+IconData _themeIcon(AppThemePreference mode) => switch (mode) {
+      AppThemePreference.system => LucideIcons.sunMoon,
+      AppThemePreference.dark => LucideIcons.moon,
+      AppThemePreference.light => LucideIcons.sun,
+      AppThemePreference.liquidDark => LucideIcons.glasses,
+      AppThemePreference.liquidLight => LucideIcons.glasses,
+    };
+
+IconData _toolbarItemIcon(String id) => switch (id) {
+  'select' => LucideIcons.mousePointer2,
+  'node' => LucideIcons.spline,
+  'perspective' => LucideIcons.scale3d,
+  'pen' => LucideIcons.penTool,
+  'pencil' => LucideIcons.pencil,
+  'brush' => LucideIcons.brush,
+  'rect' => LucideIcons.square,
+  'ellipse' => LucideIcons.circle,
+  'polygon' => LucideIcons.hexagon,
+  'star' => LucideIcons.star,
+  'spiral' => LucideIcons.refreshCcw,
+  'line' => LucideIcons.minus,
+  'text' => LucideIcons.type,
+  'button' => LucideIcons.mousePointerClick,
+  'connector' => LucideIcons.arrowRight,
+  'image' => LucideIcons.imagePlus,
+  'freeAsset' => LucideIcons.boxes,
+  'fill' => LucideIcons.paintBucket,
+  'eyedropper' => LucideIcons.pipette,
+  'pan' => LucideIcons.hand,
+  'constrain' => LucideIcons.lock,
+  'stylusPen' => LucideIcons.tablet,
+  _ => LucideIcons.settings,
+};
+
+Future<void> showAboutArsirDialog(BuildContext context) {
+  final text = ArsirPalette.primaryText;
+  final muted = ArsirPalette.mutedText;
+  return showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      key: const ValueKey('about-dialog'),
+      backgroundColor: ArsirPalette.dialogSurface,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: ArsirPalette.border),
+      ),
+      title: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: ArsirPalette.adapt(const Color(0x264F7DF3)),
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: Icon(
+              LucideIcons.info,
+              size: 20,
+              color: ArsirPalette.accent,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'About Arsir Draw',
+                  key: const ValueKey('about-title'),
+                  style: TextStyle(
+                    color: text,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Version 1.0.0',
+                  style: TextStyle(
+                    color: muted,
+                    fontSize: 11,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      content: SizedBox(
+        width: 460,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Arsir Draw is a tablet-first vector illustration studio for Android and iOS, built with Flutter.',
+              style: TextStyle(
+                color: text,
+                fontSize: 12,
+                height: 1.45,
+                fontFamily: 'Plus Jakarta Sans',
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Projects stay on your device. Free Assets and the Font Library contact third-party providers only when you choose to use them, and licensed assets can carry attribution metadata and credit captions.',
+              style: TextStyle(
+                color: muted,
+                fontSize: 11.5,
+                height: 1.45,
+                fontFamily: 'Plus Jakarta Sans',
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Bundled fonts and third-party libraries remain the property of their respective authors and are distributed under their own licenses.',
+              style: TextStyle(
+                color: muted,
+                fontSize: 11,
+                height: 1.4,
+                fontFamily: 'Plus Jakarta Sans',
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: const ValueKey('about-licenses-button'),
+          onPressed: () => showLicensePage(
+            context: dialogContext,
+            applicationName: 'Arsir Draw',
+            applicationVersion: '1.0.0',
+          ),
+          style: TextButton.styleFrom(
+            foregroundColor: ArsirPalette.accent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          child: const Text('Open-source licenses'),
+        ),
+        TextButton(
+          key: const ValueKey('about-close'),
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          style: TextButton.styleFrom(
+            foregroundColor: muted,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
+  );
+}
+
+class SettingsPage extends StatelessWidget {
+  const SettingsPage({super.key, required this.controller});
+
+  final StudioController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final dark = ArsirPalette.isDark;
+        final liquid = ArsirPalette.isLiquid;
+        final bg = liquid ? Colors.transparent : ArsirPalette.pageBackground;
+        final panel = ArsirPalette.panel;
+        final text = ArsirPalette.primaryText;
+        final muted = ArsirPalette.mutedText;
+        final border = ArsirPalette.border;
+        final settings = controller.settings;
+
+        final scaffold = Scaffold(
+          key: const ValueKey('settings-page'),
+          backgroundColor: bg,
+          body: SafeArea(
+            child: Column(
+              children: [
+                GlassSurface(
+                  height: 56,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  color: panel,
+                  borderRadius: BorderRadius.zero,
+                  border: Border(bottom: BorderSide(color: border)),
+                  blurSigma: 18,
+                  child: Row(
+                    children: [
+                      InkWell(
+                        key: const ValueKey('settings-back'),
+                        onTap: () => Navigator.of(context).pop(),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          width: 42,
+                          height: 42,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: ArsirPalette.adapt(const Color(0x14FFFFFF)),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(
+                            LucideIcons.arrowLeft,
+                            size: 18,
+                            color: ArsirPalette.adapt(const Color(0xFFCBD5E1)),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Settings',
+                              style: TextStyle(
+                                color: text,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                fontFamily: 'Plus Jakarta Sans',
+                              ),
+                            ),
+                            Text(
+                              'Defaults for new projects, privacy, and appearance',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: muted,
+                                fontSize: 10.5,
+                                fontFamily: 'Plus Jakarta Sans',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(LucideIcons.settings, size: 18, color: muted),
+                      const SizedBox(width: 8),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 20,
+                    ),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 720),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _SettingsSection(
+                              panel: panel,
+                              border: border,
+                              icon: LucideIcons.ruler,
+                              title: 'Default Length Unit',
+                              subtitle: 'Starting unit for new custom canvases. Choose "Ask every time" to let the canvas form start from pixels.',
+                              child: Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  for (final unit in const [
+                                    null,
+                                    LengthUnit.px,
+                                    LengthUnit.cm,
+                                    LengthUnit.mm,
+                                    LengthUnit.inch,
+                                    LengthUnit.dp,
+                                  ])
+                                    _SettingsToolbarCard(
+                                      key: ValueKey(
+                                        unit == null
+                                            ? 'settings-unit-ask'
+                                            : 'settings-unit-${unit.name}',
+                                      ),
+                                      icon: _lengthUnitIcon(unit),
+                                      label: unit == null
+                                          ? 'Ask every time'
+                                          : unit.label,
+                                      selected: settings.defaultUnit == unit,
+                                      onTap: () =>
+                                          controller.setDefaultUnit(unit),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            _SettingsSection(
+                              panel: panel,
+                              border: border,
+                              icon: LucideIcons.image,
+                              title: 'Default Resolution',
+                              subtitle: 'Starting DPI for new custom canvases. Choose "Ask every time" to keep the current form default.',
+                              child: Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  _SettingsToolbarCard(
+                                    key: const ValueKey('settings-dpi-ask'),
+                                    icon: _dpiIcon(null),
+                                    label: 'Ask every time',
+                                    selected: settings.defaultDpi == null,
+                                    onTap: () => controller.setDefaultDpi(null),
+                                  ),
+                                  for (final dpi in supportedSettingDpis)
+                                    _SettingsToolbarCard(
+                                      key: ValueKey('settings-dpi-$dpi'),
+                                      icon: _dpiIcon(dpi),
+                                      label: '$dpi DPI',
+                                      selected: settings.defaultDpi == dpi,
+                                      onTap: () =>
+                                          controller.setDefaultDpi(dpi),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            _SettingsSection(
+                              panel: panel,
+                              border: border,
+                              icon: LucideIcons.grid3x3,
+                              title: 'Grid Size',
+                              subtitle:
+                                  'Spacing in pixels for the canvas grid and grid snapping. Changes apply immediately to the editor.',
+                              child: _GridSizeSetting(
+                                controller: controller,
+                                value: settings.gridSize,
+                              ),
+                            ),
+                            _SettingsSection(
+                              panel: panel,
+                              border: border,
+                              icon: LucideIcons.sunMoon,
+                              title: 'Theme',
+                              subtitle: 'Choose appearance for app chrome, dialogs, and settings.',
+                              child: Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  for (final mode in const [
+                                    AppThemePreference.system,
+                                    AppThemePreference.dark,
+                                    AppThemePreference.light,
+                                    AppThemePreference.liquidDark,
+                                    AppThemePreference.liquidLight,
+                                  ])
+                                    _SettingsToolbarCard(
+                                      key: ValueKey(
+                                        'settings-theme-${mode.name}',
+                                      ),
+                                      icon: _themeIcon(mode),
+                                      label: switch (mode) {
+                                        AppThemePreference.system =>
+                                          'Same as system',
+                                        AppThemePreference.dark => 'Dark',
+                                        AppThemePreference.light => 'Light',
+                                        AppThemePreference.liquidDark =>
+                                          'Frosted Glass Dark',
+                                        AppThemePreference.liquidLight =>
+                                          'Frosted Glass Light',
+                                      },
+                                      selected: settings.theme == mode,
+                                      onTap: () =>
+                                          controller.setThemePreference(mode),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            _SettingsSection(
+                              panel: panel,
+                              border: border,
+                              icon: LucideIcons.palette,
+                              title: 'Accent Color',
+                              subtitle: 'Tint buttons, selections, highlights, and glass reflections across the editor.',
+                              child: _AccentColorPicker(
+                                current: settings.accentColor,
+                                onChanged: controller.setAccentColor,
+                              ),
+                            ),
+                            _SettingsSection(
+                              panel: panel,
+                              border: border,
+                              icon: LucideIcons.sparkles,
+                              title: 'Visual Effects',
+                              subtitle: 'Control optional GPU-heavy chrome effects such as frosted blur, aurora glow, and glass shadows. Artwork and exports are unchanged.',
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _VisualEffectsTile(
+                                    enabled: settings.visualEffects,
+                                    onChanged: controller.setVisualEffects,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            _SettingsSection(
+                              panel: panel,
+                              border: border,
+                              icon: LucideIcons.layoutTemplate,
+                              title: 'Customize Toolbar',
+                              subtitle: 'Choose which tools, insert actions, and modes appear in the editor tool rail. Changes apply immediately and are saved locally.',
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      _SettingsToolbarCard(
+                                        key: const ValueKey(
+                                          'settings-toolbar-select-all',
+                                        ),
+                                        icon: LucideIcons.check,
+                                        label: 'Select All',
+                                        selected: false,
+                                        onTap: () {
+                                          controller.selectAllToolbarItems();
+                                        },
+                                      ),
+                                      _SettingsToolbarCard(
+                                        key: const ValueKey(
+                                          'settings-toolbar-clear-all',
+                                        ),
+                                        icon: LucideIcons.x,
+                                        label: 'Clear All',
+                                        selected: false,
+                                        onTap: () {
+                                          controller.clearAllToolbarItems();
+                                        },
+                                      ),
+                                      Text(
+                                        '${settings.visibleToolbarItems.length} of ${allToolbarItemIds.length} shown',
+                                        key: const ValueKey(
+                                          'settings-toolbar-count',
+                                        ),
+                                        style: TextStyle(
+                                          color: muted,
+                                          fontSize: 10.5,
+                                          fontFamily: 'Plus Jakarta Sans',
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      for (final id in allToolbarItemIds)
+                                        _SettingsToolbarCard(
+                                          key: ValueKey('settings-toolbar-$id'),
+                                          icon: id == 'spiral'
+                                              ? null
+                                              : _toolbarItemIcon(id),
+                                          iconBuilder: id == 'spiral'
+                                              ? (color) => SpiralIcon(
+                                                    size: 12,
+                                                    color: color,
+                                                  )
+                                              : null,
+                                          label: toolbarItemLabel(id),
+                                          selected: settings
+                                              .isToolbarItemVisible(id),
+                                          onTap: () =>
+                                              controller.setToolbarItemVisible(
+                                                id,
+                                                !settings.isToolbarItemVisible(
+                                                  id,
+                                                ),
+                                              ),
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                            _SettingsSection(
+                              panel: panel,
+                              border: border,
+                              icon: LucideIcons.refreshCcw,
+                              title: 'Reset Settings',
+                              subtitle:
+                                  'Restore every app setting to its default value: appearance, effects, toolbar, grid size, units, and resolution defaults.',
+                              child: Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  _SettingsToolbarCard(
+                                    key: const ValueKey('settings-reset-all'),
+                                    icon: LucideIcons.refreshCcw,
+                                    label: 'Reset All Settings to Defaults',
+                                    selected: false,
+                                    onTap: () {
+                                      controller.resetAllSettings();
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ),
+                            _SettingsSection(
+                              panel: panel,
+                              border: border,
+                              icon: LucideIcons.shield,
+                              title: 'Privacy, network & about',
+                              subtitle: 'Review network disclosures, credits, and app information.',
+                              child: Column(
+                                children: [
+                                  _SettingsLinkTile(
+                                    key: const ValueKey(
+                                      'settings-privacy-tile',
+                                    ),
+                                    border: border,
+                                    icon: LucideIcons.shieldCheck,
+                                    title: 'Privacy & Network',
+                                    subtitle: 'Local storage, third-party requests, and asset credits',
+                                    onTap: () => showPrivacyPolicyDialog(
+                                      context,
+                                      attributions: controller.doc.attributions,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  _SettingsLinkTile(
+                                    key: const ValueKey('settings-about-tile'),
+                                    border: border,
+                                    icon: LucideIcons.info,
+                                    title: 'About Arsir Draw',
+                                    subtitle: 'Version 1.0.0, licenses, and third-party notices',
+                                    onTap: () => showAboutArsirDialog(context),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text(
+                                'Settings are saved locally on this device.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: muted,
+                                  fontSize: 10.5,
+                                  fontFamily: 'Plus Jakarta Sans',
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+        return liquid
+            ? LiquidGlassBackground(dark: dark, child: scaffold)
+            : scaffold;
+      },
+    );
+  }
+}
+
+class _SettingsSection extends StatelessWidget {
+  const _SettingsSection({
+    required this.panel,
+    required this.border,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.child,
+  });
+
+  final Color panel;
+  final Color border;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = ArsirPalette.primaryText;
+    final muted = ArsirPalette.mutedText;
+    return GlassSurface(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(18),
+      color: panel,
+      borderRadius: BorderRadius.circular(16),
+      border: ArsirPalette.isLiquid ? null : Border.all(color: border),
+      blurSigma: 16,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 17, color: ArsirPalette.accentSoft),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    color: text,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            style: TextStyle(
+              color: muted,
+              fontSize: 11,
+              height: 1.4,
+              fontFamily: 'Plus Jakarta Sans',
+            ),
+          ),
+          const SizedBox(height: 12),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+class _VisualEffectsTile extends StatelessWidget {
+  const _VisualEffectsTile({required this.enabled, required this.onChanged});
+
+  final bool enabled;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = ArsirPalette.mutedText;
+    return InkWell(
+      onTap: () => onChanged(!enabled),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: ArsirPalette.adapt(const Color(0x0FFFFFFF)),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: ArsirPalette.border),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: ArsirPalette.adapt(const Color(0x264F7DF3)),
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Icon(
+                LucideIcons.sparkles,
+                size: 17,
+                color: ArsirPalette.accentSoft,
+              ),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Enhanced Visual Effects',
+                    style: TextStyle(
+                      color: ArsirPalette.primaryText,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      fontFamily: 'Plus Jakarta Sans',
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    enabled
+                        ? 'Enabled — frosted blur, aurora glow, and soft shadows are active.'
+                        : 'Disabled — simpler surfaces without frosted blur or glow.',
+                    key: const ValueKey('settings-visual-effects-status'),
+                    style: TextStyle(
+                      color: muted,
+                      fontSize: 10.5,
+                      height: 1.35,
+                      fontFamily: 'Plus Jakarta Sans',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Switch(
+              key: const ValueKey('settings-visual-effects'),
+              value: enabled,
+              onChanged: onChanged,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AccentColorPicker extends StatelessWidget {
+  const _AccentColorPicker({required this.current, required this.onChanged});
+
+  final String? current;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = current?.trim().toUpperCase();
+    final isDefault = active == null || active == defaultAccentHex;
+    final isCustom =
+        !isDefault && !_accentPresets.any((preset) => preset.$3 == active);
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        _AccentSwatchButton(
+          key: const ValueKey('settings-accent-default'),
+          label: 'Default',
+          hex: defaultAccentHex,
+          selected: isDefault,
+          onTap: () => onChanged(null),
+        ),
+        for (final preset in _accentPresets)
+          _AccentSwatchButton(
+            key: ValueKey('settings-accent-${preset.$1}'),
+            label: preset.$2,
+            hex: preset.$3,
+            selected: active == preset.$3,
+            onTap: () => onChanged(preset.$3),
+          ),
+        _AccentSwatchButton(
+          key: const ValueKey('settings-accent-custom'),
+          label: isCustom ? active : 'Custom…',
+          hex: isCustom ? active : null,
+          icon: isCustom ? null : LucideIcons.pipette,
+          selected: isCustom,
+          onTap: () async {
+            final picked = await showColorPickerDialog(
+              context,
+              active ?? defaultAccentHex,
+            );
+            if (picked != null && picked.trim().isNotEmpty) {
+              onChanged(picked.toUpperCase());
+            }
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _AccentSwatchButton extends StatelessWidget {
+  const _AccentSwatchButton({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.hex,
+    this.icon,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final String? hex;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = ArsirPalette.accent;
+    final swatch = hex == null
+        ? ArsirPalette.adapt(const Color(0x14FFFFFF))
+        : parseColor(hex!);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        height: 42,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: selected
+              ? accent.withValues(alpha: 0.16)
+              : ArsirPalette.adapt(const Color(0x14FFFFFF)),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: selected ? accent : ArsirPalette.border,
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(
+                color: swatch,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: ArsirPalette.adapt(const Color(0x33FFFFFF)),
+                ),
+              ),
+              child: icon != null
+                  ? Icon(icon, size: 12, color: ArsirPalette.mutedText)
+                  : (selected && hex != null
+                        ? Icon(
+                            LucideIcons.check,
+                            size: 12,
+                            color: ArsirPalette.onColor(swatch),
+                          )
+                        : null),
+            ),
+            const SizedBox(width: 7),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: selected
+                    ? ArsirPalette.primaryText
+                    : ArsirPalette.secondaryText,
+                fontFamily: 'Plus Jakarta Sans',
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GridSizeSetting extends StatefulWidget {
+  const _GridSizeSetting({
+    required this.controller,
+    required this.value,
+  });
+
+  final StudioController controller;
+  final double value;
+
+  @override
+  State<_GridSizeSetting> createState() => _GridSizeSettingState();
+}
+
+class _GridSizeSettingState extends State<_GridSizeSetting> {
+  late final TextEditingController _textController;
+  final FocusNode _focusNode = FocusNode();
+
+  static const List<double> _presets = [5, 10, 20, 25, 50, 100];
+
+  @override
+  void initState() {
+    super.initState();
+    _textController = TextEditingController(
+      text: formatDimensionValue(widget.value),
+    );
+    _focusNode.addListener(() {
+      if (!_focusNode.hasFocus) _applyCurrentText();
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _GridSizeSetting oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value != widget.value && !_focusNode.hasFocus) {
+      _textController.text = formatDimensionValue(widget.value);
+    }
+  }
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    _textController.dispose();
+    super.dispose();
+  }
+
+  void _applyText(String raw) {
+    final parsed = double.tryParse(raw.trim());
+    if (parsed == null || !parsed.isFinite) {
+      _textController.text = formatDimensionValue(widget.value);
+      return;
+    }
+    final next = normalizeGridSize(parsed);
+    _textController.text = formatDimensionValue(next);
+    widget.controller.setGridSize(next);
+  }
+
+  void _applyCurrentText() {
+    if (!mounted) return;
+    _applyText(_textController.text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = ArsirPalette.mutedText;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final preset in _presets)
+              _SettingsToolbarCard(
+                key: ValueKey('settings-grid-size-${preset.round()}'),
+                icon: LucideIcons.grid3x3,
+                label: '${preset.round()} px',
+                selected: (widget.value - preset).abs() < 0.001,
+                onTap: () => widget.controller.setGridSize(preset),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: TextFormField(
+                key: const ValueKey('settings-grid-size-field'),
+                controller: _textController,
+                focusNode: _focusNode,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                textInputAction: TextInputAction.done,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: ArsirPalette.primaryText,
+                  fontFamily: 'JetBrains Mono',
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Custom grid size',
+                  labelStyle: TextStyle(
+                    fontSize: 11.5,
+                    color: muted,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                  suffixText: 'px',
+                  suffixStyle: TextStyle(
+                    fontSize: 11,
+                    color: muted,
+                    fontFamily: 'JetBrains Mono',
+                  ),
+                  filled: true,
+                  fillColor: ArsirPalette.adapt(const Color(0x14FFFFFF)),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide(color: ArsirPalette.border),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide(color: ArsirPalette.accent),
+                  ),
+                ),
+                onFieldSubmitted: _applyText,
+              ),
+            ),
+            const SizedBox(width: 8),
+            _SettingsToolbarCard(
+              key: const ValueKey('settings-grid-size-apply'),
+              icon: LucideIcons.check,
+              label: 'Apply',
+              selected: false,
+              onTap: _applyCurrentText,
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Allowed range: 1–500 px. The grid toggle in the editor header shows the grid using this spacing.',
+          style: TextStyle(
+            color: muted,
+            fontSize: 10.5,
+            height: 1.35,
+            fontFamily: 'Plus Jakarta Sans',
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SettingsToolbarCard extends StatelessWidget {
+  const _SettingsToolbarCard({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.icon,
+    this.iconBuilder,
+  });
+
+  final IconData? icon;
+  final Widget Function(Color color)? iconBuilder;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = ArsirPalette.accent;
+    final iconColor =
+        selected ? ArsirPalette.onAccent : ArsirPalette.mutedText;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        height: 42,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: selected
+              ? accent.withValues(alpha: 0.16)
+              : ArsirPalette.adapt(const Color(0x14FFFFFF)),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: selected ? accent : ArsirPalette.border,
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(
+                color: selected
+                    ? accent
+                    : ArsirPalette.adapt(const Color(0x1FFFFFFF)),
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: selected
+                      ? accent
+                      : ArsirPalette.adapt(const Color(0x33FFFFFF)),
+                ),
+              ),
+              child: iconBuilder != null
+                  ? iconBuilder!(iconColor)
+                  : Icon(
+                      icon ?? LucideIcons.settings,
+                      size: 12,
+                      color: iconColor,
+                    ),
+            ),
+            const SizedBox(width: 7),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: selected
+                    ? ArsirPalette.primaryText
+                    : ArsirPalette.secondaryText,
+                fontFamily: 'Plus Jakarta Sans',
+              ),
+            ),
+            if (selected) ...[
+              const SizedBox(width: 5),
+              Icon(LucideIcons.check, size: 13, color: accent),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsLinkTile extends StatelessWidget {
+  const _SettingsLinkTile({
+    super.key,
+    required this.border,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final Color border;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = ArsirPalette.primaryText;
+    final muted = ArsirPalette.mutedText;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        decoration: BoxDecoration(
+          color: ArsirPalette.adapt(const Color(0x0FFFFFFF)),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: border),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: ArsirPalette.adapt(const Color(0x264F7DF3)),
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Icon(icon, size: 17, color: ArsirPalette.accentSoft),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: text,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      fontFamily: 'Plus Jakarta Sans',
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      color: muted,
+                      fontSize: 10.5,
+                      height: 1.35,
+                      fontFamily: 'Plus Jakarta Sans',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(LucideIcons.chevronRight, size: 16, color: muted),
+          ],
+        ),
+      ),
+    );
+  }
+}

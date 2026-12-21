@@ -1,0 +1,2441 @@
+import 'dart:math' as math;
+
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+import 'app_palette.dart';
+
+import '../core/boolean_ops.dart';
+import '../core/brush_engine.dart' show brushTypeLabel;
+import '../core/group_mask.dart';
+import '../core/renderer.dart' show parseColor, resolvedGradient;
+import '../core/units.dart';
+import '../models/vector.dart';
+import '../state/studio_controller.dart';
+import 'artboard_limit_dialog.dart';
+import 'boolean_icon.dart';
+import 'context_menu.dart';
+import 'export_dialog.dart';
+import 'free_assets_dialogs.dart';
+import 'glass_surface.dart';
+import 'image_fill_controls.dart';
+import 'inspector_panel.dart';
+import 'missing_fonts_dialog.dart';
+import 'page_controls.dart';
+import 'rename_dialog.dart';
+import 'settings_page.dart';
+import 'slider_batch_scope.dart';
+import 'spiral_icon.dart';
+import 'studio_canvas.dart';
+import 'text_edit_dialog.dart';
+
+Color get _bg => ArsirPalette.adapt(Color(0xFF111317));
+Color get _panel => ArsirPalette.adapt(Color(0xFF191C23));
+Color get _accent => ArsirPalette.adapt(Color(0xFF4F7DF3));
+Color get _accentSoft => ArsirPalette.adapt(Color(0xFF7DA2FF));
+Color get _muted => ArsirPalette.adapt(Color(0xFF94A3B8));
+class StudioScreen extends StatefulWidget {
+  const StudioScreen({super.key, required this.controller});
+
+  final StudioController controller;
+
+  @override
+  State<StudioScreen> createState() => _StudioScreenState();
+}
+
+class _StudioScreenState extends State<StudioScreen> {
+  String? _rightTab;
+  bool _rightTabInitialized = false;
+
+  StudioController get c => widget.controller;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_rightTabInitialized) {
+      _rightTabInitialized = true;
+      _rightTab = MediaQuery.sizeOf(context).width >= 1024 ? 'style' : null;
+    }
+  }
+
+  void _toggleRightTab(String tab) {
+    setState(() => _rightTab = _rightTab == tab ? null : tab);
+  }
+
+  Future<void> _openDocumentModal() async {
+    final result = await showDialog<_DocumentSettingsResult>(
+      context: context,
+      builder: (_) => _DocumentSettingsDialog(controller: c),
+    );
+    if (result == null) return;
+    c.commitDoc(
+      c.doc.copyWith(
+        name: result.name,
+        artboard: c.doc.artboard.copyWith(
+          width: result.width,
+          height: result.height,
+          backgroundColor: result.backgroundColor,
+          transparentBackground: result.transparent,
+          unit: result.unit,
+          dpi: result.dpi,
+          rotationUnit: result.rotationUnit,
+        ),
+      ),
+    );
+    c.fitToScreen();
+  }
+
+  Future<void> _openExportDialog() async {
+    final request = await showExportDialog(context, doc: c.doc);
+    if (request == null) return;
+    await c.exportArtwork(
+      request.format,
+      dpi: request.dpi,
+      action: request.action,
+    );
+  }
+
+  Future<void> _openSettingsPage() {
+    return Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SettingsPage(controller: c),
+      ),
+    );
+  }
+
+  Future<void> _openFreeAssetDialog() async {
+    final result = await showFreeAssetDialog(
+      context,
+      attributions: c.doc.attributions,
+    );
+    if (!mounted || result == null) return;
+    switch (result.kind) {
+      case FreeAssetKind.icon:
+        final icon = result.icon!;
+        c.insertSvgIcon(icon.svg, name: icon.label);
+      case FreeAssetKind.vector:
+        final vector = result.vector!;
+        c.insertSvgVector(
+          vector.svg,
+          name: vector.label,
+          creditLine: vector.creditLine,
+          attribution: AssetAttribution(
+            id: '',
+            creditLine: vector.fullCreditLine,
+            title: vector.label,
+            creator: vector.creator,
+            license: vector.license,
+            licenseUrl: vector.licenseUrl,
+            sourceUrl: vector.sourceUrl,
+            kind: 'vector',
+          ),
+        );
+      case FreeAssetKind.image:
+        final image = result.image!;
+        await c.insertImageFromUrl(
+          image.imageUrl,
+          image.title,
+          creditLine: image.attributionCaption,
+          attribution: AssetAttribution(
+            id: '',
+            creditLine: image.creditLine,
+            title: image.title,
+            creator: image.creator,
+            license: image.license,
+            licenseUrl: image.licenseUrl,
+            sourceUrl: image.sourceUrl,
+            kind: 'image',
+          ),
+        );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ArsirPalette.setBrightness(Theme.of(context).brightness);
+    return SliderBatchScope(
+      onStart: c.beginHistoryBatch,
+      onEnd: c.finishHistoryBatch,
+      child: Scaffold(
+        backgroundColor: _bg,
+        body: Stack(
+        children: [
+          SafeArea(
+            child: Column(
+              children: [
+                _buildHeader(context),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final wide = constraints.maxWidth >= 1024;
+                      final panel = _rightTab == null
+                          ? null
+                          : InspectorPanel(controller: c, tab: _rightTab!);
+                      final workspace = Row(
+                        children: [
+                          _ToolRail(
+                            controller: c,
+                            onInsertFreeAsset: _openFreeAssetDialog,
+                          ),
+                          Expanded(child: _buildCanvasArea()),
+                          if (wide && panel != null)
+                            SizedBox(width: 320, child: panel),
+                        ],
+                      );
+                      if (wide || panel == null) return workspace;
+                      return Stack(
+                        children: [
+                          workspace,
+                          Positioned(
+                            right: 0,
+                            top: 0,
+                            bottom: 0,
+                            width: math.min(320, constraints.maxWidth * 0.86),
+                            child: Material(
+                              color: Colors.transparent,
+                              elevation: 16,
+                              shadowColor: ArsirPalette.adapt(Color(0xCC000000)),
+                              child: panel,
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (c.contextMenu != null)
+            Positioned.fill(
+              child: ContextMenuLayer(
+                controller: c,
+                onEditText: (obj) {
+                  if (obj is TextObject) {
+                    editTextObjectDialog(context, c, obj);
+                  } else if (obj is ButtonObject) {
+                    editButtonLabelDialog(context, c, obj);
+                  }
+                },
+                onRename: (obj) async {
+                  final nextName = await showRenameDialog(
+                    context,
+                    title: obj is GroupObject
+                        ? 'Rename Group'
+                        : 'Rename Component',
+                    initialValue: obj.name,
+                  );
+                  if (!mounted || nextName == null || nextName == obj.name) {
+                    return;
+                  }
+                  final current = c.doc.objects
+                      .where((o) => o.id == obj.id)
+                      .firstOrNull;
+                  if (current != null) {
+                    c.commitObjectChange(current.copyBase(name: nextName));
+                  }
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCanvasArea() {
+    return Stack(
+      children: [
+        Positioned.fill(child: StudioCanvas(controller: c)),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 16,
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: c.multiSelectMode
+                  ? _MultiSelectBar(controller: c)
+                  : _ContextBar(controller: c),
+            ),
+          ),
+        ),
+        if (c.activeTool == ToolId.fill)
+          Positioned(
+            top: 16,
+            left: 16,
+            child: _FillFloatingPanel(controller: c),
+          ),
+        Positioned(top: 16, right: 16, child: PageNavigator(controller: c)),
+      ],
+    );
+  }
+
+  PreferredSizeWidget _buildHeader(BuildContext context) {
+    return PreferredSize(
+      preferredSize: Size.fromHeight(56),
+      child: GlassSurface(
+        height: 56,
+        padding: EdgeInsets.symmetric(horizontal: 12),
+        color: _panel,
+        borderRadius: BorderRadius.zero,
+        border: Border(
+          bottom: BorderSide(color: ArsirPalette.adapt(Color(0x1AFFFFFF))),
+        ),
+        blurSigma: 18,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final showLabels = constraints.maxWidth >= 640;
+            final showBrand = constraints.maxWidth >= 900;
+            return Row(
+              children: [
+                Expanded(
+                  child: Row(
+                    children: [
+                      _HeaderTextButton(
+                        icon: LucideIcons.home,
+                        label: null,
+                        onTap: c.returnToWelcome,
+                        tooltip: 'Saved Projects & New Project',
+                      ),
+                      if (showBrand) ...[
+                        SizedBox(width: 8),
+                        Text(
+                          'Arsir Draw',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: ArsirPalette.white,
+                            letterSpacing: -0.3,
+                            height: 1,
+                          ),
+                        ),
+                        SizedBox(width: 8),
+                        Text(
+                          '/',
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: ArsirPalette.adapt(Color(0xFF475569)),
+                            height: 1,
+                          ),
+                        ),
+                        SizedBox(width: 8),
+                      ] else
+                        SizedBox(width: 6),
+                      Flexible(
+                        child: _HeaderTextButton(
+                          icon: LucideIcons.fileText,
+                          label: c.doc.name,
+                          onTap: _openDocumentModal,
+                          tooltip: 'Document settings',
+                          maxWidth: showBrand ? 230 : 140,
+                        ),
+                      ),
+                      SizedBox(width: 6),
+                      _HeaderTextButton(
+                        icon: LucideIcons.share2,
+                        label: null,
+                        onTap: _openExportDialog,
+                        tooltip: 'Export artwork',
+                        maxWidth: 110,
+                      ),
+                    ],
+                  ),
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _HeaderIconButton(
+                      key: ValueKey('studio-settings-button'),
+                      icon: LucideIcons.settings,
+                      tooltip: 'Settings',
+                      compact: true,
+                      onTap: _openSettingsPage,
+                    ),
+                    _HeaderIconButton(
+                      icon: LucideIcons.undo2,
+                      tooltip: 'Undo',
+                      enabled: c.historyPast.isNotEmpty,
+                      onTap: c.undo,
+                    ),
+                    _HeaderIconButton(
+                      icon: LucideIcons.redo2,
+                      tooltip: 'Redo',
+                      enabled: c.historyFuture.isNotEmpty,
+                      onTap: c.redo,
+                    ),
+                    if (constraints.maxWidth >= 768) ...[
+                      SizedBox(width: 6),
+                      Container(
+                        width: 1,
+                        height: 24,
+                        color: ArsirPalette.adapt(Color(0x1AFFFFFF)),
+                        margin: EdgeInsets.only(right: 6),
+                      ),
+                      _HeaderIconButton(
+                        key: ValueKey('toggle-rulers'),
+                        icon: LucideIcons.ruler,
+                        tooltip: 'Toggle Rulers & Guides',
+                        active: c.showRulers,
+                        compact: true,
+                        onTap: () => c.setShowRulers(!c.showRulers),
+                      ),
+                      _HeaderIconButton(
+                        icon: LucideIcons.grid3x3,
+                        tooltip: 'Toggle Grid',
+                        active: c.showGrid,
+                        compact: true,
+                        onTap: () => c.setShowGrid(!c.showGrid),
+                      ),
+                      _HeaderIconButton(
+                        icon: LucideIcons.magnet,
+                        tooltip: 'Toggle Smart Snap',
+                        active: c.snapEnabled,
+                        compact: true,
+                        onTap: () {
+                          final next = !c.snapEnabled;
+                          c.setSnapEnabled(next);
+                          c.showToast(
+                            next ? 'Smart Snap On' : 'Smart Snap Off',
+                          );
+                        },
+                      ),
+                      _HeaderIconButton(
+                        icon: LucideIcons.zoomOut,
+                        tooltip: 'Zoom Out',
+                        compact: true,
+                        onTap: () => c.zoomBy(0.85),
+                      ),
+                      InkWell(
+                        onTap: () => c.fitToScreen(),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          height: 40,
+                          constraints: BoxConstraints(minWidth: 54),
+                          padding: EdgeInsets.symmetric(horizontal: 8),
+                          alignment: Alignment.center,
+                          child: ValueListenableBuilder<int>(
+                            valueListenable: c.canvasRepaint,
+                            builder: (context, _, _) => Text(
+                              '${(c.viewport.zoom * 100).round()}%',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
+                                fontFamily: 'JetBrains Mono',
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      _HeaderIconButton(
+                        icon: LucideIcons.zoomIn,
+                        tooltip: 'Zoom In',
+                        compact: true,
+                        onTap: () => c.zoomBy(1.18),
+                      ),
+                      _HeaderIconButton(
+                        icon: LucideIcons.maximize2,
+                        tooltip: 'Fit to Screen',
+                        compact: true,
+                        onTap: () => c.fitToScreen(),
+                      ),
+                    ],
+                  ],
+                ),
+                SizedBox(width: 8),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _PanelToggle(
+                      key: ValueKey('panel-toggle-style'),
+                      icon: LucideIcons.slidersHorizontal,
+                      label: showLabels ? 'Style' : null,
+                      active: _rightTab == 'style',
+                      onTap: () => _toggleRightTab('style'),
+                    ),
+                    SizedBox(width: 6),
+                    _PanelToggle(
+                      key: ValueKey('panel-toggle-layers'),
+                      icon: LucideIcons.layers,
+                      label: showLabels ? 'Layers' : null,
+                      active: _rightTab == 'layers',
+                      onTap: () => _toggleRightTab('layers'),
+                    ),
+                    SizedBox(width: 6),
+                    _PanelToggle(
+                      key: ValueKey('panel-toggle-palette'),
+                      icon: LucideIcons.palette,
+                      label: showLabels ? 'Palette' : null,
+                      active: _rightTab == 'palette',
+                      onTap: () => _toggleRightTab('palette'),
+                    ),
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _DocumentSettingsResult {
+  _DocumentSettingsResult({
+    required this.name,
+    required this.width,
+    required this.height,
+    required this.backgroundColor,
+    required this.transparent,
+    required this.unit,
+    required this.dpi,
+    required this.rotationUnit,
+  });
+
+  final String name;
+  final double width;
+  final double height;
+  final String backgroundColor;
+  final bool transparent;
+  final LengthUnit unit;
+  final double dpi;
+  final RotationUnit rotationUnit;
+}
+
+class _DocumentSettingsDialog extends StatefulWidget {
+  const _DocumentSettingsDialog({required this.controller});
+
+  final StudioController controller;
+
+  @override
+  State<_DocumentSettingsDialog> createState() =>
+      _DocumentSettingsDialogState();
+}
+
+class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
+  late final TextEditingController _nameController;
+  late final TextEditingController _widthController;
+  late final TextEditingController _heightController;
+  late final TextEditingController _bgController;
+  late final TextEditingController _dpiController;
+  late bool _transparent;
+  late LengthUnit _unit;
+  late RotationUnit _rotationUnit;
+
+  @override
+  void initState() {
+    super.initState();
+    final doc = widget.controller.doc;
+    final artboard = doc.artboard;
+    _unit = artboard.unit;
+    _rotationUnit = artboard.rotationUnit;
+    _nameController = TextEditingController(text: doc.name);
+    _widthController = TextEditingController(
+      text: formatDimensionValue(
+        unitValueFromPxForDisplay(
+          artboard.width,
+          artboard.unit,
+          dpi: artboard.dpi,
+        ),
+      ),
+    );
+    _heightController = TextEditingController(
+      text: formatDimensionValue(
+        unitValueFromPxForDisplay(
+          artboard.height,
+          artboard.unit,
+          dpi: artboard.dpi,
+        ),
+      ),
+    );
+    _bgController = TextEditingController(
+      text: artboard.backgroundColor.toUpperCase(),
+    );
+    _dpiController = TextEditingController(
+      text: formatDimensionValue(sanitizeDpi(artboard.dpi)),
+    );
+    _transparent = artboard.transparentBackground;
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _widthController.dispose();
+    _heightController.dispose();
+    _bgController.dispose();
+    _dpiController.dispose();
+    super.dispose();
+  }
+
+  double _currentDpi() {
+    final parsed = double.tryParse(_dpiController.text.trim());
+    return sanitizeDpi(parsed ?? widget.controller.doc.artboard.dpi);
+  }
+
+  double? _currentPxWidth() {
+    final value = double.tryParse(_widthController.text.trim());
+    if (value == null || !value.isFinite || value <= 0) return null;
+    return pxFromUnit(value, _unit, dpi: _currentDpi());
+  }
+
+  double? _currentPxHeight() {
+    final value = double.tryParse(_heightController.text.trim());
+    if (value == null || !value.isFinite || value <= 0) return null;
+    return pxFromUnit(value, _unit, dpi: _currentDpi());
+  }
+
+  void _selectUnit(LengthUnit next) {
+    if (next == _unit) return;
+    final dpi = _currentDpi();
+    final doc = widget.controller.doc;
+    final widthRaw = double.tryParse(_widthController.text.trim());
+    final heightRaw = double.tryParse(_heightController.text.trim());
+    final pxW = widthRaw == null
+        ? doc.artboard.width
+        : pxFromUnit(widthRaw, _unit, dpi: dpi);
+    final pxH = heightRaw == null
+        ? doc.artboard.height
+        : pxFromUnit(heightRaw, _unit, dpi: dpi);
+    _widthController.text = formatDimensionValue(
+      unitValueFromPxForDisplay(pxW, next, dpi: dpi),
+    );
+    _heightController.text = formatDimensionValue(
+      unitValueFromPxForDisplay(pxH, next, dpi: dpi),
+    );
+    setState(() => _unit = next);
+  }
+
+  Widget _field(
+    String label,
+    TextEditingController controller, {
+    TextInputType? keyboard,
+    bool mono = false,
+    ValueKey<String>? fieldKey,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
+            fontFamily: 'Plus Jakarta Sans',
+          ),
+        ),
+        SizedBox(height: 6),
+        TextField(
+          key: fieldKey,
+          controller: controller,
+          keyboardType: keyboard,
+          onChanged: (_) => setState(() {}),
+          style: TextStyle(
+            fontSize: 13,
+            color: ArsirPalette.white,
+            fontFamily: mono ? 'JetBrains Mono' : 'Plus Jakarta Sans',
+          ),
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: ArsirPalette.adapt(Color(0x4D000000)),
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 11,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide(color: ArsirPalette.adapt(Color(0x1FFFFFFF))),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide(color: _accent),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _apply() async {
+    final doc = widget.controller.doc;
+    final dpi = _currentDpi();
+    final widthRaw =
+        double.tryParse(_widthController.text.trim()) ??
+        unitFromPx(doc.artboard.width, _unit, dpi: dpi);
+    final heightRaw =
+        double.tryParse(_heightController.text.trim()) ??
+        unitFromPx(doc.artboard.height, _unit, dpi: dpi);
+    final widthPxRaw = pxFromUnit(widthRaw, _unit, dpi: dpi);
+    final heightPxRaw = pxFromUnit(heightRaw, _unit, dpi: dpi);
+    if (widthRaw <= 0 ||
+        heightRaw <= 0 ||
+        widthPxRaw < minArtboardPixels ||
+        widthPxRaw > maxArtboardPixels ||
+        heightPxRaw < minArtboardPixels ||
+        heightPxRaw > maxArtboardPixels) {
+      await showArtboardSizeLimitDialog(
+        context,
+        unit: _unit,
+        dpi: dpi,
+        detail: 'The current document width or height is outside the supported canvas range.',
+      );
+      if (!mounted) return;
+      return;
+    }
+    final widthPx = widthPxRaw.roundToDouble();
+    final heightPx = heightPxRaw.roundToDouble();
+    final bg = _bgController.text.trim();
+    Navigator.of(context).pop(
+      _DocumentSettingsResult(
+        name: _nameController.text.trim().isEmpty
+            ? doc.name
+            : _nameController.text.trim(),
+        width: widthPx,
+        height: heightPx,
+        backgroundColor: bg.isEmpty ? doc.artboard.backgroundColor : bg,
+        transparent: _transparent,
+        unit: _unit,
+        dpi: dpi,
+        rotationUnit: _rotationUnit,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pxW = _currentPxWidth();
+    final pxH = _currentPxHeight();
+    final dpi = _currentDpi();
+    final summary = pxW == null || pxH == null
+        ? 'Enter valid dimensions'
+        : '≈ ${pxW.round().clamp(1, 99999)} × ${pxH.round().clamp(1, 99999)} px at ${dpi.round()} DPI';
+
+    return AlertDialog(
+      backgroundColor: ArsirPalette.dialogSurface,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: ArsirPalette.adapt(Color(0x1FFFFFFF))),
+      ),
+      title: Text(
+        'Document Settings',
+        style: TextStyle(
+          color: ArsirPalette.white,
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          fontFamily: 'Plus Jakarta Sans',
+        ),
+      ),
+      content: SizedBox(
+        width: 480,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _field('Project Name', _nameController),
+              SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: _field(
+                      'Width (${_unit.label})',
+                      _widthController,
+                      keyboard: TextInputType.number,
+                      mono: true,
+                      fieldKey: ValueKey('document-width-field'),
+                    ),
+                  ),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: _field(
+                      'Height (${_unit.label})',
+                      _heightController,
+                      keyboard: TextInputType.number,
+                      mono: true,
+                      fieldKey: ValueKey('document-height-field'),
+                    ),
+                  ),
+                ],
+              ),
+              SizedBox(height: 14),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Length Unit',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
+                            fontFamily: 'Plus Jakarta Sans',
+                          ),
+                        ),
+                        SizedBox(height: 6),
+                        Row(
+                          children: [
+                            for (final unit in LengthUnit.values) ...[
+                              Expanded(
+                                child: _DocumentUnitButton(
+                                  key: ValueKey('document-unit-${unit.name}'),
+                                  label: unit.label,
+                                  selected: _unit == unit,
+                                  onTap: () => _selectUnit(unit),
+                                ),
+                              ),
+                              if (unit != LengthUnit.inch)
+                                SizedBox(width: 6),
+                            ],
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(width: 14),
+                  SizedBox(
+                    width: 128,
+                    child: _field(
+                      'Resolution (DPI)',
+                      _dpiController,
+                      keyboard: TextInputType.number,
+                      mono: true,
+                      fieldKey: ValueKey('document-dpi-field'),
+                    ),
+                  ),
+                ],
+              ),
+              SizedBox(height: 8),
+              Text(
+                summary,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: ArsirPalette.adapt(Color(0xFF94A3B8)),
+                  fontFamily: 'JetBrains Mono',
+                ),
+              ),
+              SizedBox(height: 4),
+              Text(
+                'Max per side: ${formatArtboardLimitValue(maxArtboardPixels, _unit, dpi: dpi)} (${maxArtboardPixels.round()} px)',
+                key: ValueKey('document-max-size-hint'),
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: ArsirPalette.adapt(Color(0xFF94A3B8)),
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+              SizedBox(height: 14),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Rotation Unit',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
+                      fontFamily: 'Plus Jakarta Sans',
+                    ),
+                  ),
+                  SizedBox(height: 6),
+                  Row(
+                    children: [
+                      for (final unit in RotationUnit.values) ...[
+                        Expanded(
+                          child: _DocumentUnitButton(
+                            key: ValueKey(
+                              'document-rotation-unit-${unit.name}',
+                            ),
+                            label: unit.label,
+                            selected: _rotationUnit == unit,
+                            onTap: () => setState(() => _rotationUnit = unit),
+                          ),
+                        ),
+                        if (unit != RotationUnit.rad) SizedBox(width: 6),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+              SizedBox(height: 14),
+              _field('Background Hex', _bgController),
+              SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Transparent Artboard',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
+                        fontFamily: 'Plus Jakarta Sans',
+                      ),
+                    ),
+                  ),
+                  Switch(
+                    value: _transparent,
+                    activeThumbColor: ArsirPalette.onAccent,
+                    activeTrackColor: _accent,
+                    inactiveThumbColor: ArsirPalette.adapt(Color(0xFFCBD5E1)),
+                    inactiveTrackColor: ArsirPalette.adapt(Color(0x33FFFFFF)),
+                    trackOutlineColor: WidgetStatePropertyAll(
+                      Colors.transparent,
+                    ),
+                    onChanged: (v) => setState(() => _transparent = v),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          style: TextButton.styleFrom(
+            foregroundColor: _muted,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          child: Text('Cancel'),
+        ),
+        FilledButton(
+          key: ValueKey('document-apply'),
+          onPressed: _apply,
+          style: FilledButton.styleFrom(
+            backgroundColor: _accent,
+            foregroundColor: ArsirPalette.onAccent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          child: Text('Apply Changes'),
+        ),
+      ],
+    );
+  }
+}
+
+class _DocumentUnitButton extends StatelessWidget {
+  const _DocumentUnitButton({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        height: 44,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? ArsirPalette.adapt(Color(0xFF4F7DF3)) : ArsirPalette.adapt(Color(0x40000000)),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: selected ? _accent : ArsirPalette.adapt(Color(0x1FFFFFFF)),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: selected ? ArsirPalette.onAccent : ArsirPalette.adapt(Color(0xFFCBD5E1)),
+            fontFamily: 'JetBrains Mono',
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HeaderTextButton extends StatelessWidget {
+  const _HeaderTextButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    required this.tooltip,
+    this.maxWidth,
+  });
+
+  final IconData icon;
+  final String? label;
+  final VoidCallback onTap;
+  final String tooltip;
+  final double? maxWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth ?? 220),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            height: 40,
+            padding: EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: ArsirPalette.adapt(Color(0x12FFFFFF)),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 16, color: _accentSoft),
+                if (label != null) ...[
+                  SizedBox(width: 7),
+                  Flexible(
+                    child: Text(
+                      label!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: ArsirPalette.adapt(Color(0xFFE2E8F0)),
+                        fontFamily: 'Plus Jakarta Sans',
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HeaderIconButton extends StatelessWidget {
+  const _HeaderIconButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    this.onTap,
+    this.enabled = true,
+    this.active = false,
+    this.compact = false,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+  final bool enabled;
+  final bool active;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = compact ? 40.0 : 44.0;
+    final button = Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: active ? ArsirPalette.adapt(Color(0x334F7DF3)) : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(
+            icon,
+            size: compact ? 17 : 20,
+            color: active
+                ? _accentSoft
+                : (enabled ? ArsirPalette.adapt(Color(0xFFCBD5E1)) : ArsirPalette.adapt(Color(0xFF475569))),
+          ),
+        ),
+      ),
+    );
+    return Opacity(opacity: enabled ? 1 : 0.35, child: button);
+  }
+}
+
+class _PanelToggle extends StatelessWidget {
+  const _PanelToggle({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String? label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        height: 40,
+        padding: EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: active ? _accent : ArsirPalette.adapt(Color(0x14FFFFFF)),
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: active
+              ? [
+                  BoxShadow(
+                    color: ArsirPalette.adapt(Color(0x4D4F7DF3)),
+                    blurRadius: 10,
+                    offset: Offset(0, 4),
+                  ),
+                ]
+              : null,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 16,
+              color: active ? ArsirPalette.onAccent : ArsirPalette.adapt(Color(0xFFE2E8F0)),
+            ),
+            if (label != null) ...[
+              SizedBox(width: 6),
+              Text(
+                label!,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: active ? ArsirPalette.onAccent : ArsirPalette.adapt(Color(0xFFE2E8F0)),
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FillFloatingPanel extends StatelessWidget {
+  const _FillFloatingPanel({required this.controller});
+
+  final StudioController controller;
+
+  static final _fillStyles = <(FillType, String)>[
+    (FillType.solid, 'Solid'),
+    (FillType.image, 'Image'),
+    (FillType.linear, 'Linear'),
+    (FillType.radial, 'Radial'),
+    (FillType.reflect, 'Reflect'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final style = c.activeStyle;
+    final fillType = style.fillType;
+    final transparency = (1 - style.fillOpacity).clamp(0.0, 1.0);
+    final panelWidth = math.max(
+      200.0,
+      math.min(268.0, MediaQuery.sizeOf(context).width - 100),
+    );
+
+    return GlassSurface(
+      key: ValueKey('fill-floating-panel'),
+      width: panelWidth,
+      padding: EdgeInsets.all(14),
+      color: ArsirPalette.adapt(Color(0xF2191C23)),
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(
+        color: ArsirPalette.adapt(
+          ArsirPalette.isLiquid
+              ? Color(0x66FFFFFF)
+              : Color(0x1FFFFFFF),
+        ),
+      ),
+      boxShadow: [
+        BoxShadow(
+          color: ArsirPalette.adapt(Color(0x73000000)),
+          blurRadius: 24,
+          offset: Offset(0, 10),
+        ),
+      ],
+      blurSigma: 20,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(LucideIcons.paintBucket, size: 16, color: _accentSoft),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Fill',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: ArsirPalette.white,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ),
+              Flexible(
+                child: Text(
+                  'Tap an object to fill',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    color: _muted,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ),
+              SizedBox(width: 4),
+              Tooltip(
+                message: 'Close fill panel',
+                child: InkWell(
+                  key: ValueKey('fill-panel-close'),
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => c.setTool(ToolId.select),
+                  child: SizedBox(
+                    width: 26,
+                    height: 26,
+                    child: Icon(LucideIcons.x, size: 15, color: _muted),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 12),
+          Text(
+            'Fill Color',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: _muted,
+              fontFamily: 'Plus Jakarta Sans',
+            ),
+          ),
+          SizedBox(height: 6),
+          Row(
+            children: [
+              InkWell(
+                key: ValueKey('fill-panel-color'),
+                borderRadius: BorderRadius.circular(10),
+                onTap: () async {
+                  final picked = await showColorPickerDialog(
+                    context,
+                    style.fillColor,
+                  );
+                  if (picked != null && picked.isNotEmpty) {
+                    c.updateActiveStyle(fillColor: picked);
+                  }
+                },
+                child: Container(
+                  width: 38,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: parseColor(style.fillColor)
+                        .withValues(alpha: style.fillOpacity.clamp(0.0, 1.0)),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: ArsirPalette.adapt(Color(0x33FFFFFF))),
+                  ),
+                ),
+              ),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  style.fillColor.toUpperCase(),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
+                    fontFamily: 'JetBrains Mono',
+                  ),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 12),
+          Text(
+            'Fill Style',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: _muted,
+              fontFamily: 'Plus Jakarta Sans',
+            ),
+          ),
+          SizedBox(height: 6),
+          Row(
+            children: [
+              for (var i = 0; i < _fillStyles.length; i++) ...[
+                Expanded(
+                  child: _FillStyleChip(
+                    key: ValueKey('fill-panel-style-${_fillStyles[i].$1.name}'),
+                    label: _fillStyles[i].$2,
+                    active: fillType == _fillStyles[i].$1,
+                    onTap: () {
+                      final type = _fillStyles[i].$1;
+                      if (type == FillType.image) {
+                        c.updateActiveStyle(
+                          fillType: FillType.image,
+                          fillEnabled: true,
+                          clearGradient: true,
+                        );
+                      } else {
+                        c.updateActiveStyle(
+                          fillType: type,
+                          fillGradient: type == FillType.solid
+                              ? null
+                              : resolvedGradient(style),
+                          clearGradient: type == FillType.solid,
+                        );
+                      }
+                    },
+                  ),
+                ),
+                if (i < _fillStyles.length - 1) SizedBox(width: 4),
+              ],
+            ],
+          ),
+          if (fillType == FillType.image) ...[
+            SizedBox(height: 10),
+            ImageFillControls(
+              key: ValueKey('fill-panel-image-controls'),
+              controller: c,
+              showUseSelected: true,
+            ),
+          ],
+          SizedBox(height: 12),
+          _FillTransparencyControl(
+            controller: c,
+            transparency: transparency,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FillTransparencyControl extends StatefulWidget {
+  const _FillTransparencyControl({
+    required this.controller,
+    required this.transparency,
+  });
+
+  final StudioController controller;
+  final double transparency;
+
+  @override
+  State<_FillTransparencyControl> createState() =>
+      _FillTransparencyControlState();
+}
+
+class _FillTransparencyControlState
+    extends State<_FillTransparencyControl> {
+  double? _preview;
+
+  void _handleDrag(double? value) {
+    if (!mounted) return;
+    if (value == null) {
+      if (_preview != null) setState(() => _preview = null);
+    } else {
+      setState(() => _preview = value);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final transparency = (_preview ?? widget.transparency).clamp(0.0, 1.0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Fill Transparency',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: _muted,
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+            ),
+            EditableValueText(
+              display: '${(transparency * 100).round()}%',
+              displayKey: const ValueKey('slider-value-Fill Transparency'),
+              textStyle: TextStyle(
+                fontSize: 12,
+                color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
+                fontFamily: 'JetBrains Mono',
+              ),
+              onSubmitted: (raw) {
+                var text = raw.trim();
+                if (text.endsWith('%')) {
+                  text = text.substring(0, text.length - 1).trim();
+                }
+                final parsed = double.tryParse(text);
+                if (parsed == null || !parsed.isFinite) return;
+                final next = (parsed / 100).clamp(0.0, 1.0).toDouble();
+                widget.controller.updateActiveStyle(fillOpacity: 1 - next);
+              },
+            ),
+          ],
+        ),
+        SizedBox(
+          height: 28,
+          child: SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 3,
+              activeTrackColor: _accent,
+              inactiveTrackColor: ArsirPalette.adapt(Color(0x33FFFFFF)),
+              thumbColor: ArsirPalette.white,
+              thumbShape: RoundSliderThumbShape(enabledThumbRadius: 7),
+              overlayShape: RoundSliderOverlayShape(overlayRadius: 14),
+            ),
+            child: BatchedSlider(
+              sliderKey: ValueKey('fill-panel-transparency'),
+              value: widget.transparency,
+              min: 0,
+              max: 1,
+              onDragValueChanged: _handleDrag,
+              onChanged: (v) =>
+                  widget.controller.updateActiveStyle(fillOpacity: 1 - v),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FillStyleChip extends StatelessWidget {
+  const _FillStyleChip({
+    super.key,
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        height: 32,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: active ? _accent : ArsirPalette.adapt(Color(0x14FFFFFF)),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: active ? _accent : ArsirPalette.adapt(Color(0x1FFFFFFF))),
+        ),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w600,
+            color: active ? ArsirPalette.onAccent : ArsirPalette.adapt(Color(0xFFCBD5E1)),
+            fontFamily: 'Plus Jakarta Sans',
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ToolRail extends StatelessWidget {
+  const _ToolRail({required this.controller, this.onInsertFreeAsset});
+
+  final StudioController controller;
+  final VoidCallback? onInsertFreeAsset;
+
+  static final _tools = <(ToolId, IconData, String)>[
+    (ToolId.select, LucideIcons.mousePointer2, 'Select'),
+    (ToolId.node, LucideIcons.spline, 'Edit Curve'),
+    (ToolId.perspective, LucideIcons.scale3d, 'Perspective'),
+    (ToolId.pen, LucideIcons.penTool, 'Pen Tool'),
+    (ToolId.pencil, LucideIcons.pencil, 'Pencil'),
+    (ToolId.brush, LucideIcons.brush, 'Brush'),
+    (ToolId.rect, LucideIcons.square, 'Rectangle'),
+    (ToolId.ellipse, LucideIcons.circle, 'Ellipse'),
+    (ToolId.polygon, LucideIcons.hexagon, 'Polygon'),
+    (ToolId.star, LucideIcons.star, 'Star'),
+    (ToolId.spiral, LucideIcons.refreshCcw, 'Spiral'),
+    (ToolId.line, LucideIcons.minus, 'Line'),
+    (ToolId.text, LucideIcons.type, 'Text'),
+    (ToolId.fill, LucideIcons.paintBucket, 'Fill'),
+    (ToolId.eyedropper, LucideIcons.pipette, 'Sample'),
+    (ToolId.pan, LucideIcons.hand, 'Pan'),
+  ];
+
+  Widget _toolButton(
+    ToolId tool,
+    IconData icon,
+    String label, {
+    VoidCallback? onTap,
+  }) {
+    final active = onTap == null && controller.activeTool == tool;
+    return Padding(
+      padding: EdgeInsets.only(bottom: 4),
+      child: Tooltip(
+        message: label,
+        waitDuration: Duration(milliseconds: 400),
+        child: InkWell(
+          onTap: onTap ?? () => controller.setTool(tool),
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: active ? _accent : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: active
+                  ? [
+                      BoxShadow(
+                        color: ArsirPalette.adapt(Color(0x4D4F7DF3)),
+                        blurRadius: 10,
+                        offset: Offset(0, 4),
+                      ),
+                    ]
+                  : null,
+            ),
+            child: tool == ToolId.spiral
+                ? SpiralIcon(
+                    size: 20,
+                    color: active ? ArsirPalette.onAccent : ArsirPalette.adapt(Color(0xFFCBD5E1)),
+                  )
+                : Icon(
+                    icon,
+                    size: 20,
+                    color: active ? ArsirPalette.onAccent : ArsirPalette.adapt(Color(0xFFCBD5E1)),
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = controller.settings.visibleToolbarItems.toSet();
+    final showConstrain = visible.contains('constrain');
+    final showStylusPen = visible.contains('stylusPen');
+    return GlassSurface(
+      width: 60,
+      color: ArsirPalette.adapt(Color(0xF2191C23)),
+      borderRadius: BorderRadius.zero,
+      border: Border(
+        right: BorderSide(
+          color: ArsirPalette.adapt(
+            ArsirPalette.isLiquid
+                ? Color(0x66FFFFFF)
+                : Color(0x1AFFFFFF),
+          ),
+        ),
+      ),
+      blurSigma: 18,
+      child: Column(
+        children: [
+          Expanded(
+            child: _ToolListScroller(
+              child: Column(
+                children: [
+                  for (final (tool, icon, label) in _tools) ...[
+                    if (visible.contains(tool.name))
+                      _toolButton(tool, icon, label),
+                    if (tool == ToolId.text) ...[
+                      if (visible.contains('button'))
+                        _toolButton(
+                          ToolId.select,
+                          LucideIcons.mousePointerClick,
+                          'Insert Button',
+                          onTap: () => controller.insertButton(),
+                        ),
+                      if (visible.contains('connector'))
+                        _toolButton(
+                          ToolId.select,
+                          LucideIcons.arrowRight,
+                          'Insert Connector Arrow',
+                          onTap: () => controller.insertConnector(),
+                        ),
+                      if (visible.contains('image'))
+                        _toolButton(
+                          ToolId.select,
+                          LucideIcons.imagePlus,
+                          'Insert Image',
+                          onTap: () => controller.importImages(
+                            fontResolver: (missing) =>
+                                resolveMissingFontsWithDialog(
+                              context,
+                              missing,
+                            ),
+                          ),
+                        ),
+                      if (visible.contains('freeAsset'))
+                        _toolButton(
+                          ToolId.select,
+                          LucideIcons.boxes,
+                          'Insert Free Asset',
+                          onTap: onInsertFreeAsset,
+                        ),
+                    ],
+                  ],
+                ],
+              ),
+            ),
+          ),
+          if (showConstrain || showStylusPen)
+            Container(
+              padding: EdgeInsets.fromLTRB(8, 8, 8, 8),
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: ArsirPalette.adapt(Color(0x1AFFFFFF)))),
+              ),
+              child: Column(
+                children: [
+                  if (showConstrain)
+                    _ModifierButton(
+                      icon: LucideIcons.lock,
+                      label: '1:1',
+                      active: controller.constrainMode,
+                      activeColor: ArsirPalette.adapt(Color(0xFFFCD34D)),
+                      activeBackground: ArsirPalette.adapt(Color(0x33F59E0B)),
+                      activeBorder: ArsirPalette.adapt(Color(0x80F59E0B)),
+                      tooltip: 'Lock 1:1 Aspect & 45° Angles',
+                      onTap: () {
+                        final next = !controller.constrainMode;
+                        controller.setConstrainMode(next);
+                        controller.showToast(
+                          next ? '1:1 & 45° Constrain On' : 'Constrain Off',
+                        );
+                      },
+                    ),
+                  if (showConstrain && showStylusPen) SizedBox(height: 6),
+                  if (showStylusPen)
+                    _ModifierButton(
+                      icon: LucideIcons.tablet,
+                      label: 'Pen',
+                      active: controller.stylusOnlyDraw,
+                      activeColor: ArsirPalette.adapt(Color(0xFF6EE7B7)),
+                      activeBackground: ArsirPalette.adapt(Color(0x3310B981)),
+                      activeBorder: ArsirPalette.adapt(Color(0x806EE7B7)),
+                      tooltip: controller.stylusOnlyDraw
+                          ? 'Stylus-Only Draw Active (Touch pans canvas)'
+                          : 'Finger + Stylus Draw Active',
+                      onTap: () {
+                        final next = !controller.stylusOnlyDraw;
+                        controller.setStylusOnlyDraw(next);
+                        controller.showToast(
+                          next ? 'Stylus-Only Draw Active' : 'Touch + Stylus Draw',
+                        );
+                      },
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ToolListScroller extends StatefulWidget {
+  const _ToolListScroller({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_ToolListScroller> createState() => _ToolListScrollerState();
+}
+
+class _ToolListScrollerState extends State<_ToolListScroller> {
+  final ScrollController _scrollController = ScrollController();
+  bool _canScrollUp = false;
+  bool _canScrollDown = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_syncScrollHints);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncScrollHints());
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_syncScrollHints);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _syncScrollHints() {
+    if (!mounted || !_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    final up = position.pixels > 4;
+    final down =
+        position.maxScrollExtent > 4 &&
+        position.pixels < position.maxScrollExtent - 4;
+    if (up != _canScrollUp || down != _canScrollDown) {
+      setState(() {
+        _canScrollUp = up;
+        _canScrollDown = down;
+      });
+    }
+  }
+
+  Widget _hint({required bool top}) {
+    final colors = top
+        ? [ArsirPalette.adapt(Color(0xF2191C23)), ArsirPalette.adapt(Color(0x00191C23))]
+        : [ArsirPalette.adapt(Color(0x00191C23)), ArsirPalette.adapt(Color(0xF2191C23))];
+    return Container(
+      key: ValueKey(top ? 'tool-rail-scroll-up' : 'tool-rail-scroll-down'),
+      height: 40,
+      alignment: top ? Alignment.topCenter : Alignment.bottomCenter,
+      padding: EdgeInsets.only(top: top ? 3 : 0, bottom: top ? 0 : 3),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: colors,
+        ),
+      ),
+      child: Container(
+        width: 22,
+        height: 22,
+        decoration: BoxDecoration(
+          color: _accent,
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: ArsirPalette.adapt(Color(0x664F7DF3)),
+              blurRadius: 8,
+              offset: Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Icon(
+          top ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+          size: 14,
+          color: ArsirPalette.onAccent,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncScrollHints());
+    return Stack(
+      children: [
+        NotificationListener<ScrollNotification>(
+          onNotification: (_) {
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => _syncScrollHints(),
+            );
+            return false;
+          },
+          child: SingleChildScrollView(
+            key: ValueKey('tool-rail-scroll'),
+            controller: _scrollController,
+            padding: EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+            child: widget.child,
+          ),
+        ),
+        if (_canScrollUp)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: IgnorePointer(child: _hint(top: true)),
+          ),
+        if (_canScrollDown)
+          Positioned(
+            bottom: 0,
+            left: 0,
+            right: 0,
+            child: IgnorePointer(child: _hint(top: false)),
+          ),
+      ],
+    );
+  }
+}
+
+class _ModifierButton extends StatelessWidget {
+  const _ModifierButton({
+    required this.icon,
+    required this.label,
+    required this.active,
+    required this.activeColor,
+    required this.activeBackground,
+    required this.activeBorder,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool active;
+  final Color activeColor;
+  final Color activeBackground;
+  final Color activeBorder;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: active ? activeBackground : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: active ? activeBorder : Colors.transparent,
+            ),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 14, color: active ? activeColor : _muted),
+              SizedBox(height: 2),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: label == 'Pen' ? 9.5 : 10,
+                  fontWeight: FontWeight.w600,
+                  color: active ? activeColor : _muted,
+                  height: 1,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FloatingPill extends StatelessWidget {
+  const _FloatingPill({
+    required this.children,
+    this.accentBorder = false,
+    this.groupBorder = false,
+  });
+
+  final List<Widget> children;
+  final bool accentBorder;
+  final bool groupBorder;
+
+  @override
+  Widget build(BuildContext context) {
+    return GlassSurface(
+      constraints: BoxConstraints(maxWidth: 1000),
+      padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      color: ArsirPalette.adapt(Color(0xF2191C23)),
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(
+        color: accentBorder
+            ? ArsirPalette.adapt(Color(0x994F7DF3))
+            : groupBorder
+            ? ArsirPalette.adapt(Color(0x80A78BFA))
+            : ArsirPalette.adapt(
+                ArsirPalette.isLiquid
+                    ? Color(0x66FFFFFF)
+                    : Color(0x1FFFFFFF),
+              ),
+      ),
+      boxShadow: [
+        BoxShadow(
+          color: ArsirPalette.adapt(Color(0x73000000)),
+          blurRadius: 20,
+          offset: Offset(0, 8),
+        ),
+      ],
+      blurSigma: 20,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(mainAxisSize: MainAxisSize.min, children: children),
+      ),
+    );
+  }
+}
+
+class _BarButton extends StatelessWidget {
+  const _BarButton({
+    required this.label,
+    required this.onTap,
+    this.icon,
+    this.customIcon,
+    this.active = false,
+    this.primary = false,
+    this.danger = false,
+    this.violet = false,
+    this.disabled = false,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+  final IconData? icon;
+  final Widget? customIcon;
+  final bool active;
+  final bool primary;
+  final bool danger;
+  final bool violet;
+  final bool disabled;
+
+  @override
+  Widget build(BuildContext context) {
+    Color background = ArsirPalette.adapt(Color(0x14FFFFFF));
+    Color foreground = ArsirPalette.adapt(Color(0xFFE2E8F0));
+    Color iconColor = _accentSoft;
+    if (primary || active) {
+      background = _accent;
+      foreground = ArsirPalette.onAccent;
+      iconColor = ArsirPalette.onAccent;
+    } else if (danger) {
+      background = ArsirPalette.adapt(Color(0x26F43F5E));
+      foreground = ArsirPalette.adapt(Color(0xFFFDA4AF));
+      iconColor = ArsirPalette.adapt(Color(0xFFFDA4AF));
+    } else if (violet) {
+      background = ArsirPalette.adapt(Color(0x33A78BFA));
+      foreground = ArsirPalette.adapt(Color(0xFFE9D5FF));
+      iconColor = ArsirPalette.adapt(Color(0xFFC4B5FD));
+    }
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: 3),
+      child: Opacity(
+        opacity: disabled ? 0.35 : 1,
+        child: InkWell(
+          onTap: disabled ? null : onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            height: 40,
+            padding: EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              color: background,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (customIcon != null) ...[
+                  customIcon!,
+                  SizedBox(width: 6),
+                ] else if (icon != null) ...[
+                  Icon(icon, size: 15, color: iconColor),
+                  SizedBox(width: 6),
+                ],
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: foreground,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ContextBar extends StatelessWidget {
+  const _ContextBar({required this.controller});
+
+  final StudioController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final pen = c.penDraft;
+    final selected = c.selectedObjects;
+    final selectedObj = c.selectedObject;
+    final tool = c.activeTool;
+
+    if (c.multiSelectMode) return SizedBox.shrink();
+
+    if (pen != null && tool == ToolId.pen && pen.nodes.isNotEmpty) {
+      return _FloatingPill(
+        children: [
+          _monoText(
+            '${pen.nodes.length} pt${pen.nodes.length == 1 ? '' : 's'}',
+          ),
+          if (pen.nodes.length >= 2)
+            _BarButton(
+              label: 'Close Path',
+              icon: LucideIcons.check,
+              primary: true,
+              onTap: () => c.finishPen(true),
+            ),
+          if (pen.nodes.length >= 2)
+            _BarButton(label: 'Finish Open', onTap: () => c.finishPen(false)),
+          _BarButton(
+            label: 'Undo Pt',
+            icon: LucideIcons.undo2,
+            onTap: () => c.undoPenPoint(),
+          ),
+          _BarButton(
+            label: '',
+            icon: LucideIcons.x,
+            danger: true,
+            onTap: () => c.setPenDraft(null),
+          ),
+        ],
+      );
+    }
+
+    if (tool == ToolId.brush) {
+      return _FloatingPill(
+        children: [
+          Padding(
+            padding: EdgeInsets.only(left: 6, right: 2),
+            child: Icon(LucideIcons.brush, size: 15, color: _accentSoft),
+          ),
+          _monoText(
+            c.activeBrush == BrushType.custom
+                ? c.customBrushName
+                : '${brushTypeLabel(c.activeBrush)} Brush',
+          ),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: 8),
+            child: Text(
+              'Choose brush presets, color, size & smoothing in Style',
+              style: TextStyle(fontSize: 11.5, color: _muted),
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (tool == ToolId.text) {
+      return _FloatingPill(
+        children: [
+          _BarButton(
+            label: 'Non-Framed',
+            icon: LucideIcons.type,
+            active: c.defaultTextMode == TextMode.point,
+            onTap: () => c.setDefaultTextMode(TextMode.point),
+          ),
+          _BarButton(
+            label: 'Framed Text',
+            icon: LucideIcons.square,
+            active: c.defaultTextMode == TextMode.frame,
+            onTap: () => c.setDefaultTextMode(TextMode.frame),
+          ),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: 8),
+            child: Text(
+              c.defaultTextMode == TextMode.point
+                  ? 'Tap to type · Drag for frame'
+                  : 'Tap or drag box to frame text',
+              style: TextStyle(fontSize: 11.5, color: _muted),
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (tool == ToolId.node && selectedObj != null) {
+      if (selectedObj is TextObject) {
+        return _FloatingPill(
+          children: [
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: 8),
+              child: Text(
+                'Text element',
+                style: TextStyle(fontSize: 12, color: ArsirPalette.adapt(Color(0xFFCBD5E1))),
+              ),
+            ),
+            _BarButton(
+              label: 'Edit Text',
+              icon: LucideIcons.type,
+              primary: true,
+              onTap: () => editTextObjectDialog(context, c, selectedObj),
+            ),
+          ],
+        );
+      }
+      if (selectedObj is ImageObject) {
+        return _FloatingPill(
+          children: [
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: 8),
+              child: Text(
+                'Use Select tool to resize, rotate, or clip image',
+                style: TextStyle(fontSize: 12, color: ArsirPalette.adapt(Color(0xFFCBD5E1))),
+              ),
+            ),
+          ],
+        );
+      }
+      if (selectedObj is GroupObject) {
+        return _FloatingPill(
+          children: [
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: 8),
+              child: Text(
+                'Group container',
+                style: TextStyle(fontSize: 12, color: ArsirPalette.adapt(Color(0xFFCBD5E1))),
+              ),
+            ),
+            _BarButton(
+              label: 'Ungroup',
+              icon: LucideIcons.ungroup,
+              violet: true,
+              onTap: c.ungroupSelected,
+            ),
+          ],
+        );
+      }
+      if (selectedObj is! PathObject) {
+        return _FloatingPill(
+          children: [
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: 8),
+              child: Text(
+                'Convert shape to Bezier nodes to edit curves',
+                style: TextStyle(fontSize: 12, color: ArsirPalette.adapt(Color(0xFFCBD5E1))),
+              ),
+            ),
+            _BarButton(
+              label: 'Convert to Curve',
+              icon: LucideIcons.spline,
+              primary: true,
+              onTap: c.convertSelectedToCurve,
+            ),
+          ],
+        );
+      }
+      final pathObj = selectedObj;
+      final node = pathObj.nodes
+          .where((n) => n.id == c.selectedNodeId)
+          .firstOrNull;
+      return _FloatingPill(
+        children: [
+          if (node != null) ...[
+            _BarButton(
+              label: 'Corner',
+              icon: LucideIcons.cornerDownRight,
+              active: node.mode == NodeHandleMode.corner,
+              onTap: () => c.changeSelectedNodeMode(NodeHandleMode.corner),
+            ),
+            _BarButton(
+              label: 'Smooth',
+              icon: LucideIcons.gitCommitHorizontal,
+              active: node.mode == NodeHandleMode.smooth,
+              onTap: () => c.changeSelectedNodeMode(NodeHandleMode.smooth),
+            ),
+            _BarButton(
+              label: 'Symmetric',
+              icon: LucideIcons.spline,
+              active: node.mode == NodeHandleMode.symmetric,
+              onTap: () => c.changeSelectedNodeMode(NodeHandleMode.symmetric),
+            ),
+            _BarButton(
+              label: 'Delete Node',
+              icon: LucideIcons.trash2,
+              danger: true,
+              disabled: pathObj.nodes.length <= 2,
+              onTap: c.deleteSelectedNode,
+            ),
+          ] else
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: 8),
+              child: Text(
+                'Tap node or handle to edit · Tap curve to add node',
+                style: TextStyle(fontSize: 12, color: ArsirPalette.adapt(Color(0xFFCBD5E1))),
+              ),
+            ),
+          _BarButton(
+            label: pathObj.closed ? 'Open Path' : 'Close Path',
+            onTap: c.toggleSelectedPathClosed,
+          ),
+        ],
+      );
+    }
+
+    if (tool == ToolId.select) {
+      final canGroup = canGroupObjects(selected);
+      final canUngroup = canUngroupObjects(selected);
+      if (selected.length >= 2 &&
+          (canGroup ||
+              canUngroup ||
+              canApplyBoolean(selected) ||
+              c.canCreateTextOnPath)) {
+        return _FloatingPill(
+          accentBorder: true,
+          children: [
+            _monoText('${selected.length} selected'),
+            if (c.canCreateTextOnPath)
+              _BarButton(
+                label: 'Text on Path',
+                icon: LucideIcons.type,
+                onTap: c.createTextOnPath,
+              ),
+            if (canGroup)
+              _BarButton(
+                label: 'Group',
+                icon: LucideIcons.folder,
+                violet: true,
+                onTap: c.groupSelected,
+              ),
+            if (canUngroup)
+              _BarButton(
+                label: 'Ungroup',
+                icon: LucideIcons.ungroup,
+                onTap: c.ungroupSelected,
+              ),
+            if (canApplyBoolean(selected)) ...[
+              _BarButton(
+                label: 'Union',
+                customIcon: BooleanIcon(op: BooleanOpType.union),
+                onTap: () => c.booleanOp(BooleanOpType.union),
+              ),
+              _BarButton(
+                label: 'Subtract',
+                customIcon: BooleanIcon(op: BooleanOpType.subtract),
+                onTap: () => c.booleanOp(BooleanOpType.subtract),
+              ),
+              _BarButton(
+                label: 'Intersect',
+                customIcon: BooleanIcon(op: BooleanOpType.intersect),
+                onTap: () => c.booleanOp(BooleanOpType.intersect),
+              ),
+              _BarButton(
+                label: 'Exclude',
+                customIcon: BooleanIcon(op: BooleanOpType.exclude),
+                onTap: () => c.booleanOp(BooleanOpType.exclude),
+              ),
+            ],
+          ],
+        );
+      }
+      final single = c.selectedObject;
+      if (single != null && !single.locked) {
+        final keepRatio = single is ImageObject
+            ? single.aspectLocked
+            : c.keepAspectRatio;
+        return _FloatingPill(
+          groupBorder: single is GroupObject,
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: 120),
+              child: Padding(
+                padding: EdgeInsets.only(left: 6, right: 6),
+                child: Text(
+                  single.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: ArsirPalette.white,
+                  ),
+                ),
+              ),
+            ),
+            Container(
+              padding: EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: ArsirPalette.adapt(Color(0x4D000000)),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _BarButton(
+                    label: 'Keep Ratio',
+                    icon: LucideIcons.lock,
+                    active: keepRatio,
+                    onTap: () => _setKeepRatio(single, true),
+                  ),
+                  _BarButton(
+                    label: 'Free',
+                    icon: LucideIcons.unlock,
+                    active: !keepRatio,
+                    onTap: () => _setKeepRatio(single, false),
+                  ),
+                ],
+              ),
+            ),
+            if (single is GroupObject)
+              _BarButton(
+                label: 'Ungroup',
+                icon: LucideIcons.ungroup,
+                violet: true,
+                onTap: c.ungroupSelected,
+              ),
+            if (c.canReleaseSelectedClips)
+              _BarButton(
+                label: 'Release Mask',
+                icon: LucideIcons.link2Off,
+                onTap: c.releaseSelectedClips,
+              ),
+            _BarButton(
+              label: 'Duplicate',
+              icon: LucideIcons.copy,
+              onTap: c.duplicateSelected,
+            ),
+            _BarButton(
+              label: 'Delete',
+              icon: LucideIcons.trash2,
+              danger: true,
+              onTap: c.deleteSelected,
+            ),
+          ],
+        );
+      }
+    }
+
+    return SizedBox.shrink();
+  }
+
+  void _setKeepRatio(VectorObject obj, bool keep) {
+    if (obj is ImageObject) {
+      if (obj.aspectLocked != keep) {
+        controller.commitObjectChange(obj.copyWith(aspectLocked: keep));
+        controller.showToast(keep ? 'Keep Aspect Ratio' : 'Free Resize');
+      }
+    } else {
+      controller.setKeepAspectRatio(keep);
+      controller.showToast(keep ? 'Keep Aspect Ratio' : 'Free Resize');
+    }
+  }
+
+  Widget _monoText(String text) {
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: 8),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 12,
+          color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
+          fontFamily: 'JetBrains Mono',
+        ),
+      ),
+    );
+  }
+}
+
+class _MultiSelectBar extends StatelessWidget {
+  const _MultiSelectBar({required this.controller});
+
+  final StudioController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final selected = c.selectedObjects;
+    final canGroup = canGroupObjects(selected);
+    final canUngroup = canUngroupObjects(selected);
+    final canBoolean = canApplyBoolean(selected);
+    return _FloatingPill(
+      accentBorder: true,
+      children: [
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: 6),
+          child: Text(
+            '${c.selectedObjectIds.length} selected',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: ArsirPalette.white,
+            ),
+          ),
+        ),
+        if (canGroup)
+          _BarButton(
+            label: 'Group',
+            icon: LucideIcons.folder,
+            violet: true,
+            onTap: c.groupSelected,
+          ),
+        if (canUngroup)
+          _BarButton(
+            label: 'Ungroup',
+            icon: LucideIcons.ungroup,
+            onTap: c.ungroupSelected,
+          ),
+        if (canBoolean) ...[
+          _BarButton(
+            label: 'Union',
+            customIcon: BooleanIcon(op: BooleanOpType.union),
+            onTap: () => c.booleanOp(BooleanOpType.union),
+          ),
+          _BarButton(
+            label: 'Subtract',
+            customIcon: BooleanIcon(op: BooleanOpType.subtract),
+            onTap: () => c.booleanOp(BooleanOpType.subtract),
+          ),
+          _BarButton(
+            label: 'Intersect',
+            customIcon: BooleanIcon(op: BooleanOpType.intersect),
+            onTap: () => c.booleanOp(BooleanOpType.intersect),
+          ),
+          _BarButton(
+            label: 'Exclude',
+            customIcon: BooleanIcon(op: BooleanOpType.exclude),
+            onTap: () => c.booleanOp(BooleanOpType.exclude),
+          ),
+        ],
+        _BarButton(
+          label: 'All',
+          onTap: () {
+            final visibleLayerIds = c.doc.layers
+                .where((l) => l.visible && !l.locked)
+                .map((l) => l.id)
+                .toSet();
+            c.selectObjects(
+              c.doc.objects
+                  .where(
+                    (o) =>
+                        o.visible &&
+                        !o.locked &&
+                        visibleLayerIds.contains(o.layerId) &&
+                        o.groupParentId == null &&
+                        o.clipParentId == null,
+                  )
+                  .map((o) => o.id)
+                  .toList(),
+            );
+          },
+        ),
+        _BarButton(label: 'Clear', onTap: c.clearSelection),
+        _BarButton(label: 'Done', primary: true, onTap: c.toggleMultiSelect),
+      ],
+    );
+  }
+}

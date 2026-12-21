@@ -1,0 +1,3836 @@
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:arsir_draw/core/boolean_ops.dart';
+import 'package:arsir_draw/core/file_service.dart';
+import 'package:arsir_draw/core/font_manager.dart';
+import 'package:arsir_draw/core/open_with_service.dart';
+import 'package:arsir_draw/core/geometry.dart';
+import 'package:arsir_draw/core/project_store.dart';
+import 'package:arsir_draw/core/renderer.dart';
+import 'package:arsir_draw/core/settings_store.dart';
+import 'package:arsir_draw/core/sample_document.dart';
+import 'package:arsir_draw/core/text_layout.dart';
+import 'package:arsir_draw/core/svg_export.dart';
+import 'package:arsir_draw/core/templates.dart';
+import 'package:arsir_draw/core/toolbar_items.dart';
+import 'package:arsir_draw/core/units.dart';
+import 'package:arsir_draw/main.dart';
+import 'package:arsir_draw/models/vector.dart';
+import 'package:arsir_draw/state/studio_controller.dart';
+import 'package:arsir_draw/ui/app_palette.dart';
+import 'package:arsir_draw/ui/export_dialog.dart';
+import 'package:arsir_draw/ui/font_catalog_dialog.dart';
+import 'package:arsir_draw/ui/glass_surface.dart';
+import 'package:arsir_draw/ui/liquid_glass_background.dart';
+import 'package:arsir_draw/ui/visual_effects.dart';
+import 'package:arsir_draw/ui/inspector_panel.dart' show showColorPickerDialog;
+import 'package:arsir_draw/ui/slider_batch_scope.dart';
+import 'package:arsir_draw/ui/studio_canvas.dart';
+import 'package:arsir_draw/ui/studio_screen.dart';
+import 'package:arsir_draw/ui/touch_pulse.dart';
+import 'package:material_ui/material_ui.dart';
+
+class _MemoryProjectStore extends ProjectStore {
+  List<SavedProject> projects = [];
+
+  @override
+  Future<List<SavedProject>> loadSavedProjects() async =>
+      List<SavedProject>.from(projects);
+
+  @override
+  Future<void> persistSavedProjects(List<SavedProject> next) async {
+    projects = List<SavedProject>.from(next);
+  }
+}
+
+class _MemorySettingsStore extends SettingsStore {
+  AppSettings settings = const AppSettings();
+
+  @override
+  Future<AppSettings> loadSettings() async => settings;
+
+  @override
+  Future<void> persistSettings(AppSettings next) async {
+    settings = next;
+  }
+}
+
+class _FakeImportFileService extends ProjectFileService {
+  _FakeImportFileService(this.assets, {this.pathAssets = const {}});
+
+  List<LoadedImportAsset> assets;
+  final Map<String, LoadedImportAsset> pathAssets;
+
+  @override
+  Future<List<LoadedImportAsset>> pickImportAssets() async =>
+      List<LoadedImportAsset>.from(assets);
+
+  @override
+  Future<LoadedImportAsset?> decodeImportFilePath(String path) async =>
+      pathAssets[path];
+
+  @override
+  Future<LoadedImageAsset?> rasterizeVectorObjects(
+    List<VectorObject> objects, {
+    String name = 'Artwork',
+  }) async =>
+      LoadedImageAsset(
+        src:
+            'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nH0AAAAASUVORK5CYII=',
+        naturalWidth: 120,
+        naturalHeight: 80,
+        name: name,
+      );
+}
+
+class _FakeOpenWithService extends OpenWithService {
+  _FakeOpenWithService({this.initial = const []});
+
+  final List<String> initial;
+  void Function(List<String>)? handler;
+
+  @override
+  Future<List<String>> initialFiles() async => initial;
+
+  @override
+  void setFileHandler(void Function(List<String>)? next) {
+    handler = next;
+  }
+}
+
+class _FakeExportFileService extends ProjectFileService {
+  final List<(ExportFormat, double?)> saved = [];
+  final List<(ExportFormat, double?)> shared = [];
+
+  @override
+  Future<bool> saveDocument(
+    VectorDocument doc,
+    ExportFormat format, {
+    double? exportDpi,
+  }) async {
+    saved.add((format, exportDpi));
+    return true;
+  }
+
+  @override
+  Future<void> shareDocument(
+    VectorDocument doc,
+    ExportFormat format, {
+    double? exportDpi,
+  }) async {
+    shared.add((format, exportDpi));
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('all templates serialize to valid, non-empty SVG', () {
+    for (final template in projectTemplates) {
+      final doc = template.createDocument();
+      final svg = serializeDocumentToSvg(doc);
+      expect(svg, contains('<svg xmlns="http://www.w3.org/2000/svg"'));
+      expect(svg, contains('</svg>'));
+      expect(svg, isNot(contains('data-name="Backdrop & Sun"')));
+    }
+  });
+
+  test('document JSON round-trip preserves objects', () {
+    final doc = createSampleDocument();
+    final restored = VectorDocument.fromJson(doc.toJson());
+    expect(restored.objects.length, doc.objects.length);
+    expect(restored.layers.length, doc.layers.length);
+    expect(restored.name, doc.name);
+  });
+
+  test('geometry computes bounds and hit testing', () {
+    final rect = RectObject(
+      id: 'rect',
+      name: 'Rect',
+      layerId: 'layer',
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(),
+      x: 10,
+      y: 20,
+      width: 100,
+      height: 50,
+    );
+    final bounds = getObjectBounds(rect);
+    expect(bounds.x, 10);
+    expect(bounds.y, 20);
+    expect(bounds.width, 100);
+    expect(bounds.height, 50);
+    expect(hitTestObject(rect, const Point(40, 40)), isTrue);
+    expect(hitTestObject(rect, const Point(500, 500)), isFalse);
+  });
+
+  test('fill hit region detects open pencil loops and unfilled shapes', () {
+    final loop = PathObject(
+      id: 'pencil-loop',
+      name: 'Pencil Loop',
+      layerId: 'layer',
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(
+        fillEnabled: false,
+        strokeEnabled: true,
+        strokeColor: '#111111',
+        strokeWidth: 4,
+      ),
+      closed: false,
+      nodes: const [
+        AnchorNode(id: 'n1', x: 0, y: 0),
+        AnchorNode(id: 'n2', x: 100, y: 0),
+        AnchorNode(id: 'n3', x: 100, y: 100),
+        AnchorNode(id: 'n4', x: 0, y: 100),
+      ],
+    );
+    // An unfilled open path is only hit on its stroke before filling.
+    expect(hitTestObject(loop, const Point(50, 50)), isFalse);
+    // But fill targeting recognizes the space enclosed by the loop.
+    expect(hitTestFillRegion(loop, const Point(50, 50)), isTrue);
+    expect(hitTestFillRegion(loop, const Point(150, 150)), isFalse);
+
+    // Once filled, normal selection hit-testing also matches the interior.
+    final filled = loop.copyWith(
+      style: loop.style.copyWith(fillEnabled: true),
+    );
+    expect(hitTestObject(filled, const Point(50, 50)), isTrue);
+
+    final hollowRect = RectObject(
+      id: 'hollow',
+      name: 'Hollow',
+      layerId: 'layer',
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(fillEnabled: false, strokeEnabled: true),
+      x: 200,
+      y: 200,
+      width: 80,
+      height: 80,
+    );
+    expect(hitTestFillRegion(hollowRect, const Point(240, 240)), isTrue);
+  });
+
+  test('flip transforms text, shapes and exports flipped transforms', () async {
+    final text = createTextObject(
+      id: 'flip-text',
+      layerId: 'layer',
+      textMode: TextMode.point,
+      x: 100,
+      y: 100,
+      content: 'Hello',
+      fillColor: '#FFFFFF',
+      fillOpacity: 1,
+      opacity: 1,
+      blendMode: BlendModeType.normal,
+    ).copyWith(rotation: 15);
+
+    final flippedTextH = flipObject(
+      text,
+      horizontal: true,
+      centerOverride: const Point(150, 120),
+    ) as TextObject;
+    expect(flippedTextH.flipX, isTrue);
+    expect(flippedTextH.flipY, isFalse);
+    expect(flippedTextH.rotation, -15);
+    expect(flippedTextH.textAlign, text.textAlign);
+
+    final flippedTextBoth = flipObject(
+      flippedTextH,
+      horizontal: false,
+      centerOverride: const Point(150, 120),
+    ) as TextObject;
+    expect(flippedTextBoth.flipX, isTrue);
+    expect(flippedTextBoth.flipY, isTrue);
+    expect(flippedTextBoth.rotation, 15);
+
+    final polygon = PolygonObject(
+      id: 'flip-poly',
+      name: 'Star',
+      layerId: 'layer',
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(fillColor: '#4F7DF3'),
+      cx: 200,
+      cy: 180,
+      radius: 80,
+      innerRadius: 36,
+      sides: 5,
+      isStar: true,
+      rotation: 22,
+    );
+    final mirrored = flipObject(
+      polygon,
+      horizontal: true,
+      centerOverride: Point(polygon.cx, polygon.cy),
+    ) as PolygonObject;
+    expect(mirrored.flipX, isTrue);
+    expect(mirrored.rotation, -22);
+    final originalPts = getPolygonVertices(polygon);
+    final mirroredPts = getPolygonVertices(mirrored);
+    expect(mirroredPts.length, originalPts.length);
+    for (var i = 0; i < originalPts.length; i++) {
+      expect(mirroredPts[i].x, closeTo(2 * polygon.cx - originalPts[i].x, 0.001));
+      expect(mirroredPts[i].y, closeTo(originalPts[i].y, 0.001));
+    }
+
+    final rect = RectObject(
+      id: 'flip-rect',
+      name: 'Rect',
+      layerId: 'layer',
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(fillColor: '#F97316'),
+      x: 50,
+      y: 60,
+      width: 120,
+      height: 80,
+    );
+    final flippedRect = flipObject(rect, horizontal: true) as RectObject;
+    expect(flippedRect.flipX, isTrue);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Flip Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    controller.addObject(text.copyBase(layerId: controller.activeLayerId));
+    controller.addObject(rect.copyBase(layerId: controller.activeLayerId));
+    controller.selectObjects([text.id, rect.id]);
+    controller.flipSelected(true);
+    final afterFlipText = controller.doc.objects
+        .firstWhere((o) => o.id == 'flip-text') as TextObject;
+    final afterFlipRect = controller.doc.objects
+        .firstWhere((o) => o.id == 'flip-rect') as RectObject;
+    expect(afterFlipText.flipX, isTrue);
+    expect(afterFlipRect.flipX, isTrue);
+    final svg = serializeDocumentToSvg(controller.doc);
+    expect(svg, contains('scale(-1 1)'));
+  });
+
+  testWidgets('fill tool fills empty space inside an open pencil loop',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Flood Fill Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    controller.addObject(
+      PathObject(
+        id: 'pencil-loop',
+        name: 'Pencil Loop',
+        layerId: controller.activeLayerId,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(
+          fillEnabled: false,
+          strokeEnabled: true,
+          strokeColor: '#111111',
+          strokeWidth: 4,
+        ),
+        closed: false,
+        nodes: const [
+          AnchorNode(id: 'a', x: 300, y: 200),
+          AnchorNode(id: 'b', x: 500, y: 200),
+          AnchorNode(id: 'c', x: 500, y: 400),
+          AnchorNode(id: 'd', x: 300, y: 400),
+        ],
+      ),
+    );
+    controller.clearSelection();
+    controller.updateActiveStyle(
+      fillColor: '#22D3EE',
+      fillOpacity: 0.5,
+      fillType: FillType.solid,
+    );
+    controller.setTool(ToolId.fill);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final canvasRect = tester.getRect(find.byType(StudioCanvas));
+    Offset worldPoint(double x, double y) {
+      final vp = controller.viewport;
+      return canvasRect.topLeft +
+          Offset(vp.panX + x * vp.zoom, vp.panY + y * vp.zoom);
+    }
+
+    // Tapping outside the loop reports that there is nothing to fill.
+    await tester.tapAt(worldPoint(650, 500));
+    await tester.pump();
+    expect(
+      controller.doc.objects.firstWhere((o) => o.id == 'pencil-loop').style
+          .fillEnabled,
+      isFalse,
+    );
+    expect(controller.toast, 'No enclosed area to fill');
+
+    // Tapping the empty interior fills the loop.
+    await tester.tapAt(worldPoint(400, 300));
+    await tester.pump();
+    final filled = controller.doc.objects
+        .firstWhere((o) => o.id == 'pencil-loop') as PathObject;
+    expect(filled.style.fillEnabled, isTrue);
+    expect(filled.style.fillColor, '#22D3EE');
+    expect(filled.style.fillOpacity, 0.5);
+    expect(controller.toast, 'Filled Pencil Loop');
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('welcome screen opens a template into the studio', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    await controller.init();
+    await tester.pumpWidget(ArsirApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Welcome to Arsir Draw'), findsOneWidget);
+    expect(find.text('Bauhaus Poster'), findsWidgets);
+    expect(find.byKey(const ValueKey('welcome-privacy-button')), findsNothing);
+    expect(find.byKey(const ValueKey('welcome-settings-button')), findsOneWidget);
+
+    await tester.tap(find.text('Bauhaus Poster').first);
+    await tester.pumpAndSettle();
+
+    expect(controller.showWelcome, isFalse);
+    expect(controller.hasActiveCanvas, isTrue);
+    expect(controller.doc.name, 'Bauhaus Poster');
+    expect(controller.doc.objects, isNotEmpty);
+    expect(find.byType(CustomPaint), findsWidgets);
+    expect(find.byKey(const ValueKey('studio-privacy-button')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('studio-settings-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-page')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('settings-back')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-page')), findsNothing);
+  });
+
+  testWidgets('open-with files from OS open the app and import artwork',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final service = _FakeImportFileService(
+      const [],
+      pathAssets: {
+        '/cache/first.svg': const LoadedImportAsset(
+          name: 'first',
+          svgSource:
+              '<svg xmlns="http://www.w3.org/2000/svg"><rect width="40" height="20" fill="#3366FF"/></svg>',
+        ),
+        '/cache/late.svg': const LoadedImportAsset(
+          name: 'late',
+          svgSource:
+              '<svg xmlns="http://www.w3.org/2000/svg"><rect width="30" height="15" fill="#FF6600"/></svg>',
+        ),
+      },
+    );
+    final openWith = _FakeOpenWithService(initial: const ['/cache/first.svg']);
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      fileService: service,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await tester.pumpWidget(
+      ArsirApp(controller: controller, openWithService: openWith),
+    );
+    await tester.pumpAndSettle();
+    expect(controller.showWelcome, isFalse);
+    expect(controller.hasActiveCanvas, isTrue);
+    expect(controller.doc.objects.whereType<PathObject>(), hasLength(1));
+    expect(find.byType(StudioScreen), findsOneWidget);
+
+    openWith.handler?.call(const ['/cache/late.svg']);
+    await tester.pumpAndSettle();
+    expect(controller.doc.objects.whereType<PathObject>(), hasLength(2));
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('settings page configures defaults, theme, privacy and about', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final settingsStore = _MemorySettingsStore();
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: settingsStore,
+    );
+    addTearDown(controller.dispose);
+    addTearDown(() => ArsirVisualEffects.setEnabled(true));
+    await controller.init();
+    await tester.pumpWidget(ArsirApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('welcome-settings-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-page')), findsOneWidget);
+    expect(find.text('Settings'), findsOneWidget);
+
+    Future<void> tapSetting(String key) async {
+      final finder = find.byKey(ValueKey(key));
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tapSetting('settings-unit-cm');
+    expect(controller.settings.defaultUnit, LengthUnit.cm);
+    expect(settingsStore.settings.defaultUnit, LengthUnit.cm);
+
+    await tapSetting('settings-dpi-150');
+    expect(controller.settings.defaultDpi, 150);
+    expect(settingsStore.settings.defaultDpi, 150);
+
+    await tapSetting('settings-theme-light');
+    expect(controller.settings.theme, AppThemePreference.light);
+    expect(settingsStore.settings.theme, AppThemePreference.light);
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+      ThemeMode.light,
+    );
+
+    await tapSetting('settings-theme-system');
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+      ThemeMode.system,
+    );
+    await tapSetting('settings-theme-liquidDark');
+    expect(controller.settings.theme, AppThemePreference.liquidDark);
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+      ThemeMode.dark,
+    );
+    expect(ArsirPalette.isLiquid, isTrue);
+    expect(ArsirPalette.isDark, isTrue);
+    expect(find.byType(LiquidGlassBackground), findsWidgets);
+    await tapSetting('settings-theme-liquidLight');
+    expect(controller.settings.theme, AppThemePreference.liquidLight);
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+      ThemeMode.light,
+    );
+    expect(ArsirPalette.isLiquid, isTrue);
+    expect(ArsirPalette.isDark, isFalse);
+    expect(find.byType(BackdropFilter), findsWidgets);
+    await tapSetting('settings-theme-dark');
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+      ThemeMode.dark,
+    );
+
+    await tapSetting('settings-accent-orange');
+    expect(controller.settings.accentColor, '#F97316');
+    expect(settingsStore.settings.accentColor, '#F97316');
+    expect(
+      ArsirPalette.accent.toARGB32(),
+      const Color(0xFFF97316).toARGB32(),
+    );
+    await tapSetting('settings-accent-default');
+    expect(controller.settings.accentColor, isNull);
+    expect(settingsStore.settings.accentColor, isNull);
+    expect(
+      ArsirPalette.accent.toARGB32(),
+      const Color(0xFF4F7DF3).toARGB32(),
+    );
+    await tapSetting('settings-accent-custom');
+    expect(find.text('Color Picker'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    await tapSetting('settings-visual-effects');
+    expect(controller.settings.visualEffects, isFalse);
+    expect(settingsStore.settings.visualEffects, isFalse);
+    expect(ArsirVisualEffects.enabled, isFalse);
+    expect(
+      find.byKey(const ValueKey('settings-visual-effects-status')),
+      findsOneWidget,
+    );
+    await tapSetting('settings-visual-effects');
+    expect(controller.settings.visualEffects, isTrue);
+    expect(settingsStore.settings.visualEffects, isTrue);
+    expect(ArsirVisualEffects.enabled, isTrue);
+
+    await tapSetting('settings-privacy-tile');
+    expect(find.byKey(const ValueKey('privacy-dialog')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('privacy-close')));
+    await tester.pumpAndSettle();
+
+    await tapSetting('settings-about-tile');
+    expect(find.byKey(const ValueKey('about-dialog')), findsOneWidget);
+    expect(find.byKey(const ValueKey('about-title')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('about-close')));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const ValueKey('settings-back')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-back')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-page')), findsNothing);
+
+    await tester.tap(find.text('Custom Canvas').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Width (cm)'), findsOneWidget);
+    final dpiField = tester.widget<TextField>(
+      find.byKey(const ValueKey('custom-dpi-field')),
+    );
+    expect(dpiField.controller?.text, '150');
+    await tester.ensureVisible(find.text('Create Custom Project'));
+    await tester.tap(find.text('Create Custom Project'));
+    await tester.pumpAndSettle();
+    expect(controller.doc.artboard.unit, LengthUnit.cm);
+    expect(controller.doc.artboard.dpi, 150);
+    expect(controller.doc.artboard.width, closeTo(1280, 1));
+    expect(controller.doc.artboard.height, closeTo(800, 1));
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('settings customizes toolbar with select all and clear all',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final settingsStore = _MemorySettingsStore();
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: settingsStore,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Toolbar Settings Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Brush'), findsOneWidget);
+    expect(find.byTooltip('Insert Button'), findsOneWidget);
+    expect(find.byTooltip('Lock 1:1 Aspect & 45° Angles'), findsOneWidget);
+
+    Future<void> tapSetting(String key) async {
+      final finder = find.byKey(ValueKey(key));
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.byKey(const ValueKey('studio-settings-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-page')), findsOneWidget);
+    expect(find.text('Customize Toolbar'), findsOneWidget);
+
+    await tapSetting('settings-toolbar-brush');
+    expect(controller.settings.isToolbarItemVisible('brush'), isFalse);
+    expect(settingsStore.settings.isToolbarItemVisible('brush'), isFalse);
+    expect(find.text('21 of 22 shown'), findsOneWidget);
+
+    await tapSetting('settings-toolbar-clear-all');
+    expect(controller.settings.visibleToolbarItems, isEmpty);
+    expect(settingsStore.settings.visibleToolbarItems, isEmpty);
+    expect(find.text('0 of 22 shown'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('settings-back')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-page')), findsNothing);
+    expect(find.byTooltip('Brush'), findsNothing);
+    expect(find.byTooltip('Insert Button'), findsNothing);
+    expect(find.byTooltip('Insert Connector Arrow'), findsNothing);
+    expect(find.byTooltip('Lock 1:1 Aspect & 45° Angles'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('studio-settings-button')));
+    await tester.pumpAndSettle();
+    await tapSetting('settings-toolbar-select-all');
+    expect(controller.settings.visibleToolbarItems, allToolbarItemIds);
+    expect(settingsStore.settings.visibleToolbarItems, allToolbarItemIds);
+    expect(find.text('22 of 22 shown'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('settings-back')));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Brush'), findsOneWidget);
+    expect(find.byTooltip('Insert Button'), findsOneWidget);
+    expect(find.byTooltip('Insert Connector Arrow'), findsOneWidget);
+    expect(find.byTooltip('Lock 1:1 Aspect & 45° Angles'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('settings grid size and reset all settings to defaults',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final settingsStore = _MemorySettingsStore();
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: settingsStore,
+    );
+    addTearDown(controller.dispose);
+    addTearDown(() => ArsirVisualEffects.setEnabled(true));
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Grid And Reset Settings Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> tapSetting(String key) async {
+      final finder = find.byKey(ValueKey(key));
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.byKey(const ValueKey('studio-settings-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Grid Size'), findsOneWidget);
+
+    await tapSetting('settings-grid-size-50');
+    expect(controller.gridSize, 50);
+    expect(controller.settings.gridSize, 50);
+    expect(settingsStore.settings.gridSize, 50);
+
+    final gridField = find.byKey(const ValueKey('settings-grid-size-field'));
+    await tester.ensureVisible(gridField);
+    await tester.pumpAndSettle();
+    await tester.enterText(gridField, '37.5');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(controller.gridSize, 37.5);
+    expect(settingsStore.settings.gridSize, 37.5);
+
+    await tapSetting('settings-grid-size-apply');
+    expect(controller.gridSize, 37.5);
+
+    // Change every category of settings before resetting.
+    await tapSetting('settings-unit-cm');
+    await tapSetting('settings-dpi-150');
+    await tapSetting('settings-theme-light');
+    await tapSetting('settings-accent-orange');
+    await tapSetting('settings-visual-effects');
+    await tapSetting('settings-toolbar-clear-all');
+    expect(controller.settings.defaultUnit, LengthUnit.cm);
+    expect(controller.settings.defaultDpi, 150);
+    expect(controller.settings.theme, AppThemePreference.light);
+    expect(controller.settings.accentColor, '#F97316');
+    expect(controller.settings.visualEffects, isFalse);
+    expect(controller.settings.visibleToolbarItems, isEmpty);
+
+    await tapSetting('settings-reset-all');
+    expect(controller.settings.defaultUnit, isNull);
+    expect(controller.settings.defaultDpi, isNull);
+    expect(controller.settings.theme, AppThemePreference.dark);
+    expect(controller.settings.accentColor, isNull);
+    expect(controller.settings.visualEffects, isTrue);
+    expect(controller.settings.toolbarItems, isNull);
+    expect(controller.settings.visibleToolbarItems, allToolbarItemIds);
+    expect(controller.settings.gridSize, defaultGridSize);
+    expect(controller.gridSize, defaultGridSize);
+    expect(settingsStore.settings.gridSize, defaultGridSize);
+    expect(settingsStore.settings.theme, AppThemePreference.dark);
+    expect(settingsStore.settings.accentColor, isNull);
+    expect(settingsStore.settings.toolbarItems, isNull);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('slider values can be edited directly including unit suffixes',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Precise Slider Edit Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final rect = RectObject(
+      id: 'edit-rect',
+      name: 'Edit Rect',
+      layerId: controller.activeLayerId,
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(fillColor: '#4F7DF3'),
+      x: 120,
+      y: 100,
+      width: 220,
+      height: 140,
+    );
+    controller.addObject(rect);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final opacityValue = find.byKey(const ValueKey('slider-value-Master Opacity'));
+    await tester.ensureVisible(opacityValue);
+    await tester.pumpAndSettle();
+    await tester.tap(opacityValue);
+    await tester.pump();
+    final input = find.byKey(const ValueKey('slider-value-input'));
+    expect(input, findsOneWidget);
+    await tester.enterText(input, '35%');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(controller.selectedObject!.style.opacity, closeTo(0.35, 0.001));
+
+    final radiusValue = find.byKey(const ValueKey('slider-value-Corner Radius'));
+    await tester.ensureVisible(radiusValue);
+    await tester.pumpAndSettle();
+    await tester.tap(radiusValue);
+    await tester.pump();
+    final radiusInput = find.byKey(const ValueKey('slider-value-input'));
+    expect(radiusInput, findsOneWidget);
+    await tester.enterText(radiusInput, '48px');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect((controller.selectedObject as RectObject).rx, closeTo(48, 0.001));
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('perspective tool distorts an object with corner handles',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Perspective Tool Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final rect = RectObject(
+      id: 'persp-edit-rect',
+      name: 'Perspective Edit Rect',
+      layerId: controller.activeLayerId,
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(fillColor: '#4F7DF3'),
+      x: 200,
+      y: 160,
+      width: 220,
+      height: 140,
+    );
+    controller.addObject(rect);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final perspectiveButton = find.byTooltip('Perspective');
+    await tester.ensureVisible(perspectiveButton);
+    await tester.pumpAndSettle();
+    await tester.tap(perspectiveButton);
+    await tester.pumpAndSettle();
+    expect(controller.activeTool, ToolId.perspective);
+    expect(find.text('Perspective Tool'), findsOneWidget);
+
+    controller.setSnapEnabled(false);
+    controller.setViewport(const ViewportState(zoom: 1, panX: 0, panY: 0));
+    await tester.pump();
+    final origin = tester.getTopLeft(find.byType(StudioCanvas));
+    final start = origin + const Offset(200, 160);
+    final gesture = await tester.startGesture(start);
+    await gesture.moveBy(const Offset(-40, -30));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    final warped = controller.selectedObject!;
+    final corners = warped.style.perspectiveCorners;
+    expect(corners, isNotNull);
+    expect(corners!.length, 4);
+    expect(corners[0].x, closeTo(160, 1.5));
+    expect(corners[0].y, closeTo(130, 1.5));
+    expect(corners[1].x, closeTo(420, 0.001));
+    expect(corners[2].y, closeTo(300, 0.001));
+    expect(tester.takeException(), isNull);
+
+    final resetButton = find.byKey(const ValueKey('reset-perspective-button'));
+    await tester.ensureVisible(resetButton);
+    await tester.pumpAndSettle();
+    await tester.tap(resetButton);
+    await tester.pumpAndSettle();
+    expect(controller.selectedObject!.style.perspectiveCorners, isNull);
+    expect(tester.takeException(), isNull);
+
+    // Undo restores the distorted corners.
+    controller.undo();
+    await tester.pumpAndSettle();
+    expect(controller.selectedObject!.style.perspectiveCorners, isNotNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('grid snapping only applies when grid is visible',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Grid Snap Test',
+      width: 1000,
+      height: 800,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final rect = RectObject(
+      id: 'grid-snap-rect',
+      name: 'Grid Snap Rect',
+      layerId: controller.activeLayerId,
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(fillColor: '#4F7DF3'),
+      x: 100,
+      y: 100,
+      width: 100,
+      height: 100,
+    );
+    controller.addObject(rect);
+    controller.setShowGrid(false);
+    controller.setSnapEnabled(true);
+    controller.setGridSize(50);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    controller.setViewport(const ViewportState(zoom: 1, panX: 0, panY: 0));
+    await tester.pump();
+    final origin = tester.getTopLeft(find.byType(StudioCanvas));
+    final gesture = await tester.startGesture(origin + const Offset(150, 150));
+    await tester.pump();
+    await gesture.moveBy(const Offset(33, 22));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    final freeMove = controller.doc.objects.single as RectObject;
+    expect(freeMove.x, closeTo(133, 0.5));
+    expect(freeMove.y, closeTo(122, 0.5));
+
+    controller.setShowGrid(true);
+    await tester.pumpAndSettle();
+    final secondGesture = await tester.startGesture(
+      origin + Offset(freeMove.x + 50, freeMove.y + 50),
+    );
+    await tester.pump();
+    await secondGesture.moveBy(const Offset(12, 13));
+    await tester.pump();
+    await secondGesture.up();
+    await tester.pumpAndSettle();
+    final snapped = controller.doc.objects.single as RectObject;
+    expect(snapped.x, closeTo(150, 0.5));
+    expect(snapped.y, closeTo(150, 0.5));
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('missing fonts import dialog supports replace and rasterize',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const svg = '''<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80">
+      <rect x="5" y="5" width="40" height="30" fill="#3366FF" />
+      <text x="60" y="45" font-family="Missing Sans" font-size="18" fill="#111111">Hello</text>
+    </svg>''';
+    final service = _FakeImportFileService([
+      const LoadedImportAsset(name: 'logo', svgSource: svg),
+    ]);
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      fileService: service,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Missing Font Import Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final importButton = find.byTooltip('Insert Image');
+    await tester.ensureVisible(importButton);
+    await tester.pumpAndSettle();
+    await tester.tap(importButton);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('missing-fonts-dialog')), findsOneWidget);
+    expect(find.text('Missing fonts found'), findsOneWidget);
+    expect(find.byKey(const ValueKey('missing-fonts-list')), findsOneWidget);
+    expect(find.textContaining('Missing Sans'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('missing-fonts-font-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Inter').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('missing-fonts-replace')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('missing-fonts-dialog')), findsNothing);
+    expect(controller.doc.objects.whereType<PathObject>(), hasLength(1));
+    final importedText = controller.doc.objects.whereType<TextObject>().single;
+    expect(importedText.content, 'Hello');
+    expect(importedText.fontFamily, 'Inter');
+
+    controller.doc = controller.doc.copyWith(objects: const []);
+    await tester.tap(importButton);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('missing-fonts-dialog')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('missing-fonts-rasterize')));
+    await tester.pumpAndSettle();
+    expect(controller.doc.objects.whereType<ImageObject>(), hasLength(1));
+    final raster = controller.doc.objects.whereType<ImageObject>().single;
+    expect(raster.name, 'logo');
+    expect(raster.src, startsWith('data:image/png;base64,'));
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  test('slider preview batches suppress notifications and record one undo step',
+      () async {
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Slider Batch Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final layerId = controller.activeLayerId;
+    controller.addObject(
+      RectObject(
+        id: 'batch-rect',
+        name: 'Batch Rect',
+        layerId: layerId,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(fillColor: '#4F7DF3', opacity: 1),
+        x: 100,
+        y: 100,
+        width: 120,
+        height: 80,
+      ),
+    );
+    controller.selectObjects(['batch-rect']);
+    var notifications = 0;
+    controller.addListener(() => notifications++);
+    final historyBefore = controller.historyPast.length;
+
+    controller.beginHistoryBatch();
+    controller.updateActiveStyle(opacity: 0.8);
+    controller.updateActiveStyle(opacity: 0.5);
+    controller.updateActiveStyle(opacity: 0.35);
+    expect(notifications, 0);
+    expect(controller.historyPast.length, historyBefore);
+    expect(
+      controller.doc.objects.single.style.opacity,
+      closeTo(0.35, 0.001),
+    );
+
+    controller.finishHistoryBatch();
+    expect(notifications, 1);
+    expect(controller.historyPast.length, historyBefore + 1);
+    controller.undo();
+    expect(controller.doc.objects.single.style.opacity, 1);
+  });
+
+  test('controller loads and persists settings including ask-every-time defaults',
+      () async {
+    final store = _MemorySettingsStore()
+      ..settings = const AppSettings(
+        defaultUnit: LengthUnit.mm,
+        defaultDpi: 600,
+        theme: AppThemePreference.light,
+        accentColor: '#E5484D',
+      );
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: store,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    expect(controller.settings.defaultUnit, LengthUnit.mm);
+    expect(controller.settings.defaultDpi, 600);
+    expect(controller.settings.theme, AppThemePreference.light);
+    expect(controller.settings.accentColor, '#E5484D');
+
+    await controller.setDefaultUnit(null);
+    await controller.setDefaultDpi(null);
+    await controller.setAccentColor(null);
+    expect(controller.settings.defaultUnit, isNull);
+    expect(controller.settings.defaultDpi, isNull);
+    expect(controller.settings.accentColor, isNull);
+    expect(store.settings.defaultUnit, isNull);
+    expect(store.settings.defaultDpi, isNull);
+    expect(store.settings.accentColor, isNull);
+
+    await controller.setDefaultUnit(LengthUnit.inch);
+    await controller.setDefaultDpi(72);
+    await controller.setThemePreference(AppThemePreference.system);
+    await controller.setAccentColor('rgb(16, 185, 129)');
+    await controller.setVisualEffects(false);
+    expect(store.settings.defaultUnit, LengthUnit.inch);
+    expect(store.settings.defaultDpi, 72);
+    expect(store.settings.theme, AppThemePreference.system);
+    expect(store.settings.accentColor, '#10B981');
+    expect(store.settings.visualEffects, isFalse);
+  });
+
+  test('controller commits edits with undo/redo and persisted projects', () async {
+    final store = _MemoryProjectStore();
+    final controller = StudioController(store: store);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Test Board',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    expect(controller.showWelcome, isFalse);
+    expect(controller.doc.objects, isEmpty);
+
+    controller.addObject(
+      RectObject(
+        id: 'r1',
+        name: 'Rect',
+        layerId: controller.activeLayerId,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(),
+        x: 10,
+        y: 20,
+        width: 120,
+        height: 80,
+      ),
+    );
+    expect(controller.doc.objects.length, 1);
+    expect(controller.historyPast.length, 1);
+
+    controller.undo();
+    expect(controller.doc.objects, isEmpty);
+    controller.redo();
+    expect(controller.doc.objects.length, 1);
+
+    await controller.returnToWelcome();
+    expect(controller.showWelcome, isTrue);
+    expect(
+      store.projects.any((p) => p.doc.name == 'Test Board'),
+      isTrue,
+    );
+    expect(controller.projects.length, 1);
+    controller.dispose();
+  });
+
+  testWidgets('canvas creates a rectangle with a drag gesture', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Draw Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: StudioScreen(controller: controller),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    controller.setTool(ToolId.rect);
+    await tester.pump();
+    final canvasRect = tester.getRect(find.byType(StudioCanvas));
+    final start = canvasRect.center - const Offset(60, 40);
+    final gesture = await tester.startGesture(start);
+    await tester.pump(const Duration(milliseconds: 20));
+    await gesture.moveBy(const Offset(160, 110));
+    await tester.pump(const Duration(milliseconds: 20));
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(controller.doc.objects.length, 1);
+    final created = controller.doc.objects.first;
+    expect(created, isA<RectObject>());
+    expect((created as RectObject).width, greaterThan(10));
+    expect(created.height, greaterThan(10));
+    expect(controller.historyPast.isNotEmpty, isTrue);
+
+    controller.undo();
+    expect(controller.doc.objects, isEmpty);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('inserting text opens the editor and applies without controller lifecycle errors',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Text Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: StudioScreen(controller: controller),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    controller.setTool(ToolId.text);
+    await tester.pump();
+    final canvasRect = tester.getRect(find.byType(StudioCanvas));
+    await tester.tapAt(canvasRect.center);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Edit Text'), findsOneWidget);
+    expect(controller.doc.objects.whereType<TextObject>().length, 1);
+
+    final textField = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(textField, 'Hello Arsir');
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+
+    final inserted = controller.doc.objects.whereType<TextObject>().single;
+    expect(inserted.content, 'Hello Arsir');
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('long press opens the context menu and copy action works',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Menu Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    controller.addObject(
+      RectObject(
+        id: 'menu-rect',
+        name: 'Menu Rect',
+        layerId: controller.activeLayerId,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(),
+        x: 300,
+        y: 200,
+        width: 200,
+        height: 200,
+      ),
+    );
+    controller.clearSelection();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final canvasRect = tester.getRect(find.byType(StudioCanvas));
+    final gesture = await tester.startGesture(canvasRect.center);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(controller.contextMenu, isNotNull);
+    expect(find.text('Copy'), findsOneWidget);
+    expect(find.text('Paste'), findsOneWidget);
+    expect(find.text('Menu Rect'), findsWidgets);
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Copy'));
+    await tester.pumpAndSettle();
+    expect(controller.clipboardObjects.length, 1);
+    expect(controller.contextMenu, isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('holding on an object then dragging moves it and dismisses the menu',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Touch Drag Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    controller.addObject(
+      RectObject(
+        id: 'drag-rect',
+        name: 'Drag Rect',
+        layerId: controller.activeLayerId,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(),
+        x: 300,
+        y: 200,
+        width: 200,
+        height: 200,
+      ),
+    );
+    controller.clearSelection();
+    controller.snapEnabled = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final canvasRect = tester.getRect(find.byType(StudioCanvas));
+    final gesture = await tester.startGesture(canvasRect.center);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(controller.contextMenu, isNotNull);
+
+    await gesture.moveBy(const Offset(120, 60));
+    await tester.pump(const Duration(milliseconds: 20));
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(controller.contextMenu, isNull);
+    final moved = controller.doc.objects.single as RectObject;
+    expect(moved.x, greaterThan(300));
+    expect(moved.y, greaterThan(200));
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('color picker shows wheel, updates hex, and applies safely',
+      (tester) async {
+    String? picked;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () async {
+                  picked = await showColorPickerDialog(context, '#4F7DF3');
+                },
+                child: const Text('Open Picker'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open Picker'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Color Picker'), findsOneWidget);
+    expect(find.text('Brightness'), findsOneWidget);
+    expect(find.text('Presets'), findsOneWidget);
+    expect(find.text('Create Palette'), findsNothing);
+    expect(find.text('analogous'), findsNothing);
+    final wheelFinder = find.byKey(const ValueKey('color-wheel'));
+    expect(wheelFinder, findsOneWidget);
+    final initialHex = (tester.widget<TextField>(find.byType(TextField))).controller!.text;
+    expect(initialHex, '#4F7DF3');
+
+    final wheelRect = tester.getRect(wheelFinder);
+    await tester.tapAt(wheelRect.topCenter + Offset(20, 30));
+    await tester.pump();
+    final changedHex = (tester.widget<TextField>(find.byType(TextField))).controller!.text;
+    expect(changedHex, isNot(initialHex));
+    expect(RegExp(r'^#[0-9A-F]{6}$').hasMatch(changedHex), isTrue);
+
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+    expect(picked, changedHex);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('multi-page creation uses current size and preserves each page',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Pages Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    controller.addObject(
+      RectObject(
+        id: 'page-1-rect',
+        name: 'Page 1 Rect',
+        layerId: controller.activeLayerId,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(fillColor: '#4F7DF3'),
+        x: 40,
+        y: 40,
+        width: 120,
+        height: 80,
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Page 1 / 1'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('new-page-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('New Page'), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey('new-page-width-field')),
+          )
+          .controller!
+          .text,
+      '800',
+    );
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey('new-page-height-field')),
+          )
+          .controller!
+          .text,
+      '600',
+    );
+    expect(find.textContaining('Default size matches the current page'),
+        findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('new-page-create-button')));
+    await tester.pumpAndSettle();
+
+    expect(controller.doc.pages.length, 2);
+    expect(controller.doc.activePageIndex, 1);
+    expect(controller.doc.pages.last.name, 'Page 2');
+    expect(controller.doc.artboard.width, 800);
+    expect(controller.doc.artboard.height, 600);
+    expect(controller.doc.objects, isEmpty);
+    expect(controller.doc.pages.first.objects.single.id, 'page-1-rect');
+    expect(find.text('Page 2 / 2'), findsOneWidget);
+
+    controller.addObject(
+      RectObject(
+        id: 'page-2-rect',
+        name: 'Page 2 Rect',
+        layerId: controller.activeLayerId,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(fillColor: '#F97316'),
+        x: 60,
+        y: 60,
+        width: 100,
+        height: 100,
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byKey(const ValueKey('page-prev')));
+    await tester.pumpAndSettle();
+    expect(controller.doc.activePageIndex, 0);
+    expect(controller.doc.objects.single.id, 'page-1-rect');
+
+    await tester.tap(find.byKey(const ValueKey('page-next')));
+    await tester.pumpAndSettle();
+    expect(controller.doc.activePageIndex, 1);
+    expect(controller.doc.objects.single.id, 'page-2-rect');
+
+    await tester.tap(find.byKey(const ValueKey('new-page-button')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('new-page-name-field')),
+      'Wide Page',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('new-page-width-field')),
+      '1024',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('new-page-height-field')),
+      '512',
+    );
+    await tester.tap(find.byKey(const ValueKey('new-page-create-button')));
+    await tester.pumpAndSettle();
+    expect(controller.doc.pages.length, 3);
+    expect(controller.doc.activePageIndex, 2);
+    expect(controller.doc.pages.last.name, 'Wide Page');
+    expect(controller.doc.artboard.width, 1024);
+    expect(controller.doc.artboard.height, 512);
+    expect(find.text('Page 3 / 3'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('page-overview-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Pages'), findsOneWidget);
+    final firstPage = controller.doc.pages.first;
+    expect(find.byKey(ValueKey('page-row-${firstPage.id}')), findsOneWidget);
+    await tester.tap(find.byKey(ValueKey('page-rename-${firstPage.id}')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('rename-dialog-field')),
+      'Cover',
+    );
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+    expect(controller.doc.pages.first.name, 'Cover');
+
+    final widePage = controller.doc.pages.last;
+    await tester.tap(find.byKey(ValueKey('page-delete-${widePage.id}')));
+    await tester.pumpAndSettle();
+    expect(controller.doc.pages.length, 2);
+    expect(controller.doc.pages.last.name, 'Page 2');
+    expect(controller.doc.activePageIndex, 1);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('page-active-name')))
+          .data,
+      'Page 2',
+    );
+    await tester.tap(find.byKey(const ValueKey('page-prev')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('page-active-name')))
+          .data,
+      'Cover',
+    );
+    expect(find.text('Page 1 / 2'), findsOneWidget);
+
+    final restored = VectorDocument.fromJson(controller.doc.toJson());
+    expect(restored.pages.length, 2);
+    expect(restored.pages.first.name, 'Cover');
+    expect(restored.pages.last.objects.single.id, 'page-2-rect');
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('palette menu creates, edits, and deletes palettes', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Palette Menu Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final paletteToggle = find.byKey(
+      const ValueKey('panel-toggle-palette'),
+    );
+    expect(paletteToggle, findsOneWidget);
+    await tester.tap(paletteToggle);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('inspector-palette-list')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('palette-empty-state')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('new-palette-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('New Palette'), findsWidgets);
+    expect(find.byKey(const ValueKey('palette-color-wheel')), findsOneWidget);
+    for (final label in [
+      'custom',
+      'analogous',
+      'complementary',
+      'triad',
+      'square',
+      'compound',
+      'shades',
+      'monochromatic',
+    ]) {
+      expect(find.text(label), findsOneWidget);
+    }
+    await tester.enterText(
+      find.byKey(const ValueKey('palette-name-field')),
+      'My Palette',
+    );
+    final customType = find.byKey(const ValueKey('palette-type-custom'));
+    await tester.ensureVisible(customType);
+    await tester.tap(customType);
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('palette-editor-swatch-#4F7DF3')),
+      findsOneWidget,
+    );
+
+    final wheel = find.byKey(const ValueKey('palette-color-wheel'));
+    final wheelRect = tester.getRect(wheel);
+    await tester.tapAt(wheelRect.center + const Offset(45, 10));
+    await tester.pump();
+    final addCurrent = find.byKey(
+      const ValueKey('palette-editor-add-current'),
+    );
+    await tester.ensureVisible(addCurrent);
+    await tester.tap(addCurrent);
+    await tester.pump();
+
+    final saveButton = find.byKey(const ValueKey('palette-save-button'));
+    await tester.ensureVisible(saveButton);
+    await tester.tap(saveButton);
+    await tester.pumpAndSettle();
+
+    expect(controller.doc.palettes.length, 1);
+    final created = controller.doc.palettes.single;
+    expect(created.name, 'My Palette');
+    expect(created.preset, 'custom');
+    expect(created.colors.length, 2);
+    expect(find.text('My Palette'), findsOneWidget);
+
+    final paletteCardId = created.id;
+    await tester.tap(
+      find.byKey(ValueKey('palette-rename-$paletteCardId')),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('rename-dialog-field')),
+      'Renamed Palette',
+    );
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+    expect(controller.doc.palettes.single.name, 'Renamed Palette');
+    expect(find.text('Renamed Palette'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(ValueKey('palette-delete-$paletteCardId')),
+    );
+    await tester.pumpAndSettle();
+    expect(controller.doc.palettes, isEmpty);
+    expect(find.byKey(const ValueKey('palette-empty-state')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('palette editor supports every harmony preset', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Palette Modes Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('panel-toggle-palette')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('new-palette-button')));
+    await tester.pumpAndSettle();
+
+    const expectedCounts = {
+      'analogous': 5,
+      'complementary': 2,
+      'triad': 3,
+      'square': 4,
+      'compound': 4,
+      'shades': 5,
+      'monochromatic': 5,
+    };
+    for (final entry in expectedCounts.entries) {
+      final chip = find.byKey(ValueKey('palette-type-${entry.key}'));
+      await tester.ensureVisible(chip);
+      await tester.tap(chip);
+      await tester.pump();
+      expect(find.byKey(const ValueKey('palette-color-wheel')), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget.key is ValueKey<String> &&
+              (widget.key! as ValueKey<String>)
+                  .value
+                  .startsWith('palette-editor-swatch-'),
+        ),
+        findsNWidgets(entry.value),
+      );
+    }
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('tool rail shows scroll hints when more tools are available',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Rail Scroll Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final rail = find.byKey(const ValueKey('tool-rail-scroll'));
+    expect(rail, findsOneWidget);
+    expect(find.byKey(const ValueKey('tool-rail-scroll-down')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tool-rail-scroll-up')), findsNothing);
+
+    await tester.drag(rail, const Offset(0, -180));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('tool-rail-scroll-up')), findsOneWidget);
+
+    await tester.drag(rail, const Offset(0, -2000));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('tool-rail-scroll-up')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tool-rail-scroll-down')), findsNothing);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('welcome screen fits portrait layout without clipping buttons',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await tester.pumpWidget(ArsirApp(controller: controller));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    final customTab = find.text('Custom Canvas').first;
+    await tester.ensureVisible(customTab);
+    await tester.pumpAndSettle();
+    await tester.tap(customTab);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      find.byKey(const ValueKey('custom-width-field')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('custom-unit-dp')),
+      findsOneWidget,
+    );
+    final createButton = find.text('Create Custom Project');
+    await tester.ensureVisible(createButton);
+    await tester.pumpAndSettle();
+    expect(createButton, findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('custom project form supports cm units and DPI', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await tester.pumpWidget(ArsirApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Custom Canvas').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('custom-unit-cm')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('custom-width-field')),
+      '10',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('custom-height-field')),
+      '15',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('custom-dpi-field')),
+      '300',
+    );
+    await tester.pump();
+    await tester.ensureVisible(find.text('Create Custom Project'));
+    await tester.tap(find.text('Create Custom Project'));
+    await tester.pumpAndSettle();
+
+    expect(controller.doc.artboard.unit, LengthUnit.cm);
+    expect(controller.doc.artboard.dpi, 300);
+    expect(controller.doc.artboard.width, closeTo(1181, 1));
+    expect(controller.doc.artboard.height, closeTo(1772, 1));
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('custom project can create a 300x100 cm canvas',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await tester.pumpWidget(ArsirApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Custom Canvas').first);
+    await tester.tap(find.text('Custom Canvas').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('custom-unit-cm')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('custom-width-field')),
+      '300',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('custom-height-field')),
+      '100',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('custom-dpi-field')),
+      '300',
+    );
+    await tester.pump();
+    await tester.ensureVisible(find.text('Create Custom Project'));
+    await tester.tap(find.text('Create Custom Project'));
+    await tester.pumpAndSettle();
+
+    expect(controller.doc.artboard.unit, LengthUnit.cm);
+    expect(controller.doc.artboard.dpi, 300);
+    expect(
+      controller.doc.artboard.width,
+      closeTo(pxFromUnit(300, LengthUnit.cm, dpi: 300), 1),
+    );
+    expect(
+      controller.doc.artboard.height,
+      closeTo(pxFromUnit(100, LengthUnit.cm, dpi: 300), 1),
+    );
+    expect(controller.showWelcome, isFalse);
+    expect(find.text('Canvas Size Limit'), findsNothing);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('custom project alerts when canvas exceeds the max size',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await tester.pumpWidget(ArsirApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Custom Canvas').first);
+    await tester.tap(find.text('Custom Canvas').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('custom-unit-cm')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('custom-width-field')),
+      '1000',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('custom-height-field')),
+      '100',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('custom-dpi-field')),
+      '300',
+    );
+    await tester.pump();
+    await tester.ensureVisible(find.text('Create Custom Project'));
+    await tester.tap(find.text('Create Custom Project'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Canvas Size Limit'), findsOneWidget);
+    final limitText = tester.widget<Text>(
+      find.byKey(const ValueKey('artboard-size-limit-details')),
+    );
+    expect(limitText.data, contains('65536'));
+    expect(limitText.data, contains('554.87 cm'));
+    expect(controller.showWelcome, isTrue);
+    await tester.tap(find.byKey(const ValueKey('artboard-size-limit-ok')));
+    await tester.pumpAndSettle();
+    expect(find.text('Canvas Size Limit'), findsNothing);
+    expect(controller.showWelcome, isTrue);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('custom form orders unit first and switches quick presets',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await tester.pumpWidget(ArsirApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Custom Canvas').first);
+    await tester.pumpAndSettle();
+
+    final unitFinder = find.text('Length Unit');
+    final quickFinder = find.text('Quick Dimensions');
+    expect(unitFinder, findsOneWidget);
+    expect(quickFinder, findsOneWidget);
+    expect(
+      tester.getTopLeft(unitFinder).dy,
+      lessThan(tester.getTopLeft(quickFinder).dy),
+    );
+
+    expect(
+      find.byKey(const ValueKey('custom-preset-Tablet Landscape')),
+      findsOneWidget,
+    );
+    expect(find.text('1280 x 800'), findsOneWidget);
+    expect(find.byKey(const ValueKey('custom-paper-A4')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('custom-unit-dp')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('custom-preset-Tablet Landscape')),
+      findsOneWidget,
+    );
+    expect(find.text('1280 x 800'), findsOneWidget);
+    expect(find.byKey(const ValueKey('custom-paper-A4')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('custom-unit-cm')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('custom-preset-Tablet Landscape')),
+      findsNothing,
+    );
+    final a4 = find.byKey(const ValueKey('custom-paper-A4'));
+    expect(a4, findsOneWidget);
+    expect(find.text('21 x 29.7 cm'), findsOneWidget);
+
+    await tester.ensureVisible(a4);
+    await tester.tap(a4);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey('custom-width-field')),
+          )
+          .controller!
+          .text,
+      '21',
+    );
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey('custom-height-field')),
+          )
+          .controller!
+          .text,
+      '29.7',
+    );
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('custom-unit-mm')),
+    );
+    await tester.tap(find.byKey(const ValueKey('custom-unit-mm')));
+    await tester.pumpAndSettle();
+    expect(find.text('210 x 297 mm'), findsOneWidget);
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('custom-unit-inch')),
+    );
+    await tester.tap(find.byKey(const ValueKey('custom-unit-inch')));
+    await tester.pumpAndSettle();
+    expect(find.text('8.27 x 11.69 in'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('custom-unit-cm')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Create Custom Project'));
+    await tester.tap(find.text('Create Custom Project'));
+    await tester.pumpAndSettle();
+
+    expect(controller.doc.artboard.unit, LengthUnit.cm);
+    expect(controller.doc.artboard.dpi, 300);
+    expect(controller.doc.artboard.width, closeTo(2480, 1));
+    expect(controller.doc.artboard.height, closeTo(3508, 1));
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('inspector can enable stroke on selected text', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Stroke Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final text = createTextObject(
+      id: 'stroke-text',
+      layerId: controller.activeLayerId,
+      textMode: TextMode.point,
+      x: 100,
+      y: 100,
+      content: 'Stroke Me',
+      fillColor: '#FFFFFF',
+      fillOpacity: 1,
+      opacity: 1,
+      blendMode: BlendModeType.normal,
+    );
+    controller.addObject(text);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.drag(
+      find.byKey(const ValueKey('inspector-style-list')),
+      const Offset(0, -700),
+    );
+    await tester.pumpAndSettle();
+    final strokeEnabled = find.byKey(const ValueKey('stroke-enabled'));
+    await tester.ensureVisible(strokeEnabled);
+    await tester.pumpAndSettle();
+    await tester.tap(strokeEnabled);
+    await tester.pumpAndSettle();
+
+    final updated = controller.doc.objects
+        .whereType<TextObject>()
+        .firstWhere((o) => o.id == 'stroke-text');
+    expect(updated.style.strokeEnabled, isTrue);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('layers panel can rename layer and component', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Rename Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    controller.addObject(
+      RectObject(
+        id: 'rename-rect',
+        name: 'Original Rect',
+        layerId: controller.activeLayerId,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(),
+        x: 100,
+        y: 100,
+        width: 120,
+        height: 80,
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Layers').first);
+    await tester.pumpAndSettle();
+
+    // Rename the layer using the explicit pencil action.
+    final layerRenameButton = find.byKey(
+      ValueKey('rename-layer-${controller.activeLayerId}'),
+    );
+    await tester.ensureVisible(layerRenameButton);
+    await tester.tap(layerRenameButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Rename Layer'), findsWidgets);
+    await tester.enterText(
+      find.byKey(const ValueKey('rename-dialog-field')),
+      'Ink Layer',
+    );
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+    expect(controller.doc.layers.first.name, 'Ink Layer');
+
+    // Rename the component from its row pencil button.
+    final componentRenameButton = find.byKey(
+      const ValueKey('rename-object-rename-rect'),
+    );
+    await tester.ensureVisible(componentRenameButton);
+    await tester.tap(componentRenameButton);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('rename-dialog-field')),
+      'Hero Shape',
+    );
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+    expect(
+      controller.doc.objects.firstWhere((o) => o.id == 'rename-rect').name,
+      'Hero Shape',
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('holding a layer row shows a pulse and arms drag', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Hold Drag Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final layer1 = controller.activeLayerId;
+    controller.addObject(
+      RectObject(
+        id: 'hold-rect',
+        name: 'Hold Me',
+        layerId: layer1,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(),
+        x: 60,
+        y: 60,
+        width: 90,
+        height: 90,
+      ),
+    );
+    controller.clearSelection();
+    controller.addLayer();
+    final layer2 = controller.activeLayerId;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Layers').first);
+    await tester.pumpAndSettle();
+
+    final rowLabel = find.byKey(const ValueKey('layer-row-hold-rect'));
+    await tester.ensureVisible(rowLabel);
+    await tester.pumpAndSettle();
+    final target = find.text('Layer 2').last;
+    await tester.ensureVisible(target);
+    await tester.pumpAndSettle();
+
+    final gesture = await tester.startGesture(tester.getCenter(rowLabel));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byType(TouchPulseIndicator), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byType(TouchPulseIndicator), findsNothing);
+
+    final targetCenter = tester.getCenter(target);
+    final rowCenter = tester.getCenter(rowLabel);
+    await gesture.moveTo(Offset.lerp(rowCenter, targetCenter, 0.5)!);
+    await tester.pump(const Duration(milliseconds: 40));
+    await gesture.moveTo(targetCenter);
+    await tester.pump(const Duration(milliseconds: 40));
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(
+      controller.doc.objects.firstWhere((o) => o.id == 'hold-rect').layerId,
+      layer2,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('layers view supports touch drag to another layer and masking',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Layer Drag Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final layer1 = controller.activeLayerId;
+    controller.addObject(
+      RectObject(
+        id: 'move-rect',
+        name: 'Move Me',
+        layerId: layer1,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(),
+        x: 40,
+        y: 40,
+        width: 80,
+        height: 80,
+      ),
+    );
+    controller.addObject(
+      RectObject(
+        id: 'mask-rect',
+        name: 'Mask Shape',
+        layerId: layer1,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(),
+        x: 200,
+        y: 40,
+        width: 120,
+        height: 120,
+      ),
+    );
+    controller.addObject(
+      RectObject(
+        id: 'mask-child',
+        name: 'Mask Child',
+        layerId: layer1,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(),
+        x: 230,
+        y: 70,
+        width: 60,
+        height: 60,
+      ),
+    );
+    controller.addLayer();
+    final layer2 = controller.activeLayerId;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Layers').first);
+    await tester.pumpAndSettle();
+
+    // Drag the grip of a component in layer 1 onto the layer 2 card.
+    final moveGrip = find.byKey(const ValueKey('layer-drag-grip-move-rect'));
+    await tester.ensureVisible(moveGrip);
+    await tester.pumpAndSettle();
+    final layer2Target = find.text('Layer 2').last;
+    await tester.ensureVisible(layer2Target);
+    await tester.pumpAndSettle();
+    final moveGesture = await tester.startGesture(tester.getCenter(moveGrip));
+    await tester.pump(const Duration(milliseconds: 60));
+    final layer2Center = tester.getCenter(layer2Target);
+    await moveGesture.moveTo(
+      Offset.lerp(
+        tester.getCenter(moveGrip),
+        layer2Center,
+        const Offset(0.5, 0.5).dx,
+      )!,
+    );
+    await tester.pump(const Duration(milliseconds: 40));
+    await moveGesture.moveTo(layer2Center);
+    await tester.pump(const Duration(milliseconds: 40));
+    await moveGesture.up();
+    await tester.pumpAndSettle();
+    expect(
+      controller.doc.objects.firstWhere((o) => o.id == 'move-rect').layerId,
+      layer2,
+    );
+
+    // Drag a same-layer component onto another item to clip it as a mask.
+    final childGrip = find.byKey(const ValueKey('layer-drag-grip-mask-child'));
+    await tester.ensureVisible(childGrip);
+    await tester.pumpAndSettle();
+    final maskTarget = find.text('Mask Shape');
+    await tester.ensureVisible(maskTarget);
+    await tester.pumpAndSettle();
+    final maskGesture = await tester.startGesture(tester.getCenter(childGrip));
+    await tester.pump(const Duration(milliseconds: 60));
+    final maskCenter = tester.getCenter(maskTarget);
+    await maskGesture.moveTo(Offset.lerp(tester.getCenter(childGrip), maskCenter, 0.5)!);
+    await tester.pump(const Duration(milliseconds: 40));
+    await maskGesture.moveTo(maskCenter);
+    await tester.pump(const Duration(milliseconds: 40));
+    await maskGesture.up();
+    await tester.pumpAndSettle();
+    expect(
+      controller.doc.objects.firstWhere((o) => o.id == 'mask-child').clipParentId,
+      'mask-rect',
+    );
+
+    // Release the masked child from its row in the layers view.
+    final releaseButton = find.byKey(const ValueKey('release-mask-mask-child'));
+    await tester.ensureVisible(releaseButton);
+    await tester.pumpAndSettle();
+    await tester.tap(releaseButton);
+    await tester.pumpAndSettle();
+    expect(
+      controller.doc.objects.firstWhere((o) => o.id == 'mask-child').clipParentId,
+      isNull,
+    );
+
+    // Selecting the mask itself can release everything clipped inside it.
+    controller.clipObjectToTarget('mask-child', 'mask-rect');
+    controller.selectObjects(['mask-rect']);
+    expect(controller.canReleaseSelectedClips, isTrue);
+    controller.releaseSelectedClips();
+    await tester.pumpAndSettle();
+    expect(
+      controller.doc.objects.firstWhere((o) => o.id == 'mask-child').clipParentId,
+      isNull,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('fill transparency readout updates live while dragging',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Transparency Live Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    controller.setTool(ToolId.fill);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final panel = find.byKey(const ValueKey('fill-floating-panel'));
+    expect(panel, findsOneWidget);
+    final initialOpacity = controller.activeStyle.fillOpacity;
+    final initialLabel = '${((1 - initialOpacity) * 100).round()}%';
+    expect(
+      find.descendant(of: panel, matching: find.text(initialLabel)),
+      findsOneWidget,
+    );
+
+    final slider = find.byKey(const ValueKey('fill-panel-transparency'));
+    final rect = tester.getRect(slider);
+    final gesture = await tester.startGesture(
+      Offset(rect.left + rect.width * 0.4, rect.center.dy),
+    );
+    await tester.pump();
+    expect(
+      find.descendant(of: panel, matching: find.text(initialLabel)),
+      findsNothing,
+    );
+    final firstOpacity = controller.activeStyle.fillOpacity;
+    expect(firstOpacity, lessThan(1));
+    expect(
+      find.descendant(
+        of: panel,
+        matching: find.text('${((1 - firstOpacity) * 100).round()}%'),
+      ),
+      findsOneWidget,
+    );
+
+    await gesture.moveBy(Offset(rect.width * 0.2, 0));
+    await tester.pump();
+    final movedOpacity = controller.activeStyle.fillOpacity;
+    expect(movedOpacity, isNot(closeTo(firstOpacity, 0.001)));
+    expect(
+      find.descendant(
+        of: panel,
+        matching: find.text('${((1 - movedOpacity) * 100).round()}%'),
+      ),
+      findsOneWidget,
+    );
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: panel,
+        matching: find.text('${((1 - movedOpacity) * 100).round()}%'),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('BatchedSlider reports preview values and batches once',
+      (tester) async {
+    var starts = 0;
+    var ends = 0;
+    final previews = <double?>[];
+    final changed = <double>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SliderBatchScope(
+            onStart: () => starts++,
+            onEnd: () => ends++,
+            child: BatchedSlider(
+              value: 0.1,
+              min: 0,
+              max: 1,
+              onChanged: changed.add,
+              onDragValueChanged: previews.add,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final rect = tester.getRect(find.byType(Slider));
+    final gesture = await tester.startGesture(
+      Offset(rect.left + rect.width * 0.5, rect.center.dy),
+    );
+    await tester.pump();
+    expect(starts, 1);
+    expect(previews, isNotEmpty);
+    expect(previews.last, isNotNull);
+    await gesture.moveBy(const Offset(40, 0));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(ends, 1);
+    expect(previews.last, isNull);
+    expect(changed, isNotEmpty);
+  });
+
+  testWidgets('button element inserts and edits label and shape in inspector',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Button Element Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final insertButton = find.byTooltip('Insert Button');
+    await tester.ensureVisible(insertButton);
+    await tester.pumpAndSettle();
+    await tester.tap(insertButton);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'after insert');
+    expect(controller.selectedObject, isA<ButtonObject>());
+    expect(controller.doc.objects.whereType<ButtonObject>().length, 1);
+    expect(find.text('Button Element'), findsOneWidget);
+    expect(find.text('Button Shape'), findsOneWidget);
+    expect(find.text('Padding'), findsOneWidget);
+    expect(find.text('Corner Radius'), findsOneWidget);
+    expect(find.text('Text Alignment'), findsOneWidget);
+
+    final labelField = find.byKey(const ValueKey('button-label-field'));
+    expect(labelField, findsOneWidget);
+    await tester.enterText(labelField, 'Get Started');
+    await tester.pump();
+    expect(tester.takeException(), isNull, reason: 'after label edit');
+    final edited = controller.selectedObject as ButtonObject;
+    expect(edited.content, 'Get Started');
+    expect(edited.textAlign, TextAlignType.center);
+    expect(edited.cornerRadius, 12);
+    expect(edited.padding, 20);
+
+    // Increasing the padding grows the button on all sides so the bottom and
+    // right padding adjust together with the top and left.
+    final paddingSlider = find.byKey(const ValueKey('button-padding-slider'));
+    await tester.ensureVisible(paddingSlider);
+    await tester.pumpAndSettle();
+    final beforePadding = controller.selectedObject as ButtonObject;
+    final sliderRect = tester.getRect(paddingSlider);
+    final paddingGesture = await tester.startGesture(
+      Offset(sliderRect.left + sliderRect.width * 0.25, sliderRect.center.dy),
+    );
+    await tester.pump();
+    await paddingGesture.moveBy(Offset(sliderRect.width * 0.15, 0));
+    await tester.pump();
+    await paddingGesture.up();
+    await tester.pumpAndSettle();
+    final afterPadding = controller.selectedObject as ButtonObject;
+    expect(afterPadding.padding, greaterThan(beforePadding.padding));
+    final padDelta = afterPadding.padding - beforePadding.padding;
+    expect(afterPadding.width, closeTo(beforePadding.width + padDelta * 2, 1));
+    expect(
+      afterPadding.height,
+      greaterThanOrEqualTo(beforePadding.height + padDelta * 2 - 1),
+    );
+    expect(afterPadding.x, beforePadding.x);
+    expect(afterPadding.y, beforePadding.y);
+    controller.undo();
+    await tester.pumpAndSettle();
+    final undonePadding = controller.selectedObject as ButtonObject;
+    expect(undonePadding.padding, closeTo(beforePadding.padding, 0.001));
+    expect(undonePadding.width, closeTo(beforePadding.width, 0.001));
+    expect(undonePadding.height, closeTo(beforePadding.height, 0.001));
+
+    await tester.ensureVisible(find.text('Padding'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('framed text padding slider resizes frame on all sides',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Framed Padding Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final frame = createTextObject(
+      id: 'frame-padding-text',
+      layerId: controller.activeLayerId,
+      textMode: TextMode.frame,
+      x: 100,
+      y: 80,
+      width: 280,
+      height: 120,
+      content: 'Framed Text',
+      fillColor: '#111827',
+      fillOpacity: 1,
+      opacity: 1,
+      blendMode: BlendModeType.normal,
+    );
+    controller.addObject(frame);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final paddingSlider =
+        find.byKey(const ValueKey('text-frame-padding-slider'));
+    expect(paddingSlider, findsOneWidget);
+    await tester.ensureVisible(paddingSlider);
+    await tester.pumpAndSettle();
+    final before = controller.selectedObject as TextObject;
+    final rect = tester.getRect(paddingSlider);
+    final gesture = await tester.startGesture(
+      Offset(rect.left + rect.width * 0.4, rect.center.dy),
+    );
+    await tester.pump();
+    await gesture.moveBy(Offset(rect.width * 0.15, 0));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    final after = controller.selectedObject as TextObject;
+    expect(after.padding, greaterThan(before.padding));
+    final padDelta = after.padding - before.padding;
+    expect(after.width, closeTo(before.width + padDelta * 2, 1));
+    expect(
+      after.height,
+      greaterThanOrEqualTo(before.height + padDelta * 2 - 1),
+    );
+    expect(after.x, before.x);
+    expect(after.y, before.y);
+    expect(tester.takeException(), isNull);
+    controller.undo();
+    await tester.pumpAndSettle();
+    final undone = controller.selectedObject as TextObject;
+    expect(undone.padding, closeTo(before.padding, 0.001));
+    expect(undone.width, closeTo(before.width, 0.001));
+    expect(undone.height, closeTo(before.height, 0.001));
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets(
+      'connector arrow inserts, edits route tip and direction, and drags endpoints',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Connector Arrow Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final insertConnector = find.byTooltip('Insert Connector Arrow');
+    await tester.ensureVisible(insertConnector);
+    await tester.pumpAndSettle();
+    await tester.tap(insertConnector);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'after connector insert');
+    expect(controller.selectedObject, isA<ConnectorObject>());
+    final inserted = controller.selectedObject as ConnectorObject;
+    expect(inserted.route, ConnectorRoute.straight);
+    expect(inserted.direction, ConnectorDirection.end);
+    expect(inserted.tip, ConnectorTip.arrow);
+    expect(find.text('Connector Arrow'), findsWidgets);
+    expect(find.text('Route'), findsOneWidget);
+    expect(find.text('Direction'), findsOneWidget);
+    expect(find.text('Tip Style'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Elbow'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Elbow'));
+    await tester.pumpAndSettle();
+    expect(
+      (controller.selectedObject as ConnectorObject).route,
+      ConnectorRoute.elbow,
+    );
+
+    await tester.ensureVisible(find.text('Curved'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Straight'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Curved'));
+    await tester.pumpAndSettle();
+    expect(
+      (controller.selectedObject as ConnectorObject).route,
+      ConnectorRoute.curved,
+    );
+
+    await tester.ensureVisible(find.text('Both'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Both'));
+    await tester.pumpAndSettle();
+    expect(
+      (controller.selectedObject as ConnectorObject).direction,
+      ConnectorDirection.both,
+    );
+
+    await tester.ensureVisible(find.text('Diamond'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Diamond'));
+    await tester.pumpAndSettle();
+    expect(
+      (controller.selectedObject as ConnectorObject).tip,
+      ConnectorTip.diamond,
+    );
+
+    expect(find.text('Tip Size'), findsOneWidget);
+    expect(find.text('Corner Radius'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Drag the end endpoint on canvas.
+    controller.setSnapEnabled(false);
+    controller.setViewport(const ViewportState(zoom: 1, panX: 0, panY: 0));
+    await tester.pump();
+    final origin = tester.getTopLeft(find.byType(StudioCanvas));
+    final before = controller.selectedObject as ConnectorObject;
+    final start = origin + Offset(before.x2, before.y2);
+    final gesture = await tester.startGesture(start);
+    await gesture.moveBy(const Offset(40, 30));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    final after = controller.selectedObject as ConnectorObject;
+    expect(after.x1, closeTo(before.x1, 0.001));
+    expect(after.y1, closeTo(before.y1, 0.001));
+    expect(after.x2, closeTo(before.x2 + 40, 2));
+    expect(after.y2, closeTo(before.y2 + 30, 2));
+    expect(tester.takeException(), isNull);
+
+    // Undo restores the dragged connector in one step.
+    controller.undo();
+    await tester.pumpAndSettle();
+    final undone = controller.selectedObject as ConnectorObject;
+    expect(undone.x2, closeTo(before.x2, 0.001));
+    expect(undone.y2, closeTo(before.y2, 0.001));
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('inspector measurements follow the document length unit',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Unit Inspector Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+      unit: LengthUnit.dp,
+      dpi: 300,
+      rotationUnit: RotationUnit.rad,
+    );
+    final text = createTextObject(
+      id: 'unit-text',
+      layerId: controller.activeLayerId,
+      textMode: TextMode.frame,
+      x: 80,
+      y: 80,
+      content: 'Hello',
+      fillColor: '#111111',
+      fillOpacity: 1,
+      opacity: 1,
+      blendMode: BlendModeType.normal,
+    ).copyWith(
+      padding: pxFromUnit(10, LengthUnit.dp, dpi: 300),
+      frameRadius: pxFromUnit(20, LengthUnit.dp, dpi: 300),
+      frameStrokeEnabled: true,
+      frameStrokeWidth: pxFromUnit(2, LengthUnit.dp, dpi: 300),
+      fontSize: pxFromUnit(24, LengthUnit.dp, dpi: 300),
+      letterSpacing: pxFromUnit(1, LengthUnit.dp, dpi: 300),
+    );
+    controller.addObject(text);
+    controller.selectObjects([text.id]);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('10dp'), findsOneWidget);
+    expect(find.text('20dp'), findsOneWidget);
+    expect(find.text('2dp'), findsOneWidget);
+    expect(find.text('24dp'), findsOneWidget);
+    expect(find.text('1dp'), findsOneWidget);
+    expect(find.textContaining('px'), findsNothing);
+    expect(find.textContaining('°'), findsNothing);
+
+    await tester.ensureVisible(find.text('Padding'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('inspector slider readout updates live during preview drag',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Inspector Slider Live Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final label = find.text('Master Opacity');
+    await tester.ensureVisible(label);
+    await tester.pumpAndSettle();
+    final column = find.ancestor(
+      of: label,
+      matching: find.byType(Column),
+    ).first;
+    final readout = find.descendant(
+      of: column,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is Text &&
+            RegExp(r'^\d+%$').hasMatch(widget.data ?? ''),
+      ),
+    );
+    expect(readout, findsOneWidget);
+    final initialReadout = tester.widget<Text>(readout).data;
+    final slider = find.descendant(
+      of: column,
+      matching: find.byType(Slider),
+    );
+    await tester.ensureVisible(slider);
+    await tester.pumpAndSettle();
+    final rect = tester.getRect(slider);
+    final gesture = await tester.startGesture(
+      Offset(rect.left + rect.width * 0.65, rect.center.dy),
+    );
+    await gesture.moveBy(const Offset(-80, 0));
+    await tester.pump();
+    final previewOpacity = controller.activeStyle.opacity;
+    final previewReadout = tester.widget<Text>(readout).data;
+    expect(previewOpacity, lessThan(1));
+    expect(previewReadout, isNot(initialReadout));
+    expect(previewReadout, '${(previewOpacity * 100).round()}%');
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('fill tool shows floating fill info panel and edits active style',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Fill Panel Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('fill-floating-panel')), findsNothing);
+    controller.setTool(ToolId.fill);
+    await tester.pumpAndSettle();
+
+    final panel = find.byKey(const ValueKey('fill-floating-panel'));
+    expect(panel, findsOneWidget);
+    expect(
+      find.descendant(of: panel, matching: find.text('Fill Color')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: panel, matching: find.text('Fill Style')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: panel, matching: find.text('Fill Transparency')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: panel,
+        matching: find.text(controller.activeStyle.fillColor.toUpperCase()),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('fill-panel-style-solid')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('fill-panel-style-linear')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('fill-panel-style-radial')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('fill-panel-style-reflect')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('fill-panel-style-image')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('fill-panel-style-image')));
+    await tester.pump();
+    final imageControls =
+        find.byKey(const ValueKey('fill-panel-image-controls'));
+    expect(imageControls, findsOneWidget);
+    expect(
+      find.descendant(
+        of: imageControls,
+        matching: find.byKey(const ValueKey('fill-image-import')),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('fill-panel-style-linear')));
+    await tester.pump();
+    expect(controller.activeStyle.fillType, FillType.linear);
+    expect(controller.activeStyle.fillGradient, isNotNull);
+
+    final initialOpacity = controller.activeStyle.fillOpacity;
+    await tester.drag(
+      find.byKey(const ValueKey('fill-panel-transparency')),
+      const Offset(80, 0),
+    );
+    await tester.pump();
+    expect(controller.activeStyle.fillOpacity, lessThan(initialOpacity));
+
+    await tester.tap(find.byKey(const ValueKey('fill-panel-close')));
+    await tester.pump();
+    expect(controller.activeTool, ToolId.select);
+    expect(find.byKey(const ValueKey('fill-floating-panel')), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  test('font catalog includes bundled and downloadable families', () {
+    final manager = FontManager.instance;
+    final names = manager.allFonts.map((e) => e.name.toLowerCase()).toList();
+    expect(manager.bundledFonts.length, studioFonts.length);
+    expect(manager.allFonts.length, greaterThan(60));
+    expect(names.toSet().length, names.length);
+
+    expect(manager.entryForStoredFamily('"Oswald", sans-serif')?.name, 'Oswald');
+    final lobster = manager.entryForStoredFamily('"Lobster", cursive');
+    expect(lobster?.name, 'Lobster');
+    expect(lobster?.category, FontCategory.display);
+    expect(lobster?.isBundled, isFalse);
+
+    final displayMatches = manager.filter(
+      query: 'lobster',
+      category: FontCategory.display,
+    );
+    expect(displayMatches.map((e) => e.name), contains('Lobster'));
+  });
+
+  test('google fonts metadata populates searchable catalog', () {
+    final manager = FontManager.instance;
+    const payload = ''')]}'
+{"familyMetadataList":[
+  {"family":"Anek Latin","category":"Sans Serif"},
+  {"family":"Zhi Mang Xing","category":"Handwriting"},
+  {"family":"Bungee Spice","category":"Display"},
+  {"family":"Playfair Display","category":"Serif"}
+]}''';
+    manager.loadGoogleFontsCatalogFromJson(payload);
+    expect(manager.googleFontsLoaded, isTrue);
+    expect(manager.googleFonts.length, 4);
+    expect(manager.googleFontsError, isNull);
+    expect(
+      manager.filter(query: 'anek').map((entry) => entry.name),
+      contains('Anek Latin'),
+    );
+    expect(
+      manager.entryForStoredFamily('"Zhi Mang Xing", cursive')?.category,
+      FontCategory.handwriting,
+    );
+    expect(
+      manager.filter(
+        query: 'bungee',
+        category: FontCategory.display,
+      ).map((entry) => entry.name),
+      contains('Bungee Spice'),
+    );
+    final names = manager.allFonts.map((entry) => entry.name.toLowerCase()).toList();
+    expect(names.toSet().length, names.length);
+  });
+
+  testWidgets('font catalog dialog searches Google Fonts catalog',
+      (tester) async {
+    final manager = FontManager.instance;
+    manager.loadGoogleFontsCatalogFromJson(
+      '{"familyMetadataList":['
+      '{"family":"Anek Latin","category":"Sans Serif"},'
+      '{"family":"Zhi Mang Xing","category":"Handwriting"}'
+      ']}',
+    );
+    final anek = manager.entryForStoredFamily('"Anek Latin", sans-serif')!;
+    final previewBytes = File('assets/fonts/Oswald-400.ttf').readAsBytesSync();
+    await tester.runAsync(
+      () => manager.loadPreviewFromBytes(anek, previewBytes),
+    );
+    expect(manager.isPreviewLoaded(anek), isTrue);
+    expect(manager.statusFor(anek), FontDownloadStatus.notDownloaded);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () => showFontCatalogDialog(
+                  context,
+                  currentFamily: '"Plus Jakarta Sans", sans-serif',
+                ),
+                child: const Text('Open Google Fonts'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open Google Fonts'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('font-network-disclosure')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('font-privacy-button')), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('font-catalog-search')),
+      'Anek',
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('font-row-anek_latin')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('download-font-anek_latin')),
+      findsOneWidget,
+    );
+    final googlePreview = tester.widget<Text>(
+      find.byKey(const ValueKey('font-preview-anek_latin')),
+    );
+    expect(googlePreview.data, contains('quick brown fox'));
+    expect(googlePreview.style?.fontFamily, anek.previewFamily);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('font-catalog-search')),
+      'Zhi Mang',
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('font-row-zhi_mang_xing')),
+      findsOneWidget,
+    );
+    expect(find.text('Handwriting'), findsWidgets);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('font catalog dialog searches and selects bundled font',
+      (tester) async {
+    String? picked;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () async {
+                  picked = await showFontCatalogDialog(
+                    context,
+                    currentFamily: '"Oswald", sans-serif',
+                  );
+                },
+                child: const Text('Open Fonts'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open Fonts'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Font Library'), findsOneWidget);
+    expect(find.byKey(const ValueKey('font-row-inter')), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('font-catalog-search')),
+      'Lobster',
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('font-row-lobster')), findsOneWidget);
+    expect(find.byKey(const ValueKey('download-font-lobster')), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('font-catalog-search')),
+      'Inter',
+    );
+    await tester.pumpAndSettle();
+    final preview = tester.widget<Text>(
+      find.byKey(const ValueKey('font-preview-inter')),
+    );
+    expect(preview.data, contains('quick brown fox'));
+    expect(preview.style?.fontFamily, 'Inter');
+    await tester.tap(find.byKey(const ValueKey('font-row-inter')));
+    await tester.pumpAndSettle();
+    expect(picked, '"Inter", sans-serif');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('custom font can be imported, found, and is marked available',
+      (tester) async {
+    final bytes = File('assets/fonts/Oswald-400.ttf').readAsBytesSync();
+    final entry = await tester.runAsync(
+      () => FontManager.instance.importCustomFont(
+        name: 'My Studio Font',
+        bytes: bytes,
+      ),
+    );
+    expect(entry, isNotNull);
+    expect(entry!.isCustom, isTrue);
+    expect(entry.name, 'My Studio Font');
+    expect(entry.cssFamily, '"My Studio Font", sans-serif');
+    expect(
+      FontManager.instance.entryForStoredFamily(entry.cssFamily)?.name,
+      'My Studio Font',
+    );
+    expect(
+      FontManager.instance.statusFor(entry),
+      FontDownloadStatus.downloaded,
+    );
+    expect(
+      FontManager.instance
+          .filter(query: 'studio font')
+          .map((e) => e.name),
+      contains('My Studio Font'),
+    );
+    await expectLater(
+      FontManager.instance.importCustomFont(
+        name: 'My Studio Font',
+        bytes: bytes,
+      ),
+      throwsA(isA<FormatException>()),
+    );
+  });
+
+  test('length units, DPI conversions, and artboard serialization work', () {
+    expect(pxFromUnit(2.54, LengthUnit.cm, dpi: 300), closeTo(300, 0.001));
+    expect(unitFromPx(300, LengthUnit.cm, dpi: 300), closeTo(2.54, 0.001));
+    expect(pxFromUnit(1, LengthUnit.inch, dpi: 96), 96);
+    expect(pxFromUnit(25.4, LengthUnit.mm, dpi: 300), closeTo(300, 0.001));
+    expect(pxFromUnit(160, LengthUnit.dp, dpi: 160), closeTo(160, 0.001));
+    expect(pxFromUnit(1, LengthUnit.dp, dpi: 300), closeTo(1.875, 0.001));
+    expect(unitFromPx(300, LengthUnit.dp, dpi: 300), closeTo(160, 0.001));
+    expect(unitFromMm(210, LengthUnit.cm), closeTo(21, 0.001));
+    expect(unitFromMm(210, LengthUnit.mm), closeTo(210, 0.001));
+    expect(unitFromMm(215.9, LengthUnit.inch, dpi: 300), closeTo(8.5, 0.001));
+    expect(formatLengthInUnit(16, LengthUnit.px), '16px');
+    expect(
+      formatLengthInUnit(
+        pxFromUnit(10, LengthUnit.dp, dpi: 300),
+        LengthUnit.dp,
+        dpi: 300,
+      ),
+      '10dp',
+    );
+    expect(
+      formatLengthInUnit(
+        pxFromUnit(2.54, LengthUnit.cm, dpi: 300),
+        LengthUnit.cm,
+        dpi: 300,
+      ),
+      '2.54cm',
+    );
+    expect(formatAngleInUnit(180, RotationUnit.rad), '3.1416rad');
+    expect(formatAngleInUnit(45, RotationUnit.deg), '45°');
+    expect(angleFromDegrees(180, RotationUnit.rad), closeTo(math.pi, 0.0001));
+    expect(degreesFromAngle(math.pi / 2, RotationUnit.rad), closeTo(90, 0.0001));
+    expect(angleFromDegrees(45, RotationUnit.deg), 45);
+    expect(degreesFromAngle(45, RotationUnit.deg), 45);
+
+    final artboard = createBlankDocument(1200, 600).artboard.copyWith(
+          unit: LengthUnit.cm,
+          dpi: 600,
+          rotationUnit: RotationUnit.rad,
+        );
+    final restored = Artboard.fromJson(artboard.toJson());
+    expect(restored.unit, LengthUnit.cm);
+    expect(restored.dpi, 600);
+    expect(restored.rotationUnit, RotationUnit.rad);
+    expect(Artboard.fromJson(artboard.copyWith(unit: LengthUnit.dp).toJson()).unit,
+        LengthUnit.dp);
+
+    final dims = exportPixelDimensions(artboard, 300);
+    expect(dims.width, 600);
+    expect(dims.height, 300);
+    final page = pdfPageSizePoints(artboard);
+    expect(page.width, closeTo(144, 0.5));
+    expect(page.height, closeTo(72, 0.5));
+
+    final legacy = Artboard.fromJson({
+      'width': 800,
+      'height': 600,
+      'backgroundColor': '#FFFFFF',
+      'transparentBackground': false,
+    });
+    expect(legacy.unit, LengthUnit.px);
+    expect(legacy.dpi, 300);
+    expect(legacy.rotationUnit, RotationUnit.deg);
+
+    final svg = serializeDocumentToSvg(
+      createBlankDocument(1200, 600).copyWith(artboard: artboard),
+      exportDpi: 300,
+    );
+    expect(svg, contains('width="600" height="300"'));
+    expect(svg, contains('viewBox="0 0 1200.0 600.0"'));
+  });
+
+  testWidgets('export dialog supports PDF/JPG and DPI selection',
+      (tester) async {
+    ExportRequest? request;
+    final doc = createBlankDocument(600, 400).copyWith(
+      artboard: const Artboard(
+        width: 600,
+        height: 400,
+        backgroundColor: '#FFFFFF',
+        transparentBackground: false,
+        unit: LengthUnit.cm,
+        dpi: 300,
+      ),
+      attributions: const [
+        AssetAttribution(
+          id: 'attr-export',
+          creditLine: 'Green Hills by Alice · CC BY 4.0',
+          title: 'Green Hills',
+          creator: 'Alice',
+          license: 'CC BY 4.0',
+          kind: 'image',
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () async {
+                  request = await showExportDialog(context, doc: doc);
+                },
+                child: const Text('Open Export'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open Export'));
+    await tester.pumpAndSettle();
+    expect(find.text('Export Artwork'), findsOneWidget);
+    expect(find.byKey(const ValueKey('export-attributions')), findsOneWidget);
+    expect(find.text('Green Hills by Alice · CC BY 4.0'), findsOneWidget);
+    expect(find.byKey(const ValueKey('export-format-pdf')), findsOneWidget);
+    expect(find.byKey(const ValueKey('export-format-jpg')), findsOneWidget);
+    expect(find.byKey(const ValueKey('export-format-html')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('export-format-pdf')));
+    await tester.pump();
+    expect(find.textContaining('embedded raster'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('export-format-jpg')));
+    await tester.pump();
+    await tester.enterText(
+      find.byKey(const ValueKey('export-dpi-field')),
+      '600',
+    );
+    await tester.pump();
+    expect(find.textContaining('1200 × 800 px'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('export-confirm')));
+    await tester.pumpAndSettle();
+    expect(request, isNotNull);
+    expect(request!.format, ExportFormat.jpg);
+    expect(request!.dpi, 600);
+    expect(request!.action, ExportAction.save);
+
+    await tester.tap(find.text('Open Export'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('export-share')));
+    await tester.pumpAndSettle();
+    expect(request!.action, ExportAction.share);
+    expect(request!.format, ExportFormat.png);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('liquid glass surfaces blur the aurora backdrop',
+      (tester) async {
+    addTearDown(() {
+      ArsirPalette.setThemePreference(AppThemePreference.system);
+      ArsirPalette.setBrightness(Brightness.dark);
+      ArsirVisualEffects.setEnabled(true);
+    });
+    ArsirPalette.setThemePreference(AppThemePreference.liquidLight);
+    ArsirPalette.setBrightness(Brightness.light);
+    Widget buildTree() => MaterialApp(
+      theme: ThemeData(brightness: Brightness.light),
+      home: Scaffold(
+        body: Stack(
+          children: [
+            Positioned.fill(
+              child: LiquidGlassBackground(dark: false),
+            ),
+            Center(
+              child: GlassSurface(
+                width: 240,
+                padding: const EdgeInsets.all(24),
+                child: const Text('Frosted Glass'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpWidget(buildTree());
+    await tester.pumpAndSettle();
+    expect(find.byType(BackdropFilter), findsOneWidget);
+    expect(find.text('Frosted Glass'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    ArsirVisualEffects.setEnabled(false);
+    await tester.pumpWidget(buildTree());
+    await tester.pumpAndSettle();
+    expect(find.byType(BackdropFilter), findsNothing);
+    expect(find.text('Frosted Glass'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    ArsirVisualEffects.setEnabled(true);
+    await tester.pumpWidget(buildTree());
+    await tester.pumpAndSettle();
+    expect(find.byType(BackdropFilter), findsOneWidget);
+  });
+
+  testWidgets('export dialog stays readable in liquid glass themes',
+      (tester) async {
+    addTearDown(() {
+      ArsirPalette.setThemePreference(AppThemePreference.system);
+      ArsirPalette.setBrightness(Brightness.dark);
+    });
+    for (final preference in [
+      AppThemePreference.liquidDark,
+      AppThemePreference.liquidLight,
+    ]) {
+      final dark = preference == AppThemePreference.liquidDark;
+      ArsirPalette.setThemePreference(preference);
+      ArsirPalette.setBrightness(
+        dark ? Brightness.dark : Brightness.light,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(
+            brightness: dark ? Brightness.dark : Brightness.light,
+          ),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => showExportDialog(
+                    context,
+                    doc: createBlankDocument(600, 400),
+                  ),
+                  child: const Text('Open Liquid Export'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open Liquid Export'));
+      await tester.pumpAndSettle();
+
+      final dialog = tester.widget<AlertDialog>(find.byType(AlertDialog));
+      final surface = dialog.backgroundColor!;
+      expect(surface.toARGB32(), ArsirPalette.dialogSurface.toARGB32());
+      expect((surface.toARGB32() >> 24) & 0xFF, greaterThanOrEqualTo(0xF0));
+
+      final confirm = tester.widget<FilledButton>(
+        find.byKey(const ValueKey('export-confirm')),
+      );
+      final confirmStyle = confirm.style!;
+      expect(
+        confirmStyle.backgroundColor?.resolve(<WidgetState>{}),
+        ArsirPalette.accent,
+      );
+      expect(
+        confirmStyle.foregroundColor?.resolve(<WidgetState>{}),
+        ArsirPalette.onAccent,
+      );
+      if (dark) {
+        // Bright cyan accent needs a dark label rather than white.
+        expect(ArsirPalette.onAccent, const Color(0xFF061425));
+      } else {
+        expect(ArsirPalette.onAccent, const Color(0xFFFFFFFF));
+      }
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+    }
+  });
+
+  test('controller routes export action to save or share file service',
+      () async {
+    final files = _FakeExportFileService();
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      fileService: files,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+
+    await controller.exportArtwork(
+      ExportFormat.png,
+      dpi: 600,
+      action: ExportAction.save,
+    );
+    expect(files.saved, [(ExportFormat.png, 600.0)]);
+    expect(files.shared, isEmpty);
+
+    await controller.exportArtwork(
+      ExportFormat.svg,
+      dpi: 96,
+      action: ExportAction.share,
+    );
+    expect(files.saved.length, 1);
+    expect(files.shared, [(ExportFormat.svg, 96.0)]);
+  });
+
+  testWidgets('PNG, JPG, and PDF export renderers honor DPI and formats',
+      (tester) async {
+    final doc = createBlankDocument(400, 200).copyWith(
+      artboard: const Artboard(
+        width: 400,
+        height: 200,
+        backgroundColor: '#FFFFFF',
+        transparentBackground: false,
+        dpi: 300,
+      ),
+    );
+    final results = await tester.runAsync(() async {
+      final png = await ProjectFileService().renderDocumentToPngBytes(
+        doc,
+        exportDpi: 600,
+      );
+      final jpg = await ProjectFileService().renderDocumentToJpgBytes(
+        doc,
+        exportDpi: 300,
+      );
+      final pdf = await ProjectFileService().renderDocumentToPdfBytes(
+        doc,
+        exportDpi: 150,
+      );
+      return (png, jpg, pdf);
+    });
+    final (png, jpg, pdf) = results!;
+    final pngData = ByteData.sublistView(png);
+    expect(pngData.getUint32(16), 800);
+    expect(pngData.getUint32(20), 400);
+    expect(jpg[0], 0xFF);
+    expect(jpg[1], 0xD8);
+    expect(String.fromCharCodes(pdf.take(4)), '%PDF');
+    expect(pdf.length, greaterThan(500));
+  });
+
+  testWidgets('text objects render with gradient fill and stroke', (tester) async {
+    final text = createTextObject(
+      id: 'gradient-text',
+      layerId: 'layer',
+      textMode: TextMode.point,
+      x: 20,
+      y: 20,
+      content: 'Gradient',
+      fillType: FillType.linear,
+      fillColor: '#FFFFFF',
+      fillOpacity: 1,
+      fillGradient: const GradientConfig(
+        angle: 90,
+        cx: 0.5,
+        cy: 0.5,
+        r: 0.65,
+        stops: [
+          GradientStop(id: 'a', offset: 0, color: '#EF4444', opacity: 1),
+          GradientStop(id: 'b', offset: 1, color: '#3B82F6', opacity: 1),
+        ],
+      ),
+      opacity: 1,
+      blendMode: BlendModeType.normal,
+    );
+    final styled = text.copyWith(
+      fontSize: 64,
+      style: text.style.copyWith(
+        strokeEnabled: true,
+        strokeWidth: 2,
+        strokeColor: '#0F172A',
+      ),
+    );
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    canvas.drawRect(
+      const ui.Rect.fromLTWH(0, 0, 400, 140),
+      ui.Paint()..color = Colors.white,
+    );
+    paintVectorObject(canvas, styled);
+    final picture = recorder.endRecording();
+    final image = await tester.runAsync(() => picture.toImage(400, 140));
+    expect(image, isNotNull);
+    expect(image!.width, 400);
+    image.dispose();
+    picture.dispose();
+
+    final svg = serializeDocumentToSvg(
+      createBlankDocument(400, 140).copyWith(
+        layers: const [Layer(id: 'layer', name: 'Layer 1')],
+        objects: [styled],
+      ),
+    );
+    expect(svg, contains('stroke="#0F172A"'));
+    expect(svg, contains('stroke-width="2.0"'));
+    expect(svg, contains('fill="url(#grad_gradient-text)"'));
+    expect(tester.takeException(), isNull);
+  });
+
+  test('boolean operations produce a path and grouping round-trips', () {
+    final a = RectObject(
+      id: 'a',
+      name: 'A',
+      layerId: 'layer',
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(),
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 100,
+    );
+    final b = RectObject(
+      id: 'b',
+      name: 'B',
+      layerId: 'layer',
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(),
+      x: 50,
+      y: 50,
+      width: 100,
+      height: 100,
+    );
+    expect(canApplyBoolean([a, b]), isTrue);
+    final result = performBooleanOperation([a, b], BooleanOpType.union);
+    expect(result.object, isNotNull);
+    expect(result.object!.nodes.length, greaterThan(2));
+    final bounds = getObjectBounds(result.object!);
+    expect(bounds.width, greaterThan(100));
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    controller.doc = controller.doc.copyWith(objects: [a, b]);
+    controller.activeLayerId = 'layer';
+    controller.selectObjects(['a', 'b']);
+    controller.groupSelected();
+    expect(controller.doc.objects.whereType<GroupObject>().length, 1);
+    controller.ungroupSelected();
+    expect(controller.doc.objects.whereType<GroupObject>(), isEmpty);
+    controller.dispose();
+  });
+
+  test('pen draft commits open and closed paths', () {
+    final controller = StudioController(store: _MemoryProjectStore());
+    controller.activeLayerId = 'layer';
+    controller.setTool(ToolId.pen);
+    controller.addPenPoint(const Point(10, 10));
+    controller.addPenPoint(const Point(100, 20));
+    controller.finishPen(false);
+    expect(controller.doc.objects.length, 1);
+    expect(controller.doc.objects.first, isA<PathObject>());
+    expect((controller.doc.objects.first as PathObject).closed, isFalse);
+
+    controller.addPenPoint(const Point(20, 20));
+    controller.addPenPoint(const Point(80, 20));
+    controller.addPenPoint(const Point(50, 80));
+    controller.finishPen(true);
+    expect(controller.doc.objects.length, 2);
+    expect((controller.doc.objects.last as PathObject).closed, isTrue);
+    controller.dispose();
+  });
+}
