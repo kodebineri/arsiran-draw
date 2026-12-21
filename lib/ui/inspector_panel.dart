@@ -11,6 +11,7 @@ import '../core/font_manager.dart';
 import '../core/group_mask.dart';
 import '../core/renderer.dart' show resolvedGradient, parseColor;
 import '../core/text_layout.dart';
+import '../core/units.dart';
 import '../models/vector.dart';
 import '../state/studio_controller.dart';
 import 'boolean_icon.dart';
@@ -583,6 +584,35 @@ class _InspectorPanelState extends State<InspectorPanel> {
     return c.activeStyle;
   }
 
+  String _lengthText(double pixels) {
+    final artboard = c.doc.artboard;
+    return formatLengthInUnit(
+      pixels,
+      artboard.unit,
+      dpi: artboard.dpi,
+    );
+  }
+
+  String _angleText(double degrees) {
+    return formatAngleInUnit(degrees, c.doc.artboard.rotationUnit);
+  }
+
+  double? _parseLengthInput(String raw) {
+    final artboard = c.doc.artboard;
+    return parseLengthInput(
+      raw,
+      defaultUnit: artboard.unit,
+      dpi: artboard.dpi,
+    );
+  }
+
+  double? _parseAngleInput(String raw) {
+    return parseAngleInput(
+      raw,
+      defaultUnit: c.doc.artboard.rotationUnit,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Stack(
@@ -734,6 +764,12 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   label: 'Edit Text',
                   onTap: () => editTextObjectDialog(context, c, single),
                 ),
+              if (single is ButtonObject)
+                _TintedAction(
+                  icon: LucideIcons.type,
+                  label: 'Edit Button Label',
+                  onTap: () => editButtonLabelDialog(context, c, single),
+                ),
               if (single is ImageObject)
                 _TintedAction(
                   icon: LucideIcons.image,
@@ -749,6 +785,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               if (single != null &&
                   single is! PathObject &&
                   single is! TextObject &&
+                  single is! ButtonObject &&
                   single is! ImageObject &&
                   single is! GroupObject)
                 _TintedAction(
@@ -775,6 +812,13 @@ class _InspectorPanelState extends State<InspectorPanel> {
         if (single is PolygonObject) _buildPolygonProperties(single),
         if (single is PathObject) _buildPathProperties(single),
         if (single is TextObject) _buildTextProperties(single),
+        if (single is ButtonObject) _buildButtonProperties(single),
+        if (single is ConnectorObject) _buildConnectorProperties(single),
+        if (single != null &&
+            single is! GroupObject &&
+            (c.activeTool == ToolId.perspective ||
+                single.style.perspectiveCorners != null))
+          _buildPerspectiveProperties(single),
 
         // Master opacity & blend mode
         _DividedSection(
@@ -1149,7 +1193,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
                         value: grad.angle.clamp(0, 360),
                         min: 0,
                         max: 360,
-                        display: '${grad.angle.round()}°',
+                        display: _angleText(grad.angle),
+                        displayBuilder: _angleText,
+                        parseInput: _parseAngleInput,
                         onChanged: (v) =>
                             updateGradient((g) => g.copyWith(angle: v)),
                       ),
@@ -1173,7 +1219,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: Text(
-                                    '${deg.round()}°',
+                                    _angleText(deg),
                                     style: TextStyle(
                                       fontSize: 11,
                                       fontFamily: 'JetBrains Mono',
@@ -1325,11 +1371,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   value: style.strokeWidth.clamp(0.5, 48),
                   min: 0.5,
                   max: 48,
-                  display: style.strokeWidth < 10
-                      ? style.strokeWidth.toStringAsFixed(1)
-                      : style.strokeWidth.toStringAsFixed(0),
-                  displayBuilder: (v) =>
-                      '${v.toStringAsFixed(v < 10 ? 1 : 0)}px',
+                  display: _lengthText(style.strokeWidth),
+                  displayBuilder: _lengthText,
+                  parseInput: _parseLengthInput,
                   onChanged: (v) => c.updateActiveStyle(strokeWidth: v),
                 ),
                 _ValueSlider(
@@ -1631,7 +1675,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
                           value: effect.radius.clamp(0, 64),
                           min: 0,
                           max: 64,
-                          display: '${effect.radius.round()}px',
+                          display: _lengthText(effect.radius),
+                          displayBuilder: _lengthText,
+                          parseInput: _parseLengthInput,
                           onChanged: (v) => updateEffect(
                             index,
                             (e) => e.copyWith(radius: v),
@@ -1659,7 +1705,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
                                   value: effect.offsetX.clamp(-64, 64),
                                   min: -64,
                                   max: 64,
-                                  display: '${effect.offsetX.round()}px',
+                                  display: _lengthText(effect.offsetX),
+                                  displayBuilder: _lengthText,
+                                  parseInput: _parseLengthInput,
                                   onChanged: (v) => updateEffect(
                                     index,
                                     (e) => e.copyWith(offsetX: v),
@@ -1674,7 +1722,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
                                   value: effect.offsetY.clamp(-64, 64),
                                   min: -64,
                                   max: 64,
-                                  display: '${effect.offsetY.round()}px',
+                                  display: _lengthText(effect.offsetY),
+                                  displayBuilder: _lengthText,
+                                  parseInput: _parseLengthInput,
                                   onChanged: (v) => updateEffect(
                                     index,
                                     (e) => e.copyWith(offsetY: v),
@@ -1690,7 +1740,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
                             value: effect.angle.clamp(0, 360),
                             min: 0,
                             max: 360,
-                            display: '${effect.angle.round()}°',
+                            display: _angleText(effect.angle),
+                            displayBuilder: _angleText,
+                            parseInput: _parseAngleInput,
                             onChanged: (v) => updateEffect(
                               index,
                               (e) => e.copyWith(angle: v),
@@ -1922,7 +1974,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
             value: c.spiralLayerDistance.clamp(1, 80),
             min: 1,
             max: 80,
-            display: '${c.spiralLayerDistance.round()}px',
+            display: _lengthText(c.spiralLayerDistance),
+            displayBuilder: _lengthText,
+            parseInput: _parseLengthInput,
             onChanged: c.setSpiralLayerDistance,
           ),
           SizedBox(height: 4),
@@ -1963,9 +2017,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
         value: c.pencilSmoothing.clamp(1, 14),
         min: 1,
         max: 14,
-        display: '${c.pencilSmoothing.toStringAsFixed(c.pencilSmoothing % 1 == 0 ? 0 : 1)}px',
-        displayBuilder: (v) =>
-            '${v.toStringAsFixed(v % 1 == 0 ? 0 : 1)}px',
+        display: _lengthText(c.pencilSmoothing),
+        displayBuilder: _lengthText,
+        parseInput: _parseLengthInput,
         emphasized: true,
         onChanged: c.setPencilSmoothing,
       ),
@@ -2176,9 +2230,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
             value: style.strokeWidth.clamp(1, 64),
             min: 1,
             max: 64,
-            display: '${style.strokeWidth.toStringAsFixed(style.strokeWidth < 10 ? 1 : 0)}px',
-            displayBuilder: (v) =>
-                '${v.toStringAsFixed(v < 10 ? 1 : 0)}px',
+            display: _lengthText(style.strokeWidth),
+            displayBuilder: _lengthText,
+            parseInput: _parseLengthInput,
             emphasized: true,
             onChanged: (v) => c.updateActiveStyle(strokeWidth: v),
           ),
@@ -2195,10 +2249,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
             value: c.brushSmoothing.clamp(1, 14),
             min: 1,
             max: 14,
-            display:
-                '${c.brushSmoothing.toStringAsFixed(c.brushSmoothing % 1 == 0 ? 0 : 1)}px',
-            displayBuilder: (v) =>
-                '${v.toStringAsFixed(v % 1 == 0 ? 0 : 1)}px',
+            display: _lengthText(c.brushSmoothing),
+            displayBuilder: _lengthText,
+            parseInput: _parseLengthInput,
             onChanged: c.setBrushSmoothing,
           ),
         ],
@@ -2256,7 +2309,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 ),
               ),
               Text(
-                '${obj.width.round()} x ${obj.height.round()}',
+                '${_lengthText(obj.width)} x ${_lengthText(obj.height)}',
                 style: TextStyle(
                   fontSize: 11,
                   color: _slate400,
@@ -2347,10 +2400,230 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 .clamp(0, (obj.width < obj.height ? obj.width : obj.height) / 2),
             min: 0,
             max: (obj.width < obj.height ? obj.width : obj.height) / 2,
-            display: '${obj.cornerRadius.round()}px',
+            display: _lengthText(obj.cornerRadius),
+            displayBuilder: _lengthText,
+            parseInput: _parseLengthInput,
             small: true,
             onChanged: (v) => c.commitObjectChange(
               obj.copyWith(cornerRadius: v.roundToDouble()),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPerspectiveProperties(VectorObject obj) {
+    final hasPerspective = obj.style.perspectiveCorners != null;
+    return _DividedSection(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(LucideIcons.scale3d, size: 15, color: _accentSoft),
+              const SizedBox(width: 8),
+              Text(
+                'Perspective Tool',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: _slate300,
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            hasPerspective
+                ? 'Drag the four corner handles on canvas to keep reshaping the distortion.'
+                : 'Drag any of the four corner handles on canvas to distort the selected object in perspective.',
+            style: TextStyle(
+              fontSize: 11,
+              height: 1.35,
+              color: _slate400,
+              fontFamily: 'Plus Jakarta Sans',
+            ),
+          ),
+          if (hasPerspective) ...[
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: _SmallPillButton(
+                key: const ValueKey('reset-perspective-button'),
+                label: 'Reset Perspective',
+                icon: LucideIcons.refreshCcw,
+                onTap: c.resetSelectedPerspective,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildConnectorProperties(ConnectorObject obj) {
+    void update(ConnectorObject Function(ConnectorObject) updater) {
+      final current = c.doc.objects.where((o) => o.id == obj.id).firstOrNull;
+      if (current is ConnectorObject && !current.locked) {
+        c.commitObjectChange(updater(current));
+      }
+    }
+
+    Widget label(String text) => Padding(
+          padding: const EdgeInsets.only(top: 10, bottom: 6),
+          child: Text(
+            text,
+            style: TextStyle(
+              fontSize: 12,
+              color: _slate400,
+              fontFamily: 'Plus Jakarta Sans',
+            ),
+          ),
+        );
+
+    return _DividedSection(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                LucideIcons.arrowRight,
+                size: 15,
+                color: _accentSoft,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Connector Arrow',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: _slate300,
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+            ],
+          ),
+          label('Route'),
+          _SegmentedGrid(
+            columns: 3,
+            selectedLabelStyle: true,
+            items: [
+              (
+                'Straight',
+                obj.route == ConnectorRoute.straight,
+                () => update(
+                  (conn) => conn.copyWith(route: ConnectorRoute.straight),
+                ),
+              ),
+              (
+                'Elbow',
+                obj.route == ConnectorRoute.elbow,
+                () => update((conn) => conn.copyWith(route: ConnectorRoute.elbow)),
+              ),
+              (
+                'Curved',
+                obj.route == ConnectorRoute.curved,
+                () =>
+                    update((conn) => conn.copyWith(route: ConnectorRoute.curved)),
+              ),
+            ],
+          ),
+          label('Direction'),
+          _SegmentedGrid(
+            columns: 4,
+            selectedLabelStyle: true,
+            items: [
+              (
+                'End',
+                obj.direction == ConnectorDirection.end,
+                () => update((conn) => conn.copyWith(direction: ConnectorDirection.end)),
+              ),
+              (
+                'Start',
+                obj.direction == ConnectorDirection.start,
+                () => update(
+                  (conn) => conn.copyWith(direction: ConnectorDirection.start),
+                ),
+              ),
+              (
+                'Both',
+                obj.direction == ConnectorDirection.both,
+                () => update((conn) => conn.copyWith(direction: ConnectorDirection.both)),
+              ),
+              (
+                'None',
+                obj.direction == ConnectorDirection.none,
+                () => update((conn) => conn.copyWith(direction: ConnectorDirection.none)),
+              ),
+            ],
+          ),
+          label('Tip Style'),
+          _SegmentedGrid(
+            columns: 3,
+            selectedLabelStyle: true,
+            items: [
+              (
+                'Arrow',
+                obj.tip == ConnectorTip.arrow,
+                () => update((conn) => conn.copyWith(tip: ConnectorTip.arrow)),
+              ),
+              (
+                'Triangle',
+                obj.tip == ConnectorTip.triangle,
+                () => update((conn) => conn.copyWith(tip: ConnectorTip.triangle)),
+              ),
+              (
+                'Circle',
+                obj.tip == ConnectorTip.circle,
+                () => update((conn) => conn.copyWith(tip: ConnectorTip.circle)),
+              ),
+              (
+                'Diamond',
+                obj.tip == ConnectorTip.diamond,
+                () => update((conn) => conn.copyWith(tip: ConnectorTip.diamond)),
+              ),
+              (
+                'None',
+                obj.tip == ConnectorTip.none,
+                () => update((conn) => conn.copyWith(tip: ConnectorTip.none)),
+              ),
+            ],
+          ),
+          _ValueSlider(
+            label: 'Tip Size',
+            small: true,
+            value: obj.tipSize.clamp(4, 72),
+            min: 4,
+            max: 72,
+            display: _lengthText(obj.tipSize),
+            displayBuilder: _lengthText,
+            parseInput: _parseLengthInput,
+            onChanged: (v) => update((conn) => conn.copyWith(tipSize: v)),
+          ),
+          const SizedBox(height: 8),
+          _ValueSlider(
+            label: 'Corner Radius',
+            small: true,
+            value: obj.cornerRadius.clamp(0, 96),
+            min: 0,
+            max: 96,
+            display: _lengthText(obj.cornerRadius),
+            displayBuilder: _lengthText,
+            parseInput: _parseLengthInput,
+            onChanged: (v) => update((conn) => conn.copyWith(cornerRadius: v)),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              'Drag the endpoint handles on canvas to reshape. Corner radius applies to Elbow routes.',
+              style: TextStyle(
+                fontSize: 10.5,
+                color: _slate400,
+                fontFamily: 'Plus Jakarta Sans',
+              ),
             ),
           ),
         ],
@@ -2366,7 +2639,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
         value: obj.rx.clamp(0, maxR < 1 ? 1 : maxR),
         min: 0,
         max: maxR < 1 ? 1 : maxR,
-        display: '${obj.rx.round()}px',
+        display: _lengthText(obj.rx),
+        displayBuilder: _lengthText,
+        parseInput: _parseLengthInput,
         emphasized: true,
         onChanged: (v) =>
             c.commitObjectChange(obj.copyWith(rx: v.roundToDouble())),
@@ -2504,7 +2779,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
             value: spiral.layerDistance.clamp(1, 80),
             min: 1,
             max: 80,
-            display: '${spiral.layerDistance.round()}px',
+            display: _lengthText(spiral.layerDistance),
+            displayBuilder: _lengthText,
+            parseInput: _parseLengthInput,
             onChanged: (v) => c.updateSelectedSpiral(layerDistance: v),
           ),
           _ValueSlider(
@@ -2512,7 +2789,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
             value: spiral.radius.clamp(4, 2000),
             min: 4,
             max: 2000,
-            display: '${spiral.radius.round()}px',
+            display: _lengthText(spiral.radius),
+            displayBuilder: _lengthText,
+            parseInput: _parseLengthInput,
             onChanged: (v) => c.updateSelectedSpiral(radius: v),
           ),
           SizedBox(height: 4),
@@ -2534,6 +2813,284 @@ class _InspectorPanelState extends State<InspectorPanel> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildButtonProperties(ButtonObject obj) {
+    void update(ButtonObject Function(ButtonObject) updater) {
+      final current = c.doc.objects.where((o) => o.id == obj.id).firstOrNull;
+      if (current is ButtonObject && !current.locked) {
+        c.commitObjectChange(updater(current));
+      }
+    }
+
+    final maxRadius = math.max(0.0, math.min(obj.width, obj.height) / 2);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _DividedSection(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    LucideIcons.mousePointerClick,
+                    size: 15,
+                    color: _accentSoft,
+                  ),
+                  SizedBox(width: 8),
+                  Text(
+                    'Button Element',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: _slate300,
+                      fontFamily: 'Plus Jakarta Sans',
+                    ),
+                  ),
+                ],
+              ),
+              SizedBox(height: 10),
+              Text(
+                'Label',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: _slate400,
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+              SizedBox(height: 6),
+              _ButtonContentEditor(controller: c, obj: obj),
+              SizedBox(height: 10),
+              Text(
+                'Text Color',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: _slate400,
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+              SizedBox(height: 6),
+              Row(
+                children: [
+                  _ColorPreviewSquare(
+                    color: obj.textColor,
+                    opacity: 1,
+                    size: 40,
+                    onChanged: (hex) =>
+                        update((b) => b.copyWith(textColor: hex)),
+                  ),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: _SwatchGrid(
+                      colors: _swatches,
+                      selected: obj.textColor.toUpperCase(),
+                      itemHeight: 28,
+                      onTap: (hex) =>
+                          update((b) => b.copyWith(textColor: hex)),
+                    ),
+                  ),
+                ],
+              ),
+              SizedBox(height: 10),
+              Text(
+                'Font Family',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: _slate400,
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+              SizedBox(height: 6),
+              _FontFamilyPickerButton(
+                currentFamily: obj.fontFamily,
+                onSelected: (family) =>
+                    update((b) => b.copyWith(fontFamily: family)),
+              ),
+              SizedBox(height: 10),
+              _ValueSlider(
+                label: 'Font Size',
+                small: true,
+                value: obj.fontSize.clamp(8, 200),
+                min: 8,
+                max: 200,
+                display: _lengthText(obj.fontSize),
+                displayBuilder: _lengthText,
+                parseInput: _parseLengthInput,
+                onChanged: (v) => update((b) => b.copyWith(fontSize: v)),
+              ),
+              SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: _SegmentedGrid(
+                      columns: 4,
+                      items: [
+                        for (final (w, label) in [
+                          ('400', 'Reg'),
+                          ('500', 'Med'),
+                          ('600', 'Semi'),
+                          ('700', 'Bold'),
+                        ])
+                          (
+                            label,
+                            obj.fontWeight == w,
+                            () => update((b) => b.copyWith(fontWeight: w)),
+                          ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(width: 6),
+                  InkWell(
+                    onTap: () => update(
+                      (b) => b.copyWith(
+                        fontStyle: b.fontStyle == TextFontStyle.italic
+                            ? TextFontStyle.normal
+                            : TextFontStyle.italic,
+                      ),
+                    ),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: obj.fontStyle == TextFontStyle.italic
+                            ? _accent
+                            : KromiaPalette.adapt(Color(0x40000000)),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        LucideIcons.italic,
+                        size: 17,
+                        color: obj.fontStyle == TextFontStyle.italic
+                            ? KromiaPalette.onAccent
+                            : _slate400,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              SizedBox(height: 10),
+              Text(
+                'Text Alignment',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: _slate400,
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+              SizedBox(height: 6),
+              _SegmentedGrid(
+                columns: 3,
+                neutralSelected: true,
+                items: [
+                  (
+                    'left',
+                    obj.textAlign == TextAlignType.left,
+                    () => update(
+                      (b) => b.copyWith(textAlign: TextAlignType.left),
+                    ),
+                  ),
+                  (
+                    'center',
+                    obj.textAlign == TextAlignType.center,
+                    () => update(
+                      (b) => b.copyWith(textAlign: TextAlignType.center),
+                    ),
+                  ),
+                  (
+                    'right',
+                    obj.textAlign == TextAlignType.right,
+                    () => update(
+                      (b) => b.copyWith(textAlign: TextAlignType.right),
+                    ),
+                  ),
+                ],
+                iconFor: (label) => switch (label) {
+                  'center' => LucideIcons.alignCenter,
+                  'right' => LucideIcons.alignRight,
+                  _ => LucideIcons.alignLeft,
+                },
+              ),
+              SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: _ValueSlider(
+                      label: 'Line Height',
+                      small: true,
+                      value: obj.lineHeight.clamp(0.8, 2.5),
+                      min: 0.8,
+                      max: 2.5,
+                      display: obj.lineHeight.toStringAsFixed(2),
+                      onChanged: (v) =>
+                          update((b) => b.copyWith(lineHeight: v)),
+                    ),
+                  ),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: _ValueSlider(
+                      label: 'Tracking',
+                      small: true,
+                      value: obj.letterSpacing.clamp(-4, 20),
+                      min: -4,
+                      max: 20,
+                      display: _lengthText(obj.letterSpacing),
+                      displayBuilder: _lengthText,
+                      parseInput: _parseLengthInput,
+                      onChanged: (v) =>
+                          update((b) => b.copyWith(letterSpacing: v)),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        _DividedSection(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Button Shape',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: _slate300,
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+              SizedBox(height: 8),
+              _ValueSlider(
+                sliderKey: const ValueKey('button-padding-slider'),
+                label: 'Padding',
+                value: obj.padding.clamp(0, 96),
+                min: 0,
+                max: 96,
+                display: _lengthText(obj.padding),
+                displayBuilder: _lengthText,
+                parseInput: _parseLengthInput,
+                onChanged: (v) =>
+                    update((b) => applyButtonPadding(b, v)),
+              ),
+              SizedBox(height: 8),
+              _ValueSlider(
+                label: 'Corner Radius',
+                value: obj.cornerRadius.clamp(0, maxRadius),
+                min: 0,
+                max: maxRadius <= 0.01 ? 0.01 : maxRadius,
+                display: _lengthText(obj.cornerRadius.clamp(0, maxRadius)),
+                displayBuilder: _lengthText,
+                parseInput: _parseLengthInput,
+                onChanged: (v) =>
+                    update((b) => b.copyWith(cornerRadius: v)),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -2623,7 +3180,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 value: obj.fontSize.clamp(10, 180),
                 min: 10,
                 max: 180,
-                display: '${obj.fontSize.round()}px',
+                display: _lengthText(obj.fontSize),
+                displayBuilder: _lengthText,
+                parseInput: _parseLengthInput,
                 onChanged: (v) => c.commitObjectChange(
                   syncTextObjectDimensions(obj.copyWith(fontSize: v)),
                 ),
@@ -2747,9 +3306,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
                       value: obj.letterSpacing.clamp(-4, 20),
                       min: -4,
                       max: 20,
-                      display: '${obj.letterSpacing.toStringAsFixed(obj.letterSpacing % 1 == 0 ? 0 : 1)}px',
-                      displayBuilder: (v) =>
-                          '${v.toStringAsFixed(v % 1 == 0 ? 0 : 1)}px',
+                      display: _lengthText(obj.letterSpacing),
+                      displayBuilder: _lengthText,
+                      parseInput: _parseLengthInput,
                       onChanged: (v) => c.commitObjectChange(
                         syncTextObjectDimensions(
                           obj.copyWith(letterSpacing: v),
@@ -2916,8 +3475,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
                           value: obj.frameStrokeWidth.clamp(0.5, 16),
                           min: 0.5,
                           max: 16,
-                          display: '${obj.frameStrokeWidth}px',
-                          displayBuilder: (v) => '${v}px',
+                          display: _lengthText(obj.frameStrokeWidth),
+                          displayBuilder: _lengthText,
+                          parseInput: _parseLengthInput,
                           onChanged: (v) => c.commitObjectChange(
                             obj.copyWith(frameStrokeWidth: v),
                           ),
@@ -2931,14 +3491,17 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   children: [
                     Expanded(
                       child: _ValueSlider(
+                        sliderKey: const ValueKey('text-frame-padding-slider'),
                         label: 'Padding',
                         small: true,
                         value: obj.padding.clamp(0, 48),
                         min: 0,
                         max: 48,
-                        display: '${obj.padding.round()}px',
+                        display: _lengthText(obj.padding),
+                        displayBuilder: _lengthText,
+                        parseInput: _parseLengthInput,
                         onChanged: (v) => c.commitObjectChange(
-                          obj.copyWith(padding: v.roundToDouble()),
+                          applyTextPadding(obj, v.roundToDouble()),
                         ),
                       ),
                     ),
@@ -2950,7 +3513,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
                         value: obj.frameRadius.clamp(0, 48),
                         min: 0,
                         max: 48,
-                        display: '${obj.frameRadius.round()}px',
+                        display: _lengthText(obj.frameRadius),
+                        displayBuilder: _lengthText,
+                        parseInput: _parseLengthInput,
                         onChanged: (v) => c.commitObjectChange(
                           obj.copyWith(frameRadius: v.roundToDouble()),
                         ),
@@ -3769,6 +4334,7 @@ class _DividedSection extends StatelessWidget {
 
 class _ValueSlider extends StatefulWidget {
   const _ValueSlider({
+    this.sliderKey,
     required this.label,
     required this.value,
     required this.min,
@@ -3776,10 +4342,13 @@ class _ValueSlider extends StatefulWidget {
     required this.display,
     required this.onChanged,
     this.displayBuilder,
+    this.parseInput,
     this.small = false,
     this.emphasized = false,
   });
 
+  final Key? sliderKey;
+  final double? Function(String)? parseInput;
   final String label;
   final double value;
   final double min;
@@ -3824,12 +4393,43 @@ class _ValueSliderState extends State<_ValueSlider> {
     }
   }
 
+  double? _parseDefaultInput(String raw) {
+    var text = raw.trim();
+    if (text.isEmpty) return null;
+    final template = widget.display.trim();
+    final match = RegExp(
+      r'^\s*-?\d+(?:\.(\d+))?\s*([^\d\s]*)\s*$',
+    ).firstMatch(template);
+    final suffix = match?.group(2) ?? '';
+    final isPercent = suffix == '%' || text.endsWith('%');
+    if (text.endsWith('%')) {
+      text = text.substring(0, text.length - 1).trim();
+    } else if (suffix.isNotEmpty && text.toLowerCase().endsWith(suffix.toLowerCase())) {
+      text = text.substring(0, text.length - suffix.length).trim();
+    }
+    final parsed = double.tryParse(text);
+    if (parsed == null || !parsed.isFinite) return null;
+    return isPercent ? parsed / 100 : parsed;
+  }
+
+  void _submitEditedValue(String raw) {
+    final parsed = widget.parseInput?.call(raw) ?? _parseDefaultInput(raw);
+    if (parsed == null || !parsed.isFinite) return;
+    final safeMax = widget.max <= widget.min ? widget.min + 0.001 : widget.max;
+    widget.onChanged(parsed.clamp(widget.min, safeMax).toDouble());
+  }
+
   @override
   Widget build(BuildContext context) {
     final safeMax = widget.max <= widget.min
         ? widget.min + 0.001
         : widget.max;
     final shownValue = _previewValue ?? widget.value;
+    final valueStyle = TextStyle(
+      fontSize: widget.small ? 11 : 12,
+      color: _slate300,
+      fontFamily: 'JetBrains Mono',
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -3848,13 +4448,11 @@ class _ValueSliderState extends State<_ValueSlider> {
                 ),
               ),
             ),
-            Text(
-              _displayFor(shownValue),
-              style: TextStyle(
-                fontSize: widget.small ? 11 : 12,
-                color: _slate300,
-                fontFamily: 'JetBrains Mono',
-              ),
+            EditableValueText(
+              display: _displayFor(shownValue),
+              displayKey: ValueKey('slider-value-${widget.label}'),
+              textStyle: valueStyle,
+              onSubmitted: _submitEditedValue,
             ),
           ],
         ),
@@ -3872,6 +4470,7 @@ class _ValueSliderState extends State<_ValueSlider> {
               trackShape: RoundedRectSliderTrackShape(),
             ),
             child: BatchedSlider(
+              sliderKey: widget.sliderKey,
               value: widget.value.clamp(widget.min, safeMax),
               min: widget.min,
               max: safeMax,
@@ -3933,13 +4532,23 @@ class _LayerOpacityControlState extends State<_LayerOpacityControl> {
                 ),
               ),
             ),
-            Text(
-              '${(opacity * 100).round()}%',
-              style: TextStyle(
+            EditableValueText(
+              display: '${(opacity * 100).round()}%',
+              displayKey: ValueKey('slider-value-${widget.name} Opacity'),
+              textStyle: TextStyle(
                 fontSize: 12,
                 color: _slate300,
                 fontFamily: 'JetBrains Mono',
               ),
+              onSubmitted: (raw) {
+                var text = raw.trim();
+                if (text.endsWith('%')) {
+                  text = text.substring(0, text.length - 1).trim();
+                }
+                final parsed = double.tryParse(text);
+                if (parsed == null || !parsed.isFinite) return;
+                widget.onChanged((parsed / 100).clamp(0.0, 1.0).toDouble());
+              },
             ),
           ],
         ),
@@ -4293,6 +4902,7 @@ class _GradientStrip extends StatelessWidget {
 
 class _SmallPillButton extends StatelessWidget {
   const _SmallPillButton({
+    super.key,
     required this.label,
     required this.onTap,
     this.icon,
@@ -4698,6 +5308,86 @@ class _CheckerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _ButtonContentEditor extends StatefulWidget {
+  const _ButtonContentEditor({
+    required this.controller,
+    required this.obj,
+  });
+
+  final StudioController controller;
+  final ButtonObject obj;
+
+  @override
+  State<_ButtonContentEditor> createState() => _ButtonContentEditorState();
+}
+
+class _ButtonContentEditorState extends State<_ButtonContentEditor> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.obj.content);
+  }
+
+  @override
+  void didUpdateWidget(covariant _ButtonContentEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.obj.id != widget.obj.id) {
+      _controller.text = widget.obj.content;
+    } else if (_controller.text != widget.obj.content &&
+        !_controller.selection.isValid) {
+      _controller.text = widget.obj.content;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      key: const ValueKey('button-label-field'),
+      controller: _controller,
+      maxLines: 2,
+      minLines: 1,
+      style: TextStyle(
+        fontSize: 12,
+        color: KromiaPalette.white,
+        fontFamily: 'Plus Jakarta Sans',
+      ),
+      decoration: InputDecoration(
+        hintText: 'Button label…',
+        hintStyle: TextStyle(color: KromiaPalette.adapt(Color(0xFF64748B))),
+        filled: true,
+        fillColor: KromiaPalette.adapt(Color(0x4D000000)),
+        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(
+            color: KromiaPalette.adapt(Color(0x1FFFFFFF)),
+          ),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: _accent),
+        ),
+      ),
+      onChanged: (value) {
+        final current = widget.controller.doc.objects
+            .where((o) => o.id == widget.obj.id)
+            .firstOrNull;
+        if (current is ButtonObject && !current.locked) {
+          widget.controller.commitObjectChange(current.copyWith(content: value));
+        }
+      },
+    );
+  }
 }
 
 class TextContentEditor extends StatefulWidget {

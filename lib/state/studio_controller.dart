@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 
 import '../core/boolean_ops.dart';
+import '../core/connector.dart';
 import '../core/file_service.dart';
 import '../core/free_assets.dart';
 import '../core/geometry.dart';
@@ -21,6 +22,7 @@ import '../core/settings_store.dart';
 import '../core/svg_import.dart';
 import '../core/templates.dart';
 import '../core/text_layout.dart';
+import '../core/toolbar_items.dart';
 import '../core/units.dart';
 import '../models/vector.dart';
 
@@ -161,6 +163,7 @@ class StudioController extends ChangeNotifier {
   double get selectedRotation {
     final obj = selectedObject;
     if (obj is RectObject) return obj.rotation;
+    if (obj is ButtonObject) return obj.rotation;
     if (obj is EllipseObject) return obj.rotation;
     if (obj is PolygonObject) return obj.rotation;
     if (obj is TextObject) return obj.rotation;
@@ -171,6 +174,7 @@ class StudioController extends ChangeNotifier {
   double get selectedShear {
     final obj = selectedObject;
     if (obj is RectObject) return obj.shear;
+    if (obj is ButtonObject) return obj.shear;
     if (obj is EllipseObject) return obj.shear;
     if (obj is PolygonObject) return obj.shear;
     if (obj is TextObject) return obj.shear;
@@ -260,6 +264,7 @@ class StudioController extends ChangeNotifier {
 
   double _shearOfObject(VectorObject obj) {
     if (obj is RectObject) return obj.shear;
+    if (obj is ButtonObject) return obj.shear;
     if (obj is EllipseObject) return obj.shear;
     if (obj is PolygonObject) return obj.shear;
     if (obj is TextObject) return obj.shear;
@@ -276,7 +281,30 @@ class StudioController extends ChangeNotifier {
     if ((newShear - oldShear).abs() < 1e-6) return obj;
     final kDelta =
         math.tan(newShear * math.pi / 180) - math.tan(oldShear * math.pi / 180);
+    if (obj.style.perspectiveCorners != null &&
+        obj.style.perspectiveCorners!.length == 4) {
+      final base = obj.copyBase(
+        style: obj.style.copyWith(clearPerspective: true),
+      );
+      final shearedBase = _shearObjectTo(base, newShear, anchor);
+      return shearedBase.copyBase(
+        style: shearedBase.style.copyWith(
+          perspectiveCorners: obj.style.perspectiveCorners!
+              .map((p) => applyShearDelta(p, anchor, kDelta))
+              .toList(),
+        ),
+      );
+    }
     if (obj is RectObject) {
+      final center = Point(obj.x + obj.width / 2, obj.y + obj.height / 2);
+      final moved = applyShearDelta(center, anchor, kDelta);
+      return obj.copyWith(
+        shear: newShear,
+        x: moved.x - obj.width / 2,
+        y: moved.y - obj.height / 2,
+      );
+    }
+    if (obj is ButtonObject) {
       final center = Point(obj.x + obj.width / 2, obj.y + obj.height / 2);
       final moved = applyShearDelta(center, anchor, kDelta);
       return obj.copyWith(
@@ -314,6 +342,11 @@ class StudioController extends ChangeNotifier {
       );
     }
     if (obj is LineObject) {
+      final p1 = applyShearDelta(Point(obj.x1, obj.y1), anchor, kDelta);
+      final p2 = applyShearDelta(Point(obj.x2, obj.y2), anchor, kDelta);
+      return obj.copyWith(x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y);
+    }
+    if (obj is ConnectorObject) {
       final p1 = applyShearDelta(Point(obj.x1, obj.y1), anchor, kDelta);
       final p2 = applyShearDelta(Point(obj.x2, obj.y2), anchor, kDelta);
       return obj.copyWith(x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y);
@@ -379,6 +412,7 @@ class StudioController extends ChangeNotifier {
   Future<void> init() async {
     projects = await _store.loadSavedProjects();
     settings = await _settingsStore.loadSettings();
+    gridSize = settings.gridSize;
     settingsNotifier.value = settings;
     doc = projects.isNotEmpty ? projects.first.doc : createBlankDocument();
     activeLayerId = doc.layers.isNotEmpty ? doc.layers.last.id : '';
@@ -388,9 +422,19 @@ class StudioController extends ChangeNotifier {
 
   Future<void> updateSettings(AppSettings next) async {
     settings = next;
+    gridSize = next.gridSize;
     settingsNotifier.value = next;
     notifyListeners();
     await _settingsStore.persistSettings(settings);
+  }
+
+  Future<void> setGridSize(double size) => updateSettings(
+        settings.copyWith(gridSize: normalizeGridSize(size)),
+      );
+
+  Future<void> resetAllSettings() async {
+    await updateSettings(const AppSettings());
+    showToast('Settings reset to defaults');
   }
 
   Future<void> setDefaultUnit(LengthUnit? unit) => updateSettings(
@@ -417,6 +461,36 @@ class StudioController extends ChangeNotifier {
         accentColor: normalized,
         clearAccentColor: normalized == null,
       ),
+    );
+  }
+
+  Future<void> setVisualEffects(bool enabled) =>
+      updateSettings(settings.copyWith(visualEffects: enabled));
+
+  Future<void> setToolbarItems(Iterable<String> ids) => updateSettings(
+        settings.copyWith(toolbarItems: normalizeToolbarItemIds(ids)),
+      );
+
+  Future<void> setToolbarItemVisible(String id, bool visible) {
+    if (!allToolbarItemIds.contains(id)) return Future<void>.value();
+    final enabled = settings.visibleToolbarItems.toSet();
+    if (visible) {
+      enabled.add(id);
+    } else {
+      enabled.remove(id);
+    }
+    return setToolbarItems(enabled);
+  }
+
+  Future<void> selectAllToolbarItems() => setToolbarItems(allToolbarItemIds);
+
+  Future<void> clearAllToolbarItems() => setToolbarItems(const <String>[]);
+
+  void resetSelectedPerspective() {
+    final obj = selectedObject;
+    if (obj == null || obj.style.perspectiveCorners == null) return;
+    commitObjectChange(
+      obj.copyBase(style: obj.style.copyWith(clearPerspective: true)),
     );
   }
 
@@ -1793,6 +1867,80 @@ class StudioController extends ChangeNotifier {
     notifyListeners();
   }
 
+  ButtonObject insertButton({
+    String? label,
+    double? x,
+    double? y,
+    double? width,
+    double? height,
+  }) {
+    final artboard = doc.artboard;
+    final w = (width ?? math.min(180.0, artboard.width * 0.6))
+        .clamp(40.0, artboard.width)
+        .toDouble();
+    final h = (height ?? math.min(64.0, artboard.height * 0.4))
+        .clamp(24.0, artboard.height)
+        .toDouble();
+    final cx = x ?? artboard.width / 2;
+    final cy = y ?? artboard.height / 2;
+    final text = label?.trim();
+    final button = createButtonObject(
+      id: uid('button'),
+      layerId: activeLayerId,
+      x: cx - w / 2,
+      y: cy - h / 2,
+      width: w,
+      height: h,
+      content: text == null || text.isEmpty ? 'Button' : text,
+    );
+    addObject(button);
+    return button;
+  }
+
+  ConnectorObject insertConnector({
+    ConnectorRoute route = ConnectorRoute.straight,
+    ConnectorDirection direction = ConnectorDirection.end,
+    ConnectorTip tip = ConnectorTip.arrow,
+    double? x1,
+    double? y1,
+    double? x2,
+    double? y2,
+    double tipSize = 16,
+    double cornerRadius = 18,
+  }) {
+    final artboard = doc.artboard;
+    final span = (math.min(240.0, artboard.width * 0.55))
+        .clamp(40.0, artboard.width)
+        .toDouble();
+    final cx = artboard.width / 2;
+    final cy = artboard.height / 2;
+    final baseStyle = activeStyle;
+    final connector = createConnectorObject(
+      id: uid('connector'),
+      layerId: activeLayerId,
+      x1: x1 ?? cx - span / 2,
+      y1: y1 ?? cy,
+      x2: x2 ?? cx + span / 2,
+      y2: y2 ?? cy,
+      route: route,
+      direction: direction,
+      tip: tip,
+      tipSize: tipSize,
+      cornerRadius: cornerRadius,
+      style: baseStyle.copyWith(
+        fillEnabled: false,
+        fillOpacity: 0,
+        strokeEnabled: true,
+        strokeWidth: math.max(1, baseStyle.strokeWidth),
+        opacity: 1,
+        blendMode: BlendModeType.normal,
+        effects: const [],
+      ),
+    );
+    addObject(connector);
+    return connector;
+  }
+
   void addObjects(List<VectorObject> objects, {String? groupName, bool select = true}) {
     if (objects.isEmpty) return;
     if (objects.length == 1) {
@@ -2591,6 +2739,12 @@ class StudioController extends ChangeNotifier {
     final obj = doc.objects.where((o) => o.id == id).firstOrNull;
     if (obj is TextObject) {
       final next = syncTextObjectDimensions(obj.copyWith(content: content));
+      final updated = doc.copyWith(
+        objects: doc.objects.map((o) => o.id == id ? next : o).toList(),
+      );
+      _setDoc(updated, recordHistory: false);
+    } else if (obj is ButtonObject) {
+      final next = obj.copyWith(content: content);
       final updated = doc.copyWith(
         objects: doc.objects.map((o) => o.id == id ? next : o).toList(),
       );

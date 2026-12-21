@@ -205,6 +205,12 @@ enum TextFontStyle { normal, italic }
 
 enum ImageFitMode { cover, contain, fill }
 
+enum ConnectorRoute { straight, elbow, curved }
+
+enum ConnectorDirection { end, start, both, none }
+
+enum ConnectorTip { arrow, triangle, circle, diamond, none }
+
 enum BrushType {
   ink,
   marker,
@@ -220,6 +226,7 @@ enum BrushType {
 enum ToolId {
   select,
   node,
+  perspective,
   pen,
   pencil,
   brush,
@@ -447,6 +454,7 @@ class ObjectStyle {
     this.shadowOffsetX = 4,
     this.shadowOffsetY = 6,
     this.effects = const [],
+    this.perspectiveCorners,
   });
 
   final bool fillEnabled;
@@ -476,6 +484,11 @@ class ObjectStyle {
   final double shadowOffsetX;
   final double shadowOffsetY;
   final List<ObjectEffect> effects;
+
+  /// Optional four absolute artboard points (top-left, top-right, bottom-right,
+  /// bottom-left order) that warp the object's unwarped bounds into a
+  /// perspective quad.
+  final List<Point>? perspectiveCorners;
 
   ObjectStyle copyWith({
     bool? fillEnabled,
@@ -507,6 +520,8 @@ class ObjectStyle {
     double? shadowOffsetX,
     double? shadowOffsetY,
     List<ObjectEffect>? effects,
+    List<Point>? perspectiveCorners,
+    bool clearPerspective = false,
   }) =>
       ObjectStyle(
         fillEnabled: fillEnabled ?? this.fillEnabled,
@@ -540,6 +555,9 @@ class ObjectStyle {
         shadowOffsetX: shadowOffsetX ?? this.shadowOffsetX,
         shadowOffsetY: shadowOffsetY ?? this.shadowOffsetY,
         effects: effects ?? this.effects,
+        perspectiveCorners: clearPerspective
+            ? null
+            : (perspectiveCorners ?? this.perspectiveCorners),
       );
 
   Map<String, dynamic> toJson() => {
@@ -573,12 +591,36 @@ class ObjectStyle {
         'shadowOffsetY': shadowOffsetY,
         if (effects.isNotEmpty)
           'effects': effects.map((e) => e.toJson()).toList(),
+        if (perspectiveCorners != null && perspectiveCorners!.length == 4)
+          'perspectiveCorners': perspectiveCorners!.map((p) => p.toJson()).toList(),
       };
 
   factory ObjectStyle.fromJson(Map<String, dynamic> json) {
     final parsedEffects = ((json['effects'] as List?) ?? const [])
         .map((e) => ObjectEffect.fromJson(Map<String, dynamic>.from(e)))
         .toList();
+    final rawPerspective = json['perspectiveCorners'];
+    List<Point>? perspectiveCorners;
+    if (rawPerspective is List && rawPerspective.length == 4) {
+      final parsed = <Point>[];
+      for (final entry in rawPerspective) {
+        if (entry is! Map) {
+          parsed.clear();
+          break;
+        }
+        final x = entry['x'];
+        final y = entry['y'];
+        if (x is! num || y is! num || !x.isFinite || !y.isFinite) {
+          parsed.clear();
+          break;
+        }
+        parsed.add(Point(
+          x.toDouble().clamp(-1000000, 1000000).toDouble(),
+          y.toDouble().clamp(-1000000, 1000000).toDouble(),
+        ));
+      }
+      if (parsed.length == 4) perspectiveCorners = parsed;
+    }
     final legacyShadowEnabled = json['shadowEnabled'] as bool? ?? false;
     if (parsedEffects.isEmpty && legacyShadowEnabled) {
       parsedEffects.add(ObjectEffect(
@@ -637,6 +679,7 @@ class ObjectStyle {
         shadowOffsetX: (json['shadowOffsetX'] as num?)?.toDouble() ?? 4,
         shadowOffsetY: (json['shadowOffsetY'] as num?)?.toDouble() ?? 6,
         effects: parsedEffects,
+        perspectiveCorners: perspectiveCorners,
       );
   }
 }
@@ -703,6 +746,10 @@ abstract class VectorObject {
         return LineObject.fromJson(json);
       case 'text':
         return TextObject.fromJson(json);
+      case 'button':
+        return ButtonObject.fromJson(json);
+      case 'connector':
+        return ConnectorObject.fromJson(json);
       case 'image':
         return ImageObject.fromJson(json);
       case 'group':
@@ -1713,6 +1760,364 @@ class TextObject extends VectorObject {
         flipY: json['flipY'] as bool? ?? false,
         followPathId: sanitizeOptionalId(json['followPathId'] as String?),
         followPathOffset: (json['followPathOffset'] as num?)?.toDouble() ?? 0,
+      );
+}
+
+class ButtonObject extends VectorObject {
+  const ButtonObject({
+    required super.id,
+    required super.name,
+    required super.layerId,
+    required super.visible,
+    required super.locked,
+    super.clipParentId,
+    super.groupParentId,
+    required super.style,
+    required this.x,
+    required this.y,
+    required this.width,
+    required this.height,
+    this.rotation = 0,
+    this.shear = 0,
+    this.flipX = false,
+    this.flipY = false,
+    this.content = 'Button',
+    this.fontFamily = '"Plus Jakarta Sans", sans-serif',
+    this.fontSize = 18,
+    this.fontWeight = '600',
+    this.fontStyle = TextFontStyle.normal,
+    this.textAlign = TextAlignType.center,
+    this.lineHeight = 1.2,
+    this.letterSpacing = 0,
+    this.padding = 20,
+    this.cornerRadius = 12,
+    this.textColor = '#FFFFFF',
+  });
+
+  final double x;
+  final double y;
+  final double width;
+  final double height;
+  final double rotation;
+  final double shear;
+  final bool flipX;
+  final bool flipY;
+  final String content;
+  final String fontFamily;
+  final double fontSize;
+  final String fontWeight;
+  final TextFontStyle fontStyle;
+  final TextAlignType textAlign;
+  final double lineHeight;
+  final double letterSpacing;
+  final double padding;
+  final double cornerRadius;
+  final String textColor;
+
+  @override
+  String get type => 'button';
+
+  @override
+  ButtonObject copyBase({
+    String? id,
+    String? name,
+    String? layerId,
+    bool? visible,
+    bool? locked,
+    String? clipParentId,
+    String? groupParentId,
+    bool clearClipParent = false,
+    bool clearGroupParent = false,
+    ObjectStyle? style,
+  }) =>
+      copyWith(
+        id: id,
+        name: name,
+        layerId: layerId,
+        visible: visible,
+        locked: locked,
+        clipParentId: clipParentId,
+        groupParentId: groupParentId,
+        clearClipParent: clearClipParent,
+        clearGroupParent: clearGroupParent,
+        style: style,
+      );
+
+  ButtonObject copyWith({
+    String? id,
+    String? name,
+    String? layerId,
+    bool? visible,
+    bool? locked,
+    String? clipParentId,
+    String? groupParentId,
+    bool clearClipParent = false,
+    bool clearGroupParent = false,
+    ObjectStyle? style,
+    double? x,
+    double? y,
+    double? width,
+    double? height,
+    double? rotation,
+    double? shear,
+    bool? flipX,
+    bool? flipY,
+    String? content,
+    String? fontFamily,
+    double? fontSize,
+    String? fontWeight,
+    TextFontStyle? fontStyle,
+    TextAlignType? textAlign,
+    double? lineHeight,
+    double? letterSpacing,
+    double? padding,
+    double? cornerRadius,
+    String? textColor,
+  }) =>
+      ButtonObject(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        layerId: layerId ?? this.layerId,
+        visible: visible ?? this.visible,
+        locked: locked ?? this.locked,
+        clipParentId:
+            clearClipParent ? null : (clipParentId ?? this.clipParentId),
+        groupParentId:
+            clearGroupParent ? null : (groupParentId ?? this.groupParentId),
+        style: style ?? this.style,
+        x: x ?? this.x,
+        y: y ?? this.y,
+        width: width ?? this.width,
+        height: height ?? this.height,
+        rotation: rotation ?? this.rotation,
+        shear: shear ?? this.shear,
+        flipX: flipX ?? this.flipX,
+        flipY: flipY ?? this.flipY,
+        content: content ?? this.content,
+        fontFamily: fontFamily ?? this.fontFamily,
+        fontSize: fontSize ?? this.fontSize,
+        fontWeight: fontWeight ?? this.fontWeight,
+        fontStyle: fontStyle ?? this.fontStyle,
+        textAlign: textAlign ?? this.textAlign,
+        lineHeight: lineHeight ?? this.lineHeight,
+        letterSpacing: letterSpacing ?? this.letterSpacing,
+        padding: padding ?? this.padding,
+        cornerRadius: cornerRadius ?? this.cornerRadius,
+        textColor: textColor ?? this.textColor,
+      );
+
+  @override
+  Map<String, dynamic> toJson() => {
+        ...baseJson(),
+        'x': x,
+        'y': y,
+        'width': width,
+        'height': height,
+        'rotation': rotation,
+        'shear': shear,
+        if (flipX) 'flipX': flipX,
+        if (flipY) 'flipY': flipY,
+        'content': content,
+        'fontFamily': fontFamily,
+        'fontSize': fontSize,
+        'fontWeight': fontWeight,
+        'fontStyle': fontStyle.name,
+        'textAlign': textAlign.name,
+        'lineHeight': lineHeight,
+        'letterSpacing': letterSpacing,
+        'padding': padding,
+        'cornerRadius': cornerRadius,
+        'textColor': textColor,
+      };
+
+  factory ButtonObject.fromJson(Map<String, dynamic> json) => ButtonObject(
+        id: sanitizeExportId(json['id'] as String? ?? ''),
+        name: json['name'] as String? ?? 'Button',
+        layerId: sanitizeExportId(json['layerId'] as String? ?? ''),
+        visible: json['visible'] as bool? ?? true,
+        locked: json['locked'] as bool? ?? false,
+        clipParentId: sanitizeOptionalId(json['clipParentId'] as String?),
+        groupParentId: sanitizeOptionalId(json['groupParentId'] as String?),
+        style: ObjectStyle.fromJson(
+          Map<String, dynamic>.from(json['style'] ?? const {}),
+        ),
+        x: (json['x'] as num?)?.toDouble() ?? 0,
+        y: (json['y'] as num?)?.toDouble() ?? 0,
+        width: (json['width'] as num?)?.toDouble() ?? 180,
+        height: (json['height'] as num?)?.toDouble() ?? 64,
+        rotation: (json['rotation'] as num?)?.toDouble() ?? 0,
+        shear: (json['shear'] as num?)?.toDouble() ?? 0,
+        flipX: json['flipX'] as bool? ?? false,
+        flipY: json['flipY'] as bool? ?? false,
+        content: json['content'] as String? ?? 'Button',
+        fontFamily: sanitizeFontFamily(json['fontFamily'] as String?),
+        fontSize: (json['fontSize'] as num?)?.toDouble() ?? 18,
+        fontWeight: sanitizeFontWeight(json['fontWeight'] as String?),
+        fontStyle: json['fontStyle'] == 'italic'
+            ? TextFontStyle.italic
+            : TextFontStyle.normal,
+        textAlign: TextAlignType.values.firstWhere(
+          (a) => a.name == json['textAlign'],
+          orElse: () => TextAlignType.center,
+        ),
+        lineHeight: (json['lineHeight'] as num?)?.toDouble() ?? 1.2,
+        letterSpacing: (json['letterSpacing'] as num?)?.toDouble() ?? 0,
+        padding: (json['padding'] as num?)?.toDouble() ?? 20,
+        cornerRadius: (json['cornerRadius'] as num?)?.toDouble() ?? 12,
+        textColor: sanitizeColor(
+          json['textColor'] as String?,
+          fallback: '#FFFFFF',
+        ),
+      );
+}
+
+class ConnectorObject extends VectorObject {
+  const ConnectorObject({
+    required super.id,
+    required super.name,
+    required super.layerId,
+    required super.visible,
+    required super.locked,
+    super.clipParentId,
+    super.groupParentId,
+    required super.style,
+    required this.x1,
+    required this.y1,
+    required this.x2,
+    required this.y2,
+    this.route = ConnectorRoute.straight,
+    this.direction = ConnectorDirection.end,
+    this.tip = ConnectorTip.arrow,
+    this.tipSize = 16,
+    this.cornerRadius = 18,
+  });
+
+  final double x1;
+  final double y1;
+  final double x2;
+  final double y2;
+  final ConnectorRoute route;
+  final ConnectorDirection direction;
+  final ConnectorTip tip;
+  final double tipSize;
+  final double cornerRadius;
+
+  @override
+  String get type => 'connector';
+
+  @override
+  ConnectorObject copyBase({
+    String? id,
+    String? name,
+    String? layerId,
+    bool? visible,
+    bool? locked,
+    String? clipParentId,
+    String? groupParentId,
+    bool clearClipParent = false,
+    bool clearGroupParent = false,
+    ObjectStyle? style,
+  }) =>
+      copyWith(
+        id: id,
+        name: name,
+        layerId: layerId,
+        visible: visible,
+        locked: locked,
+        clipParentId: clipParentId,
+        groupParentId: groupParentId,
+        clearClipParent: clearClipParent,
+        clearGroupParent: clearGroupParent,
+        style: style,
+      );
+
+  ConnectorObject copyWith({
+    String? id,
+    String? name,
+    String? layerId,
+    bool? visible,
+    bool? locked,
+    String? clipParentId,
+    String? groupParentId,
+    bool clearClipParent = false,
+    bool clearGroupParent = false,
+    ObjectStyle? style,
+    double? x1,
+    double? y1,
+    double? x2,
+    double? y2,
+    ConnectorRoute? route,
+    ConnectorDirection? direction,
+    ConnectorTip? tip,
+    double? tipSize,
+    double? cornerRadius,
+  }) =>
+      ConnectorObject(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        layerId: layerId ?? this.layerId,
+        visible: visible ?? this.visible,
+        locked: locked ?? this.locked,
+        clipParentId:
+            clearClipParent ? null : (clipParentId ?? this.clipParentId),
+        groupParentId:
+            clearGroupParent ? null : (groupParentId ?? this.groupParentId),
+        style: style ?? this.style,
+        x1: x1 ?? this.x1,
+        y1: y1 ?? this.y1,
+        x2: x2 ?? this.x2,
+        y2: y2 ?? this.y2,
+        route: route ?? this.route,
+        direction: direction ?? this.direction,
+        tip: tip ?? this.tip,
+        tipSize: tipSize ?? this.tipSize,
+        cornerRadius: cornerRadius ?? this.cornerRadius,
+      );
+
+  @override
+  Map<String, dynamic> toJson() => {
+        ...baseJson(),
+        'x1': x1,
+        'y1': y1,
+        'x2': x2,
+        'y2': y2,
+        'route': route.name,
+        'direction': direction.name,
+        'tip': tip.name,
+        'tipSize': tipSize,
+        'cornerRadius': cornerRadius,
+      };
+
+  factory ConnectorObject.fromJson(Map<String, dynamic> json) =>
+      ConnectorObject(
+        id: sanitizeExportId(json['id'] as String? ?? ''),
+        name: json['name'] as String? ?? 'Connector Arrow',
+        layerId: sanitizeExportId(json['layerId'] as String? ?? ''),
+        visible: json['visible'] as bool? ?? true,
+        locked: json['locked'] as bool? ?? false,
+        clipParentId: sanitizeOptionalId(json['clipParentId'] as String?),
+        groupParentId: sanitizeOptionalId(json['groupParentId'] as String?),
+        style: ObjectStyle.fromJson(
+          Map<String, dynamic>.from(json['style'] ?? const {}),
+        ),
+        x1: (json['x1'] as num?)?.toDouble() ?? 0,
+        y1: (json['y1'] as num?)?.toDouble() ?? 0,
+        x2: (json['x2'] as num?)?.toDouble() ?? 100,
+        y2: (json['y2'] as num?)?.toDouble() ?? 0,
+        route: ConnectorRoute.values.firstWhere(
+          (r) => r.name == json['route'],
+          orElse: () => ConnectorRoute.straight,
+        ),
+        direction: ConnectorDirection.values.firstWhere(
+          (d) => d.name == json['direction'],
+          orElse: () => ConnectorDirection.end,
+        ),
+        tip: ConnectorTip.values.firstWhere(
+          (t) => t.name == json['tip'],
+          orElse: () => ConnectorTip.arrow,
+        ),
+        tipSize: (json['tipSize'] as num?)?.toDouble() ?? 16,
+        cornerRadius: (json['cornerRadius'] as num?)?.toDouble() ?? 18,
       );
 }
 

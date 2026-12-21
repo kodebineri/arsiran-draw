@@ -29,8 +29,10 @@ enum _DragKind {
   pan,
   move,
   transform,
+  perspective,
   node,
   handle,
+  connectorEnd,
   penPull,
   drawShape,
   drawText,
@@ -80,6 +82,8 @@ class _StudioCanvasState extends State<StudioCanvas> {
   String? _activeObjId;
   String? _activeNodeId;
   bool _handleIn = false;
+  bool _connectorStart = false;
+  int? _activeCornerIndex;
   bool _moved = false;
   bool _suppressPointerUntilAllUp = false;
   bool _dragLongPressMenu = false;
@@ -163,8 +167,10 @@ class _StudioCanvasState extends State<StudioCanvas> {
     final drag = _dragKind;
     final keepDrag = drag == _DragKind.move ||
         drag == _DragKind.transform ||
+        drag == _DragKind.perspective ||
         drag == _DragKind.node ||
-        drag == _DragKind.handle;
+        drag == _DragKind.handle ||
+        drag == _DragKind.connectorEnd;
     if (drag == _DragKind.penPull) {
       c.undoPenPoint();
     }
@@ -525,6 +531,7 @@ class _StudioCanvasState extends State<StudioCanvas> {
     final stylusOnly = c.stylusOnlyDraw &&
         tool != ToolId.select &&
         tool != ToolId.node &&
+        tool != ToolId.perspective &&
         tool != ToolId.pan &&
         tool != ToolId.eyedropper &&
         tool != ToolId.fill;
@@ -541,6 +548,22 @@ class _StudioCanvasState extends State<StudioCanvas> {
     }
 
     if (tool == ToolId.select) {
+      final selected = c.selectedObjects;
+      if (selected.length == 1 && selected.first is ConnectorObject) {
+        final conn = selected.first as ConnectorObject;
+        if (!conn.locked) {
+          final tol = 14 / c.viewport.zoom;
+          final dStart = dist(Point(conn.x1, conn.y1), world);
+          final dEnd = dist(Point(conn.x2, conn.y2), world);
+          if (dStart <= tol || dEnd <= tol) {
+            _connectorStart = dStart <= dEnd;
+            _initialObjects = [conn];
+            _dragKind = _DragKind.connectorEnd;
+            setState(() {});
+            return;
+          }
+        }
+      }
       final transformHandle = _hitHandle(world);
       if (transformHandle != null) {
         final selected = c.selectedObjects;
@@ -570,6 +593,43 @@ class _StudioCanvasState extends State<StudioCanvas> {
       if (c.selectedObjectIds.isNotEmpty) c.clearSelection();
       _dragKind = _DragKind.marquee;
       _marquee = Rect.fromPoints(_worldToScreen(world), _worldToScreen(world));
+      setState(() {});
+      return;
+    }
+
+    if (tool == ToolId.perspective) {
+      final selected = c.selectedObjects;
+      final selectedObj = selected.length == 1 ? selected.first : null;
+      if (selectedObj != null &&
+          selectedObj is! GroupObject &&
+          !selectedObj.locked) {
+        final quad = perspectiveQuadFor(selectedObj);
+        final tol = 14 / c.viewport.zoom;
+        var bestIndex = -1;
+        var bestDist = tol;
+        for (var i = 0; i < quad.length; i++) {
+          final d = dist(quad[i], world);
+          if (d <= bestDist) {
+            bestDist = d;
+            bestIndex = i;
+          }
+        }
+        if (bestIndex >= 0) {
+          _activeObjId = selectedObj.id;
+          _activeCornerIndex = bestIndex;
+          _initialObjects = [selectedObj];
+          _dragKind = _DragKind.perspective;
+          setState(() {});
+          return;
+        }
+      }
+      final hit = _findObjectAt(world);
+      if (hit != null && hit is! GroupObject && !hit.locked) {
+        c.selectObjects([hit.id]);
+      } else if (c.selectedObjectIds.isNotEmpty) {
+        c.clearSelection();
+      }
+      _dragKind = _DragKind.none;
       setState(() {});
       return;
     }
@@ -756,8 +816,10 @@ class _StudioCanvasState extends State<StudioCanvas> {
     if (restore && _initialObjects.isNotEmpty) {
       if (_dragKind == _DragKind.move ||
           _dragKind == _DragKind.transform ||
+          _dragKind == _DragKind.perspective ||
           _dragKind == _DragKind.node ||
-          _dragKind == _DragKind.handle) {
+          _dragKind == _DragKind.handle ||
+          _dragKind == _DragKind.connectorEnd) {
         c.previewObjects(_initialObjects);
         c.finishHistoryBatch();
       }
@@ -770,6 +832,8 @@ class _StudioCanvasState extends State<StudioCanvas> {
     _activePointer = null;
     _activeObjId = null;
     _activeNodeId = null;
+    _activeCornerIndex = null;
+    _connectorStart = false;
     _guidePreview = null;
     _draggingGuideId = null;
     if (mounted) setState(() {});
@@ -1005,6 +1069,38 @@ class _StudioCanvasState extends State<StudioCanvas> {
       return;
     }
 
+    if (_dragKind == _DragKind.perspective) {
+      final initial = _initialObjects.firstOrNull;
+      final cornerIndex = _activeCornerIndex;
+      if (initial == null || cornerIndex == null) return;
+      _moved = true;
+      final target = _snapPoint(world, excludeIds: {initial.id});
+      final corners = List<Point>.from(perspectiveQuadFor(initial));
+      if (cornerIndex < 0 || cornerIndex >= corners.length) return;
+      corners[cornerIndex] = target;
+      c.previewObject(
+        initial.copyBase(
+          style: initial.style.copyWith(perspectiveCorners: corners),
+        ),
+      );
+      setState(() {});
+      return;
+    }
+
+    if (_dragKind == _DragKind.connectorEnd) {
+      final initial = _initialObjects.firstOrNull;
+      if (initial is! ConnectorObject) return;
+      _moved = true;
+      final target = _snapPoint(world, excludeIds: {initial.id});
+      c.previewObject(
+        _connectorStart
+            ? initial.copyWith(x1: target.x, y1: target.y)
+            : initial.copyWith(x2: target.x, y2: target.y),
+      );
+      setState(() {});
+      return;
+    }
+
     if (_dragKind == _DragKind.node) {
       final initial = _initialObjects.firstOrNull;
       if (initial is! PathObject || _activeNodeId == null) return;
@@ -1159,7 +1255,10 @@ class _StudioCanvasState extends State<StudioCanvas> {
       }
     } else if (drag == _DragKind.move || drag == _DragKind.transform) {
       if (moved) c.finishHistoryBatch();
-    } else if (drag == _DragKind.node || drag == _DragKind.handle) {
+    } else if (drag == _DragKind.node ||
+        drag == _DragKind.handle ||
+        drag == _DragKind.perspective ||
+        drag == _DragKind.connectorEnd) {
       if (moved) c.finishHistoryBatch();
     } else if (drag == _DragKind.drawShape) {
       final preview = _shapePreview;
@@ -1306,6 +1405,8 @@ class _StudioCanvasState extends State<StudioCanvas> {
     _initialObjects = [];
     _activeObjId = null;
     _activeNodeId = null;
+    _activeCornerIndex = null;
+    _connectorStart = false;
 
     // Double-tap detection.
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -1333,6 +1434,9 @@ class _StudioCanvasState extends State<StudioCanvas> {
       if (hit is TextObject) {
         c.selectObjects([hit.id]);
         _openTextEditor(hit);
+      } else if (hit is ButtonObject) {
+        c.selectObjects([hit.id]);
+        editButtonLabelDialog(context, c, hit);
       }
     } else if (tool == ToolId.node) {
       var obj = c.selectedObject;
@@ -1951,12 +2055,18 @@ class _CanvasPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.25 * invZ
         ..color = KromiaPalette.adapt(Color(0xFF4F7DF3));
-      canvas.drawRect(
-        Rect.fromLTWH(bounds.x, bounds.y, bounds.width, bounds.height),
-        outline,
-      );
+      if (controller.activeTool != ToolId.perspective) {
+        canvas.drawRect(
+          Rect.fromLTWH(bounds.x, bounds.y, bounds.width, bounds.height),
+          outline,
+        );
+      }
 
-      if (controller.activeTool == ToolId.select) {
+      final selectedConnector = controller.selectedObjects.length == 1 &&
+              controller.selectedObjects.first is ConnectorObject
+          ? controller.selectedObjects.first as ConnectorObject
+          : null;
+      if (controller.activeTool == ToolId.select && selectedConnector == null) {
         final handleSize = 9 * invZ;
         final hs = handleSize / 2;
         final handles = <(Point, _HandleType)>[
@@ -1994,6 +2104,52 @@ class _CanvasPainter extends CustomPainter {
           5 * invZ,
           Paint()..color = KromiaPalette.adapt(Color(0xFF4F7DF3)),
         );
+      }
+      if (controller.activeTool == ToolId.select && selectedConnector != null) {
+        final endpointFill = Paint()..color = KromiaPalette.onAccent;
+        final endpointStroke = Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2 * invZ
+          ..color = KromiaPalette.adapt(Color(0xFF4F7DF3));
+        final endpointDot = Paint()
+          ..color = KromiaPalette.adapt(Color(0xFF4F7DF3));
+        for (final point in [
+          Point(selectedConnector.x1, selectedConnector.y1),
+          Point(selectedConnector.x2, selectedConnector.y2),
+        ]) {
+          final center = Offset(point.x, point.y);
+          canvas.drawCircle(center, 6 * invZ, endpointFill);
+          canvas.drawCircle(center, 6 * invZ, endpointStroke);
+          canvas.drawCircle(center, 2 * invZ, endpointDot);
+        }
+      }
+      if (controller.activeTool == ToolId.perspective &&
+          controller.selectedObjects.length == 1 &&
+          controller.selectedObjects.first is! GroupObject) {
+        final perspectiveObj = controller.selectedObjects.first;
+        final quad = perspectiveQuadFor(perspectiveObj);
+        final accent = KromiaPalette.adapt(Color(0xFF4F7DF3));
+        final edgePaint = Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5 * invZ
+          ..color = accent;
+        for (var i = 0; i < quad.length; i++) {
+          final a = quad[i];
+          final b = quad[(i + 1) % quad.length];
+          canvas.drawLine(Offset(a.x, a.y), Offset(b.x, b.y), edgePaint);
+        }
+        final fillPaint = Paint()..color = KromiaPalette.onAccent;
+        final strokePaint = Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2 * invZ
+          ..color = accent;
+        final dotPaint = Paint()..color = accent;
+        for (final point in quad) {
+          final center = Offset(point.x, point.y);
+          canvas.drawCircle(center, 6.5 * invZ, fillPaint);
+          canvas.drawCircle(center, 6.5 * invZ, strokePaint);
+          canvas.drawCircle(center, 2 * invZ, dotPaint);
+        }
       }
     }
 

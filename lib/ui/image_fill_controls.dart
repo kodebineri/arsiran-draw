@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app_palette.dart';
 import 'slider_batch_scope.dart';
 
+import '../core/units.dart';
 import '../models/vector.dart';
 import '../state/studio_controller.dart';
 
@@ -44,6 +45,9 @@ class ImageFillControls extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = controller;
     final style = c.activeStyle;
+    final rotationUnit = c.doc.artboard.rotationUnit;
+    String formatAngle(double degrees) =>
+        formatAngleInUnit(degrees, rotationUnit);
     final src = style.fillImageSrc;
     final hasImage = src != null && src.isNotEmpty;
     final selectedIsImage = c.selectedObject is ImageObject;
@@ -153,8 +157,10 @@ class ImageFillControls extends StatelessWidget {
             value: style.fillImageRotation.clamp(0.0, 360.0),
             min: 0,
             max: 360,
-            display: '${style.fillImageRotation.round()}°',
-            displayBuilder: (v) => '${v.round()}°',
+            display: formatAngle(style.fillImageRotation),
+            displayBuilder: formatAngle,
+            parseInput: (raw) =>
+                parseAngleInput(raw, defaultUnit: rotationUnit),
             onChanged: (v) => c.updateActiveStyle(fillImageRotation: v),
           ),
         ] else ...[
@@ -293,6 +299,7 @@ class _FillSlider extends StatefulWidget {
     required this.display,
     required this.onChanged,
     this.displayBuilder,
+    this.parseInput,
   });
 
   final Key sliderKey;
@@ -302,6 +309,7 @@ class _FillSlider extends StatefulWidget {
   final double max;
   final String display;
   final String Function(double value)? displayBuilder;
+  final double? Function(String raw)? parseInput;
   final ValueChanged<double> onChanged;
 
   @override
@@ -318,6 +326,26 @@ class _FillSliderState extends State<_FillSlider> {
     } else {
       setState(() => _preview = value);
     }
+  }
+
+  double? _parseFillDisplayInput(String raw, String display) {
+    var text = raw.trim();
+    if (text.isEmpty) return null;
+    final suffixMatch = RegExp(r'[a-zA-Z%°]+\s*$').firstMatch(display.trim());
+    final suffix = suffixMatch?.group(0)?.trim() ?? '';
+    if (suffix == '%' || text.endsWith('%')) {
+      if (text.endsWith('%')) {
+        text = text.substring(0, text.length - 1).trim();
+      }
+      final parsed = double.tryParse(text);
+      return parsed == null || !parsed.isFinite ? null : parsed / 100;
+    }
+    if (suffix.isNotEmpty &&
+        text.toLowerCase().endsWith(suffix.toLowerCase())) {
+      text = text.substring(0, text.length - suffix.length).trim();
+    }
+    final parsed = double.tryParse(text);
+    return parsed == null || !parsed.isFinite ? null : parsed;
   }
 
   String _displayFor(double value) {
@@ -356,13 +384,22 @@ class _FillSliderState extends State<_FillSlider> {
                 ),
               ),
             ),
-            Text(
-              _displayFor(shownValue),
-              style: TextStyle(
+            EditableValueText(
+              display: _displayFor(shownValue),
+              displayKey: ValueKey('fill-slider-value-${widget.label}'),
+              textStyle: TextStyle(
                 fontSize: 11,
                 color: _fillSlate300,
                 fontFamily: 'JetBrains Mono',
               ),
+              onSubmitted: (raw) {
+                final parsed = widget.parseInput?.call(raw) ??
+                    _parseFillDisplayInput(raw, _displayFor(shownValue));
+                if (parsed == null || !parsed.isFinite) return;
+                widget.onChanged(
+                  parsed.clamp(widget.min, widget.max).toDouble(),
+                );
+              },
             ),
           ],
         ),

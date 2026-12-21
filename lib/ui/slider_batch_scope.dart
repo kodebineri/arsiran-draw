@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'app_palette.dart';
 
 /// Provides live-drag batching hooks to sliders without threading controller
 /// callbacks through every slider wrapper.
@@ -117,6 +118,120 @@ class _BatchedSliderState extends State<BatchedSlider> {
           widget.onDragValueChanged?.call(null);
         }
       },
+    );
+  }
+}
+
+/// A numeric readout next to a slider that can be tapped to type an exact
+/// value. The parent receives the raw submitted text so it can parse units.
+class EditableValueText extends StatefulWidget {
+  const EditableValueText({
+    super.key,
+    required this.display,
+    required this.onSubmitted,
+    this.displayKey,
+    this.inputKey,
+    this.textStyle,
+  });
+
+  final String display;
+  final ValueChanged<String> onSubmitted;
+  final Key? displayKey;
+  final Key? inputKey;
+  final TextStyle? textStyle;
+
+  @override
+  State<EditableValueText> createState() => _EditableValueTextState();
+}
+
+class _EditableValueTextState extends State<EditableValueText> {
+  final TextEditingController _controller = TextEditingController();
+  final FocusNode _focusNode = FocusNode();
+  bool _editing = false;
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _startEditing() {
+    _controller.text = widget.display;
+    _controller.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _controller.text.length,
+    );
+    setState(() => _editing = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _editing) _focusNode.requestFocus();
+    });
+  }
+
+  void _commit() {
+    if (!_editing) return;
+    final text = _controller.text.trim();
+    setState(() => _editing = false);
+    widget.onSubmitted(text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final baseStyle = widget.textStyle ??
+        TextStyle(
+          fontSize: 12,
+          color: KromiaPalette.primaryText,
+          fontFamily: 'JetBrains Mono',
+        );
+    if (_editing) {
+      return SizedBox(
+        width: 92,
+        height: 28,
+        child: TextField(
+          key: widget.inputKey ?? const ValueKey('slider-value-input'),
+          controller: _controller,
+          focusNode: _focusNode,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(
+            decimal: true,
+            signed: true,
+          ),
+          textInputAction: TextInputAction.done,
+          textAlign: TextAlign.right,
+          style: baseStyle,
+          decoration: InputDecoration(
+            isDense: true,
+            filled: true,
+            fillColor: KromiaPalette.adapt(const Color(0x40000000)),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 6,
+              vertical: 6,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(6),
+              borderSide: BorderSide(color: KromiaPalette.accent),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(6),
+              borderSide: BorderSide(color: KromiaPalette.accent, width: 1.5),
+            ),
+          ),
+          onSubmitted: (_) => _commit(),
+          onTapOutside: (_) => _commit(),
+        ),
+      );
+    }
+    return Tooltip(
+      message: 'Click to edit value',
+      child: InkWell(
+        key: widget.displayKey,
+        onTap: _startEditing,
+        borderRadius: BorderRadius.circular(6),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          child: Text(widget.display, style: baseStyle),
+        ),
+      ),
     );
   }
 }

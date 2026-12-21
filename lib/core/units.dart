@@ -108,6 +108,69 @@ double degreesFromAngle(double value, RotationUnit unit) {
   return value;
 }
 
+final RegExp _numericUnitPattern = RegExp(
+  r'^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*([a-zA-Z°]*)\s*$',
+);
+
+/// Parses a user-entered length (optionally with a `px`/`dp`/`cm`/`mm`/`in`
+/// suffix) into canonical pixels using [defaultUnit] when no suffix is given.
+double? parseLengthInput(
+  String raw, {
+  required LengthUnit defaultUnit,
+  double dpi = defaultDpi,
+}) {
+  final match = _numericUnitPattern.firstMatch(raw.trim());
+  if (match == null) return null;
+  final value = double.tryParse(match.group(1)!);
+  if (value == null || !value.isFinite) return null;
+  final suffix = (match.group(2) ?? '').toLowerCase();
+  LengthUnit? unit;
+  switch (suffix) {
+    case '':
+      break;
+    case 'px':
+      unit = LengthUnit.px;
+    case 'dp':
+      unit = LengthUnit.dp;
+    case 'cm':
+      unit = LengthUnit.cm;
+    case 'mm':
+      unit = LengthUnit.mm;
+    case 'in':
+    case 'inch':
+      unit = LengthUnit.inch;
+    default:
+      return null;
+  }
+  return pxFromUnit(value, unit ?? defaultUnit, dpi: dpi);
+}
+
+/// Parses a user-entered angle (optionally suffixed with `deg`, `°`, or
+/// `rad`) into canonical degrees using [defaultUnit] when no suffix is given.
+double? parseAngleInput(
+  String raw, {
+  required RotationUnit defaultUnit,
+}) {
+  final match = _numericUnitPattern.firstMatch(raw.trim());
+  if (match == null) return null;
+  final value = double.tryParse(match.group(1)!);
+  if (value == null || !value.isFinite) return null;
+  final suffix = (match.group(2) ?? '').toLowerCase();
+  RotationUnit? unit;
+  switch (suffix) {
+    case '':
+      break;
+    case 'deg':
+    case '°':
+      unit = RotationUnit.deg;
+    case 'rad':
+      unit = RotationUnit.rad;
+    default:
+      return null;
+  }
+  return degreesFromAngle(value, unit ?? defaultUnit);
+}
+
 double sanitizeDpi(double value) {
   if (!value.isFinite || value <= 0) return defaultDpi;
   return value.clamp(36, 2400).toDouble();
@@ -162,6 +225,32 @@ String formatDimensionValue(double value) {
     text = text.substring(0, text.length - 1);
   }
   return text;
+}
+
+/// Formats a pixel-space length in the document's chosen length unit, e.g.
+/// `10px`, `5.33dp`, `2.54cm`.
+String formatLengthInUnit(
+  double pixels,
+  LengthUnit unit, {
+  double dpi = defaultDpi,
+}) {
+  final value = unitFromPx(pixels, unit, dpi: dpi);
+  return '${formatDimensionValue(value)}${unit.label}';
+}
+
+/// Formats an angle stored in degrees in the document's chosen rotation unit,
+/// e.g. `45°` or `0.79rad`.
+String formatAngleInUnit(double degrees, RotationUnit unit) {
+  final value = angleFromDegrees(degrees, unit);
+  if (unit == RotationUnit.rad) {
+    var text = value.toStringAsFixed(4);
+    while (text.contains('.') &&
+        (text.endsWith('0') || text.endsWith('.'))) {
+      text = text.substring(0, text.length - 1);
+    }
+    return '$text${unit.suffix}';
+  }
+  return '${formatDimensionValue(value)}${unit.suffix}';
 }
 
 /// Rounds pixel dimensions for conversion/creation within artboard limits.

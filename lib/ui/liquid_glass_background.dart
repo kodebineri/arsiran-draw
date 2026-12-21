@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'app_palette.dart';
+import 'visual_effects.dart';
 
 /// Ambient aurora backdrop used by the Liquid Glass themes. Surfaces painted
 /// with translucent palette colors float above this gradient like frosted
@@ -54,6 +55,7 @@ class LiquidGlassBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final gpuEffects = KromiaVisualEffects.enabled;
     final customAccent = KromiaPalette.customAccent;
     final baseColors = customAccent == null
         ? (dark
@@ -172,8 +174,9 @@ class LiquidGlassBackground extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            for (final (alignment, color, opacity, size) in orbs)
-              Positioned.fill(
+            if (gpuEffects)
+              for (final (alignment, color, opacity, size) in orbs)
+                Positioned.fill(
                 child: IgnorePointer(
                   child: Center(
                     child: FractionallySizedBox(
@@ -201,15 +204,16 @@ class LiquidGlassBackground extends StatelessWidget {
                   ),
                 ),
               ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: overlayColors,
+            if (gpuEffects)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: overlayColors,
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ),

@@ -6,9 +6,11 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 import '../models/vector.dart';
+import 'connector.dart';
 import 'geometry.dart';
 import 'group_mask.dart';
 import 'ids.dart';
+import 'perspective.dart';
 import 'text_layout.dart';
 
 Color parseColor(String value, {Color fallback = const Color(0xFF4F7DF3)}) {
@@ -449,6 +451,42 @@ Path _pathObjectPath(PathObject obj) {
   return path;
 }
 
+Path _connectorPath(ConnectorObject obj) {
+  final layout = layoutConnector(obj);
+  final path = Path()..moveTo(layout.start.x, layout.start.y);
+  if (layout.route == ConnectorRoute.curved &&
+      layout.control1 != null &&
+      layout.control2 != null) {
+    path.cubicTo(
+      layout.control1!.x,
+      layout.control1!.y,
+      layout.control2!.x,
+      layout.control2!.y,
+      layout.end.x,
+      layout.end.y,
+    );
+  } else if (layout.route == ConnectorRoute.elbow &&
+      layout.corner != null) {
+    final corner = layout.corner!;
+    if (layout.cornerIn != null && layout.cornerOut != null) {
+      path
+        ..lineTo(layout.cornerIn!.x, layout.cornerIn!.y)
+        ..quadraticBezierTo(
+          corner.x,
+          corner.y,
+          layout.cornerOut!.x,
+          layout.cornerOut!.y,
+        );
+    } else {
+      path.lineTo(corner.x, corner.y);
+    }
+    path.lineTo(layout.end.x, layout.end.y);
+  } else {
+    path.lineTo(layout.end.x, layout.end.y);
+  }
+  return path;
+}
+
 Path _linePath(LineObject obj) {
   final path = Path()..moveTo(obj.x1, obj.y1)..lineTo(obj.x2, obj.y2);
   if (obj.style.strokeDash != StrokeDashType.solid) {
@@ -459,6 +497,30 @@ Path _linePath(LineObject obj) {
 
 Path buildObjectClipPath(VectorObject obj) {
   if (obj is RectObject) return _rectPath(obj);
+  if (obj is ButtonObject) {
+    final rect = Rect.fromLTWH(obj.x, obj.y, obj.width, obj.height);
+    final r = math
+        .min(obj.cornerRadius.abs(), math.min(obj.width.abs(), obj.height.abs()) / 2);
+    final path = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          rect,
+          Radius.circular(math.max(0, r)),
+        ),
+      );
+    if (obj.rotation != 0 || obj.flipX || obj.flipY || obj.shear != 0) {
+      final matrix = _objectMatrix(
+        obj.x + obj.width / 2,
+        obj.y + obj.height / 2,
+        rotation: obj.rotation,
+        shear: obj.shear,
+        flipX: obj.flipX,
+        flipY: obj.flipY,
+      );
+      return path.transform(matrix.storage);
+    }
+    return path;
+  }
   if (obj is EllipseObject) return _ellipsePath(obj);
   if (obj is PolygonObject) return _polygonPath(obj);
   if (obj is PathObject) return _pathObjectPath(obj);
@@ -487,6 +549,7 @@ Path buildObjectClipPath(VectorObject obj) {
 
 Path _textFollowPath(VectorObject target) {
   if (target is LineObject) return _linePath(target);
+  if (target is ConnectorObject) return _connectorPath(target);
   if (target is RectObject ||
       target is EllipseObject ||
       target is PolygonObject ||
@@ -984,6 +1047,143 @@ void _paintInnerEffect(
   canvas.restore();
 }
 
+void _paintButtonObject(Canvas canvas, ButtonObject obj) {
+  final rect = Rect.fromLTWH(obj.x, obj.y, obj.width, obj.height);
+  final radius = math.max(
+    0.0,
+    math.min(
+      obj.cornerRadius.abs(),
+      math.min(obj.width.abs(), obj.height.abs()) / 2,
+    ),
+  );
+  final rrect = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+  final cx = obj.x + obj.width / 2;
+  final cy = obj.y + obj.height / 2;
+
+  canvas.save();
+  if (obj.rotation != 0 || obj.flipX || obj.flipY || obj.shear != 0) {
+    final matrix = _objectMatrix(
+      cx,
+      cy,
+      rotation: obj.rotation,
+      shear: obj.shear,
+      flipX: obj.flipX,
+      flipY: obj.flipY,
+    );
+    canvas.transform(matrix.storage);
+  }
+
+  final style = obj.style;
+  if (style.fillEnabled) {
+    final fill = style.fillType == FillType.image
+        ? _imageFillPaint(style, rect) ??
+            (Paint()
+              ..color = colorWithOpacity(
+                parseColor(style.fillColor),
+                style.fillOpacity,
+              ))
+        : _fillPaint(style, rect);
+    canvas.drawRRect(rrect, fill);
+  }
+  if (style.strokeEnabled) {
+    final paint = _strokePaint(style);
+    final dash = dashPatternFor(style.strokeDash, style.strokeWidth);
+    if (dash != null) {
+      final path = Path()..addRRect(rrect);
+      _drawDashedPath(canvas, path, paint, dash);
+    } else {
+      canvas.drawRRect(rrect, paint);
+    }
+  }
+
+  final layout = layoutButtonObject(obj);
+  if (obj.content.isNotEmpty && layout.lines.isNotEmpty) {
+    canvas.save();
+    canvas.clipRRect(rrect, doAntiAlias: true);
+    final pad = obj.padding.clamp(0.0, double.infinity).toDouble();
+    final contentHeight = layout.contentHeight;
+    final centeredTop = obj.y + (obj.height - contentHeight) / 2;
+    final textTop = math.max(obj.y + pad, centeredTop);
+    final fillPaint = Paint()..color = parseColor(obj.textColor);
+    final textStyle = TextStyle(
+      fontFamily: cleanFontFamily(obj.fontFamily),
+      fontSize: obj.fontSize,
+      fontWeight: resolveFontWeight(obj.fontWeight),
+      fontStyle: resolveFontStyle(obj.fontStyle),
+      letterSpacing: obj.letterSpacing,
+      foreground: fillPaint,
+    );
+    for (var i = 0; i < layout.lines.length; i++) {
+      final line = layout.lines[i];
+      final baselineY =
+          textTop + layout.ascent + i * layout.lineHeightPx;
+      final painter = TextPainter(
+        text: TextSpan(
+          text: line.isEmpty ? ' ' : line,
+          style: textStyle,
+        ),
+        textDirection: TextDirection.ltr,
+        textScaler: TextScaler.noScaling,
+        maxLines: 1,
+      )..layout();
+      final baselineOffset =
+          painter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+      double drawX;
+      if (obj.textAlign == TextAlignType.center) {
+        drawX = obj.x + obj.width / 2 - painter.width / 2;
+      } else if (obj.textAlign == TextAlignType.right) {
+        drawX = obj.x + obj.width - pad - painter.width;
+      } else {
+        drawX = obj.x + pad;
+      }
+      painter.paint(canvas, Offset(drawX, baselineY - baselineOffset));
+      painter.dispose();
+    }
+    canvas.restore();
+  }
+  canvas.restore();
+}
+
+void _paintConnectorObject(Canvas canvas, ConnectorObject obj) {
+  final style = obj.style;
+  if (!style.strokeEnabled) return;
+  final layout = layoutConnector(obj);
+  final path = _connectorPath(obj);
+  final paint = _strokePaint(style);
+  final dash = dashPatternFor(style.strokeDash, style.strokeWidth);
+  if (dash != null) {
+    _drawDashedPath(canvas, path, paint, dash);
+  } else {
+    canvas.drawPath(path, paint);
+  }
+  final tipPaint = Paint()
+    ..style = PaintingStyle.fill
+    ..isAntiAlias = true
+    ..color = colorWithOpacity(
+      parseColor(style.strokeColor),
+      style.strokeOpacity,
+    );
+  for (final atStart in const [true, false]) {
+    final head = connectorArrowHead(obj, atStart: atStart, layout: layout);
+    if (head == null) continue;
+    if (head.isCircle && head.circleCenter != null) {
+      canvas.drawCircle(
+        Offset(head.circleCenter!.x, head.circleCenter!.y),
+        head.circleRadius,
+        tipPaint,
+      );
+    } else if (head.polygon.isNotEmpty) {
+      final tipPath = Path()
+        ..moveTo(head.polygon.first.x, head.polygon.first.y);
+      for (final point in head.polygon.skip(1)) {
+        tipPath.lineTo(point.x, point.y);
+      }
+      tipPath.close();
+      canvas.drawPath(tipPath, tipPaint);
+    }
+  }
+}
+
 void _paintObjectCore(
   Canvas canvas,
   VectorObject obj,
@@ -991,10 +1191,42 @@ void _paintObjectCore(
   Rect rect,
   List<VectorObject>? allObjects,
 ) {
+  final perspective = style.perspectiveCorners;
+  if (perspective != null && perspective.length == 4) {
+    final baseStyle = style.copyWith(clearPerspective: true);
+    final baseObj = obj.copyBase(style: baseStyle);
+    final baseBounds = getObjectBounds(baseObj);
+    final transform = PerspectiveTransform.fromQuadToQuad(
+      rectCorners(baseBounds),
+      perspective,
+    );
+    if (transform != null && !transform.isIdentity) {
+      canvas.save();
+      canvas.transform(transform.toMatrix4().storage);
+      _paintObjectCore(
+        canvas,
+        baseObj,
+        baseStyle,
+        Rect.fromLTWH(
+          baseBounds.x,
+          baseBounds.y,
+          baseBounds.width,
+          baseBounds.height,
+        ),
+        allObjects,
+      );
+      canvas.restore();
+      return;
+    }
+  }
   if (obj is TextObject) {
     _paintTextObject(canvas, obj, allObjects: allObjects);
+  } else if (obj is ButtonObject) {
+    _paintButtonObject(canvas, obj);
   } else if (obj is ImageObject) {
     _paintImageObject(canvas, obj);
+  } else if (obj is ConnectorObject) {
+    _paintConnectorObject(canvas, obj);
   } else if (obj is LineObject) {
     if (style.strokeEnabled) {
       final path = _linePath(obj);

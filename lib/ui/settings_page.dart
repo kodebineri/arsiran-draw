@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/renderer.dart' show parseColor;
 import '../core/settings_store.dart';
+import '../core/toolbar_items.dart';
 import '../core/units.dart';
 import '../models/vector.dart';
 import '../state/studio_controller.dart';
@@ -11,6 +12,7 @@ import 'glass_surface.dart';
 import 'inspector_panel.dart' show showColorPickerDialog;
 import 'liquid_glass_background.dart';
 import 'privacy_dialog.dart';
+import 'spiral_icon.dart';
 
 const List<(String key, String label, String hex)> _accentPresets = [
   ('rose', 'Rose', '#E5484D'),
@@ -21,6 +23,52 @@ const List<(String key, String label, String hex)> _accentPresets = [
   ('violet', 'Violet', '#8B5CF6'),
   ('pink', 'Pink', '#EC4899'),
 ];
+
+IconData _lengthUnitIcon(LengthUnit? unit) => switch (unit) {
+      null => LucideIcons.circleHelp,
+      LengthUnit.px => LucideIcons.grid3x3,
+      LengthUnit.dp => LucideIcons.tablet,
+      LengthUnit.cm => LucideIcons.ruler,
+      LengthUnit.mm => LucideIcons.ratio,
+      LengthUnit.inch => LucideIcons.maximize,
+    };
+
+IconData _dpiIcon(int? dpi) =>
+    dpi == null ? LucideIcons.circleHelp : LucideIcons.gauge;
+
+IconData _themeIcon(AppThemePreference mode) => switch (mode) {
+      AppThemePreference.system => LucideIcons.sunMoon,
+      AppThemePreference.dark => LucideIcons.moon,
+      AppThemePreference.light => LucideIcons.sun,
+      AppThemePreference.liquidDark => LucideIcons.glasses,
+      AppThemePreference.liquidLight => LucideIcons.glasses,
+    };
+
+IconData _toolbarItemIcon(String id) => switch (id) {
+  'select' => LucideIcons.mousePointer2,
+  'node' => LucideIcons.spline,
+  'perspective' => LucideIcons.scale3d,
+  'pen' => LucideIcons.penTool,
+  'pencil' => LucideIcons.pencil,
+  'brush' => LucideIcons.brush,
+  'rect' => LucideIcons.square,
+  'ellipse' => LucideIcons.circle,
+  'polygon' => LucideIcons.hexagon,
+  'star' => LucideIcons.star,
+  'spiral' => LucideIcons.refreshCcw,
+  'line' => LucideIcons.minus,
+  'text' => LucideIcons.type,
+  'button' => LucideIcons.mousePointerClick,
+  'connector' => LucideIcons.arrowRight,
+  'image' => LucideIcons.imagePlus,
+  'freeAsset' => LucideIcons.boxes,
+  'fill' => LucideIcons.paintBucket,
+  'eyedropper' => LucideIcons.pipette,
+  'pan' => LucideIcons.hand,
+  'constrain' => LucideIcons.lock,
+  'stylusPen' => LucideIcons.tablet,
+  _ => LucideIcons.settings,
+};
 
 Future<void> showAboutKromiaDialog(BuildContext context) {
   final text = KromiaPalette.primaryText;
@@ -265,12 +313,13 @@ class SettingsPage extends StatelessWidget {
                                     LengthUnit.inch,
                                     LengthUnit.dp,
                                   ])
-                                    _SettingsChoice(
+                                    _SettingsToolbarCard(
                                       key: ValueKey(
                                         unit == null
                                             ? 'settings-unit-ask'
                                             : 'settings-unit-${unit.name}',
                                       ),
+                                      icon: _lengthUnitIcon(unit),
                                       label: unit == null
                                           ? 'Ask every time'
                                           : unit.label,
@@ -291,21 +340,35 @@ class SettingsPage extends StatelessWidget {
                                 spacing: 8,
                                 runSpacing: 8,
                                 children: [
-                                  _SettingsChoice(
+                                  _SettingsToolbarCard(
                                     key: const ValueKey('settings-dpi-ask'),
+                                    icon: _dpiIcon(null),
                                     label: 'Ask every time',
                                     selected: settings.defaultDpi == null,
                                     onTap: () => controller.setDefaultDpi(null),
                                   ),
                                   for (final dpi in supportedSettingDpis)
-                                    _SettingsChoice(
+                                    _SettingsToolbarCard(
                                       key: ValueKey('settings-dpi-$dpi'),
+                                      icon: _dpiIcon(dpi),
                                       label: '$dpi DPI',
                                       selected: settings.defaultDpi == dpi,
                                       onTap: () =>
                                           controller.setDefaultDpi(dpi),
                                     ),
                                 ],
+                              ),
+                            ),
+                            _SettingsSection(
+                              panel: panel,
+                              border: border,
+                              icon: LucideIcons.grid3x3,
+                              title: 'Grid Size',
+                              subtitle:
+                                  'Spacing in pixels for the canvas grid and grid snapping. Changes apply immediately to the editor.',
+                              child: _GridSizeSetting(
+                                controller: controller,
+                                value: settings.gridSize,
                               ),
                             ),
                             _SettingsSection(
@@ -325,10 +388,11 @@ class SettingsPage extends StatelessWidget {
                                     AppThemePreference.liquidDark,
                                     AppThemePreference.liquidLight,
                                   ])
-                                    _SettingsChoice(
+                                    _SettingsToolbarCard(
                                       key: ValueKey(
                                         'settings-theme-${mode.name}',
                                       ),
+                                      icon: _themeIcon(mode),
                                       label: switch (mode) {
                                         AppThemePreference.system =>
                                           'Same as system',
@@ -351,11 +415,133 @@ class SettingsPage extends StatelessWidget {
                               border: border,
                               icon: LucideIcons.palette,
                               title: 'Accent Color',
-                              subtitle:
-                                  'Tint buttons, selections, highlights, and glass reflections across the editor.',
+                              subtitle: 'Tint buttons, selections, highlights, and glass reflections across the editor.',
                               child: _AccentColorPicker(
                                 current: settings.accentColor,
                                 onChanged: controller.setAccentColor,
+                              ),
+                            ),
+                            _SettingsSection(
+                              panel: panel,
+                              border: border,
+                              icon: LucideIcons.sparkles,
+                              title: 'Visual Effects',
+                              subtitle: 'Control optional GPU-heavy chrome effects such as frosted blur, aurora glow, and glass shadows. Artwork and exports are unchanged.',
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _VisualEffectsTile(
+                                    enabled: settings.visualEffects,
+                                    onChanged: controller.setVisualEffects,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            _SettingsSection(
+                              panel: panel,
+                              border: border,
+                              icon: LucideIcons.layoutTemplate,
+                              title: 'Customize Toolbar',
+                              subtitle: 'Choose which tools, insert actions, and modes appear in the editor tool rail. Changes apply immediately and are saved locally.',
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      _SettingsToolbarCard(
+                                        key: const ValueKey(
+                                          'settings-toolbar-select-all',
+                                        ),
+                                        icon: LucideIcons.check,
+                                        label: 'Select All',
+                                        selected: false,
+                                        onTap: () {
+                                          controller.selectAllToolbarItems();
+                                        },
+                                      ),
+                                      _SettingsToolbarCard(
+                                        key: const ValueKey(
+                                          'settings-toolbar-clear-all',
+                                        ),
+                                        icon: LucideIcons.x,
+                                        label: 'Clear All',
+                                        selected: false,
+                                        onTap: () {
+                                          controller.clearAllToolbarItems();
+                                        },
+                                      ),
+                                      Text(
+                                        '${settings.visibleToolbarItems.length} of ${allToolbarItemIds.length} shown',
+                                        key: const ValueKey(
+                                          'settings-toolbar-count',
+                                        ),
+                                        style: TextStyle(
+                                          color: muted,
+                                          fontSize: 10.5,
+                                          fontFamily: 'Plus Jakarta Sans',
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      for (final id in allToolbarItemIds)
+                                        _SettingsToolbarCard(
+                                          key: ValueKey('settings-toolbar-$id'),
+                                          icon: id == 'spiral'
+                                              ? null
+                                              : _toolbarItemIcon(id),
+                                          iconBuilder: id == 'spiral'
+                                              ? (color) => SpiralIcon(
+                                                    size: 12,
+                                                    color: color,
+                                                  )
+                                              : null,
+                                          label: toolbarItemLabel(id),
+                                          selected: settings
+                                              .isToolbarItemVisible(id),
+                                          onTap: () =>
+                                              controller.setToolbarItemVisible(
+                                                id,
+                                                !settings.isToolbarItemVisible(
+                                                  id,
+                                                ),
+                                              ),
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                            _SettingsSection(
+                              panel: panel,
+                              border: border,
+                              icon: LucideIcons.refreshCcw,
+                              title: 'Reset Settings',
+                              subtitle:
+                                  'Restore every app setting to its default value: appearance, effects, toolbar, grid size, units, and resolution defaults.',
+                              child: Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  _SettingsToolbarCard(
+                                    key: const ValueKey('settings-reset-all'),
+                                    icon: LucideIcons.refreshCcw,
+                                    label: 'Reset All Settings to Defaults',
+                                    selected: false,
+                                    onTap: () {
+                                      controller.resetAllSettings();
+                                    },
+                                  ),
+                                ],
                               ),
                             ),
                             _SettingsSection(
@@ -487,11 +673,85 @@ class _SettingsSection extends StatelessWidget {
   }
 }
 
+class _VisualEffectsTile extends StatelessWidget {
+  const _VisualEffectsTile({required this.enabled, required this.onChanged});
+
+  final bool enabled;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = KromiaPalette.mutedText;
+    return InkWell(
+      onTap: () => onChanged(!enabled),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: KromiaPalette.adapt(const Color(0x0FFFFFFF)),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: KromiaPalette.border),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: KromiaPalette.adapt(const Color(0x264F7DF3)),
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Icon(
+                LucideIcons.sparkles,
+                size: 17,
+                color: KromiaPalette.accentSoft,
+              ),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Enhanced Visual Effects',
+                    style: TextStyle(
+                      color: KromiaPalette.primaryText,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      fontFamily: 'Plus Jakarta Sans',
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    enabled
+                        ? 'Enabled — frosted blur, aurora glow, and soft shadows are active.'
+                        : 'Disabled — simpler surfaces without frosted blur or glow.',
+                    key: const ValueKey('settings-visual-effects-status'),
+                    style: TextStyle(
+                      color: muted,
+                      fontSize: 10.5,
+                      height: 1.35,
+                      fontFamily: 'Plus Jakarta Sans',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Switch(
+              key: const ValueKey('settings-visual-effects'),
+              value: enabled,
+              onChanged: onChanged,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _AccentColorPicker extends StatelessWidget {
-  const _AccentColorPicker({
-    required this.current,
-    required this.onChanged,
-  });
+  const _AccentColorPicker({required this.current, required this.onChanged});
 
   final String? current;
   final ValueChanged<String?> onChanged;
@@ -501,8 +761,7 @@ class _AccentColorPicker extends StatelessWidget {
     final active = current?.trim().toUpperCase();
     final isDefault = active == null || active == defaultAccentHex;
     final isCustom =
-        !isDefault &&
-        !_accentPresets.any((preset) => preset.$3 == active);
+        !isDefault && !_accentPresets.any((preset) => preset.$3 == active);
     return Wrap(
       spacing: 8,
       runSpacing: 8,
@@ -623,52 +882,237 @@ class _AccentSwatchButton extends StatelessWidget {
   }
 }
 
-class _SettingsChoice extends StatelessWidget {
-  const _SettingsChoice({
+class _GridSizeSetting extends StatefulWidget {
+  const _GridSizeSetting({
+    required this.controller,
+    required this.value,
+  });
+
+  final StudioController controller;
+  final double value;
+
+  @override
+  State<_GridSizeSetting> createState() => _GridSizeSettingState();
+}
+
+class _GridSizeSettingState extends State<_GridSizeSetting> {
+  late final TextEditingController _textController;
+  final FocusNode _focusNode = FocusNode();
+
+  static const List<double> _presets = [5, 10, 20, 25, 50, 100];
+
+  @override
+  void initState() {
+    super.initState();
+    _textController = TextEditingController(
+      text: formatDimensionValue(widget.value),
+    );
+    _focusNode.addListener(() {
+      if (!_focusNode.hasFocus) _applyCurrentText();
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _GridSizeSetting oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value != widget.value && !_focusNode.hasFocus) {
+      _textController.text = formatDimensionValue(widget.value);
+    }
+  }
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    _textController.dispose();
+    super.dispose();
+  }
+
+  void _applyText(String raw) {
+    final parsed = double.tryParse(raw.trim());
+    if (parsed == null || !parsed.isFinite) {
+      _textController.text = formatDimensionValue(widget.value);
+      return;
+    }
+    final next = normalizeGridSize(parsed);
+    _textController.text = formatDimensionValue(next);
+    widget.controller.setGridSize(next);
+  }
+
+  void _applyCurrentText() {
+    if (!mounted) return;
+    _applyText(_textController.text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = KromiaPalette.mutedText;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final preset in _presets)
+              _SettingsToolbarCard(
+                key: ValueKey('settings-grid-size-${preset.round()}'),
+                icon: LucideIcons.grid3x3,
+                label: '${preset.round()} px',
+                selected: (widget.value - preset).abs() < 0.001,
+                onTap: () => widget.controller.setGridSize(preset),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: TextFormField(
+                key: const ValueKey('settings-grid-size-field'),
+                controller: _textController,
+                focusNode: _focusNode,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                textInputAction: TextInputAction.done,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: KromiaPalette.primaryText,
+                  fontFamily: 'JetBrains Mono',
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Custom grid size',
+                  labelStyle: TextStyle(
+                    fontSize: 11.5,
+                    color: muted,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                  suffixText: 'px',
+                  suffixStyle: TextStyle(
+                    fontSize: 11,
+                    color: muted,
+                    fontFamily: 'JetBrains Mono',
+                  ),
+                  filled: true,
+                  fillColor: KromiaPalette.adapt(const Color(0x14FFFFFF)),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide(color: KromiaPalette.border),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide(color: KromiaPalette.accent),
+                  ),
+                ),
+                onFieldSubmitted: _applyText,
+              ),
+            ),
+            const SizedBox(width: 8),
+            _SettingsToolbarCard(
+              key: const ValueKey('settings-grid-size-apply'),
+              icon: LucideIcons.check,
+              label: 'Apply',
+              selected: false,
+              onTap: _applyCurrentText,
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Allowed range: 1–500 px. The grid toggle in the editor header shows the grid using this spacing.',
+          style: TextStyle(
+            color: muted,
+            fontSize: 10.5,
+            height: 1.35,
+            fontFamily: 'Plus Jakarta Sans',
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SettingsToolbarCard extends StatelessWidget {
+  const _SettingsToolbarCard({
     super.key,
     required this.label,
     required this.selected,
     required this.onTap,
+    this.icon,
+    this.iconBuilder,
   });
 
+  final IconData? icon;
+  final Widget Function(Color color)? iconBuilder;
   final String label;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final text = KromiaPalette.primaryText;
-    final border = KromiaPalette.border;
+    final accent = KromiaPalette.accent;
+    final iconColor =
+        selected ? KromiaPalette.onAccent : KromiaPalette.mutedText;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Container(
-        height: 40,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        alignment: Alignment.center,
+        height: 42,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
           color: selected
-              ? KromiaPalette.accent
+              ? accent.withValues(alpha: 0.16)
               : KromiaPalette.adapt(const Color(0x14FFFFFF)),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: selected ? KromiaPalette.accent : border),
+          border: Border.all(
+            color: selected ? accent : KromiaPalette.border,
+            width: selected ? 1.5 : 1,
+          ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (selected) ...[
-              Icon(LucideIcons.check, size: 14, color: KromiaPalette.onAccent),
-              const SizedBox(width: 5),
-            ],
+            Container(
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(
+                color: selected
+                    ? accent
+                    : KromiaPalette.adapt(const Color(0x1FFFFFFF)),
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: selected
+                      ? accent
+                      : KromiaPalette.adapt(const Color(0x33FFFFFF)),
+                ),
+              ),
+              child: iconBuilder != null
+                  ? iconBuilder!(iconColor)
+                  : Icon(
+                      icon ?? LucideIcons.settings,
+                      size: 12,
+                      color: iconColor,
+                    ),
+            ),
+            const SizedBox(width: 7),
             Text(
               label,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 11.5,
                 fontWeight: FontWeight.w600,
-                color: selected ? KromiaPalette.onAccent : text,
+                color: selected
+                    ? KromiaPalette.primaryText
+                    : KromiaPalette.secondaryText,
                 fontFamily: 'Plus Jakarta Sans',
               ),
             ),
+            if (selected) ...[
+              const SizedBox(width: 5),
+              Icon(LucideIcons.check, size: 13, color: accent),
+            ],
           ],
         ),
       ),

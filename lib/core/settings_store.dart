@@ -6,11 +6,18 @@ import 'package:path_provider/path_provider.dart';
 
 import '../models/vector.dart';
 import 'sanitize.dart';
+import 'toolbar_items.dart';
 
 enum AppThemePreference { system, dark, light, liquidDark, liquidLight }
 
 const List<int> supportedSettingDpis = [72, 96, 150, 300, 600, 1200];
 const String defaultAccentHex = '#4F7DF3';
+const double defaultGridSize = 20;
+
+double normalizeGridSize(double? raw) {
+  if (raw == null || !raw.isFinite) return defaultGridSize;
+  return raw.clamp(1.0, 500.0).toDouble();
+}
 
 /// Normalizes a saved accent color to `#RRGGBB`. Invalid values and the
 /// built-in default accent return null (meaning "use the theme default").
@@ -29,6 +36,9 @@ class AppSettings {
     this.defaultDpi,
     this.theme = AppThemePreference.dark,
     this.accentColor,
+    this.visualEffects = true,
+    this.toolbarItems,
+    this.gridSize = defaultGridSize,
   });
 
   /// `null` means "ask every time" (use the form's own default).
@@ -42,6 +52,23 @@ class AppSettings {
   /// Custom accent color as `#RRGGBB`; `null` uses the theme default.
   final String? accentColor;
 
+  /// Enables optional GPU-heavy chrome effects (frosted blur, aurora glow,
+  /// soft shadows). Artwork rendering and exports are unaffected.
+  final bool visualEffects;
+
+  /// Visible toolbar item ids. `null` means all default toolbar items are
+  /// shown; an explicit empty list hides every toolbar button.
+  final List<String>? toolbarItems;
+
+  /// Spacing in pixels for the canvas grid and grid snapping.
+  final double gridSize;
+
+  List<String> get visibleToolbarItems => toolbarItems == null
+      ? allToolbarItemIds
+      : normalizeToolbarItemIds(toolbarItems!);
+
+  bool isToolbarItemVisible(String id) => visibleToolbarItems.contains(id);
+
   AppSettings copyWith({
     LengthUnit? defaultUnit,
     bool clearDefaultUnit = false,
@@ -50,6 +77,10 @@ class AppSettings {
     AppThemePreference? theme,
     String? accentColor,
     bool clearAccentColor = false,
+    bool? visualEffects,
+    List<String>? toolbarItems,
+    bool resetToolbarItems = false,
+    double? gridSize,
   }) =>
       AppSettings(
         defaultUnit:
@@ -59,6 +90,13 @@ class AppSettings {
         accentColor: clearAccentColor
             ? null
             : (accentColor ?? this.accentColor),
+        visualEffects: visualEffects ?? this.visualEffects,
+        toolbarItems: resetToolbarItems
+            ? null
+            : (toolbarItems == null
+                ? this.toolbarItems
+                : normalizeToolbarItemIds(toolbarItems)),
+        gridSize: gridSize == null ? this.gridSize : normalizeGridSize(gridSize),
       );
 
   Map<String, dynamic> toJson() => {
@@ -69,6 +107,9 @@ class AppSettings {
         if (defaultDpi != null) 'defaultDpi': defaultDpi,
         'theme': theme.name,
         if (accentColor != null) 'accentColor': accentColor,
+        'visualEffects': visualEffects,
+        if (toolbarItems != null) 'toolbarItems': visibleToolbarItems,
+        'gridSize': gridSize,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -96,12 +137,27 @@ class AppSettings {
       orElse: () => AppThemePreference.dark,
     );
     final rawAccent = json['accentColor'];
+    final rawVisualEffects = json['visualEffects'];
+    final legacyHardwareAcceleration = json['hardwareAcceleration'];
+    final rawToolbarItems = json['toolbarItems'];
+    final List<String>? toolbarItems = rawToolbarItems is List
+        ? normalizeToolbarItemIds(rawToolbarItems.whereType<String>())
+        : null;
     return AppSettings(
       defaultUnit: unit,
       defaultDpi: dpi,
       theme: theme,
       accentColor: normalizeAccentHex(
         rawAccent is String ? rawAccent : null,
+      ),
+      visualEffects: rawVisualEffects is bool
+          ? rawVisualEffects
+          : (legacyHardwareAcceleration is bool
+                ? legacyHardwareAcceleration
+                : true),
+      toolbarItems: toolbarItems,
+      gridSize: normalizeGridSize(
+        json['gridSize'] is num ? (json['gridSize'] as num).toDouble() : null,
       ),
     );
   }

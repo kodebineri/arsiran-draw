@@ -27,10 +27,38 @@ Future<void> editTextObjectDialog(
   }
 }
 
+Future<void> editButtonLabelDialog(
+  BuildContext context,
+  StudioController controller,
+  ButtonObject obj,
+) async {
+  final result = await showDialog<String>(
+    context: context,
+    builder: (_) => _TextEditDialog(
+      initialContent: obj.content,
+      title: 'Edit Button Label',
+      hint: 'Button label',
+    ),
+  );
+  if (result != null && result != obj.content) {
+    final current =
+        controller.doc.objects.where((o) => o.id == obj.id).firstOrNull;
+    if (current is ButtonObject) {
+      controller.commitObjectChange(current.copyWith(content: result));
+    }
+  }
+}
+
 class _TextEditDialog extends StatefulWidget {
-  const _TextEditDialog({required this.initialContent});
+  const _TextEditDialog({
+    required this.initialContent,
+    this.title = 'Edit Text',
+    this.hint = 'Type your text.',
+  });
 
   final String initialContent;
+  final String title;
+  final String hint;
 
   @override
   State<_TextEditDialog> createState() => _TextEditDialogState();
@@ -61,7 +89,7 @@ class _TextEditDialogState extends State<_TextEditDialog> {
         side: BorderSide(color: KromiaPalette.adapt(Color(0x1FFFFFFF))),
       ),
       title: Text(
-        'Edit Text',
+        widget.title,
         style: TextStyle(
           color: KromiaPalette.white,
           fontSize: 17,
@@ -81,7 +109,7 @@ class _TextEditDialogState extends State<_TextEditDialog> {
             fontFamily: 'Plus Jakarta Sans',
           ),
           decoration: InputDecoration(
-            hintText: 'Type your text…',
+            hintText: widget.hint,
             hintStyle: TextStyle(color: KromiaPalette.adapt(Color(0xFF64748B))),
             filled: true,
             fillColor: KromiaPalette.adapt(Color(0x4D000000)),

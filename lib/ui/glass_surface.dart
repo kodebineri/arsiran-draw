@@ -1,8 +1,7 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:material_ui/material_ui.dart';
 
 import 'app_palette.dart';
+import 'visual_effects.dart';
 
 /// Translucent frosted panel used by the Liquid Glass themes. In standard
 /// themes it behaves like a regular decorated container; in Liquid Glass it
@@ -78,7 +77,14 @@ class GlassSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     final liquid = KromiaPalette.isLiquid;
     final dark = KromiaPalette.isDark;
-    final fill = color ?? KromiaPalette.panel;
+    final gpuEffects = KromiaVisualEffects.enabled;
+    final rawFill = color ?? KromiaPalette.panel;
+    final fillAlpha = ((rawFill.toARGB32() >> 24) & 0xFF) / 255.0;
+    final fill = liquid && !gpuEffects
+        ? rawFill.withValues(
+            alpha: (fillAlpha + 0.18).clamp(0.0, 0.96).toDouble(),
+          )
+        : rawFill;
     final radius = borderRadius;
     final content = padding == null
         ? child
@@ -95,11 +101,17 @@ class GlassSurface extends StatelessWidget {
 
     Widget body = DecoratedBox(
       decoration: liquid
-          ? BoxDecoration(
-              gradient: _glassGradient(fill, dark: dark),
-              borderRadius: radius,
-              border: effectiveBorder,
-            )
+          ? (gpuEffects
+                ? BoxDecoration(
+                    gradient: _glassGradient(fill, dark: dark),
+                    borderRadius: radius,
+                    border: effectiveBorder,
+                  )
+                : BoxDecoration(
+                    color: fill,
+                    borderRadius: radius,
+                    border: effectiveBorder,
+                  ))
           : BoxDecoration(
               color: fill,
               borderRadius: radius,
@@ -111,8 +123,8 @@ class GlassSurface extends StatelessWidget {
     if (liquid) {
       body = ClipRRect(
         borderRadius: radius,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+        child: AdaptiveBackdropFilter(
+          blurSigma: blurSigma,
           child: body,
         ),
       );
@@ -126,7 +138,7 @@ class GlassSurface extends StatelessWidget {
       constraints: constraints,
       margin: margin,
       alignment: alignment,
-      decoration: boxShadow == null
+      decoration: boxShadow == null || !gpuEffects
           ? null
           : BoxDecoration(borderRadius: radius, boxShadow: boxShadow),
       child: body,

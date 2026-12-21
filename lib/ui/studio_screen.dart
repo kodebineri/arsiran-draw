@@ -208,7 +208,13 @@ class _StudioScreenState extends State<StudioScreen> {
             Positioned.fill(
               child: ContextMenuLayer(
                 controller: c,
-                onEditText: (obj) => editTextObjectDialog(context, c, obj),
+                onEditText: (obj) {
+                  if (obj is TextObject) {
+                    editTextObjectDialog(context, c, obj);
+                  } else if (obj is ButtonObject) {
+                    editButtonLabelDialog(context, c, obj);
+                  }
+                },
                 onRename: (obj) async {
                   final nextName = await showRenameDialog(
                     context,
@@ -1373,13 +1379,24 @@ class _FillTransparencyControlState
                 ),
               ),
             ),
-            Text(
-              '${(transparency * 100).round()}%',
-              style: TextStyle(
+            EditableValueText(
+              display: '${(transparency * 100).round()}%',
+              displayKey: const ValueKey('slider-value-Fill Transparency'),
+              textStyle: TextStyle(
                 fontSize: 12,
                 color: KromiaPalette.adapt(Color(0xFFCBD5E1)),
                 fontFamily: 'JetBrains Mono',
               ),
+              onSubmitted: (raw) {
+                var text = raw.trim();
+                if (text.endsWith('%')) {
+                  text = text.substring(0, text.length - 1).trim();
+                }
+                final parsed = double.tryParse(text);
+                if (parsed == null || !parsed.isFinite) return;
+                final next = (parsed / 100).clamp(0.0, 1.0).toDouble();
+                widget.controller.updateActiveStyle(fillOpacity: 1 - next);
+              },
             ),
           ],
         ),
@@ -1460,6 +1477,7 @@ class _ToolRail extends StatelessWidget {
   static final _tools = <(ToolId, IconData, String)>[
     (ToolId.select, LucideIcons.mousePointer2, 'Select'),
     (ToolId.node, LucideIcons.spline, 'Edit Curve'),
+    (ToolId.perspective, LucideIcons.scale3d, 'Perspective'),
     (ToolId.pen, LucideIcons.penTool, 'Pen Tool'),
     (ToolId.pencil, LucideIcons.pencil, 'Pencil'),
     (ToolId.brush, LucideIcons.brush, 'Brush'),
@@ -1524,6 +1542,9 @@ class _ToolRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final visible = controller.settings.visibleToolbarItems.toSet();
+    final showConstrain = visible.contains('constrain');
+    final showStylusPen = visible.contains('stylusPen');
     return GlassSurface(
       width: 60,
       color: KromiaPalette.adapt(Color(0xF2191C23)),
@@ -1545,71 +1566,91 @@ class _ToolRail extends StatelessWidget {
               child: Column(
                 children: [
                   for (final (tool, icon, label) in _tools) ...[
-                    _toolButton(tool, icon, label),
+                    if (visible.contains(tool.name))
+                      _toolButton(tool, icon, label),
                     if (tool == ToolId.text) ...[
-                      _toolButton(
-                        ToolId.select,
-                        LucideIcons.imagePlus,
-                        'Insert Image',
-                        onTap: controller.importImages,
-                      ),
-                      _toolButton(
-                        ToolId.select,
-                        LucideIcons.boxes,
-                        'Insert Free Asset',
-                        onTap: onInsertFreeAsset,
-                      ),
+                      if (visible.contains('button'))
+                        _toolButton(
+                          ToolId.select,
+                          LucideIcons.mousePointerClick,
+                          'Insert Button',
+                          onTap: () => controller.insertButton(),
+                        ),
+                      if (visible.contains('connector'))
+                        _toolButton(
+                          ToolId.select,
+                          LucideIcons.arrowRight,
+                          'Insert Connector Arrow',
+                          onTap: () => controller.insertConnector(),
+                        ),
+                      if (visible.contains('image'))
+                        _toolButton(
+                          ToolId.select,
+                          LucideIcons.imagePlus,
+                          'Insert Image',
+                          onTap: controller.importImages,
+                        ),
+                      if (visible.contains('freeAsset'))
+                        _toolButton(
+                          ToolId.select,
+                          LucideIcons.boxes,
+                          'Insert Free Asset',
+                          onTap: onInsertFreeAsset,
+                        ),
                     ],
                   ],
                 ],
               ),
             ),
           ),
-          Container(
-            padding: EdgeInsets.fromLTRB(8, 8, 8, 8),
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: KromiaPalette.adapt(Color(0x1AFFFFFF)))),
+          if (showConstrain || showStylusPen)
+            Container(
+              padding: EdgeInsets.fromLTRB(8, 8, 8, 8),
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: KromiaPalette.adapt(Color(0x1AFFFFFF)))),
+              ),
+              child: Column(
+                children: [
+                  if (showConstrain)
+                    _ModifierButton(
+                      icon: LucideIcons.lock,
+                      label: '1:1',
+                      active: controller.constrainMode,
+                      activeColor: KromiaPalette.adapt(Color(0xFFFCD34D)),
+                      activeBackground: KromiaPalette.adapt(Color(0x33F59E0B)),
+                      activeBorder: KromiaPalette.adapt(Color(0x80F59E0B)),
+                      tooltip: 'Lock 1:1 Aspect & 45° Angles',
+                      onTap: () {
+                        final next = !controller.constrainMode;
+                        controller.setConstrainMode(next);
+                        controller.showToast(
+                          next ? '1:1 & 45° Constrain On' : 'Constrain Off',
+                        );
+                      },
+                    ),
+                  if (showConstrain && showStylusPen) SizedBox(height: 6),
+                  if (showStylusPen)
+                    _ModifierButton(
+                      icon: LucideIcons.tablet,
+                      label: 'Pen',
+                      active: controller.stylusOnlyDraw,
+                      activeColor: KromiaPalette.adapt(Color(0xFF6EE7B7)),
+                      activeBackground: KromiaPalette.adapt(Color(0x3310B981)),
+                      activeBorder: KromiaPalette.adapt(Color(0x806EE7B7)),
+                      tooltip: controller.stylusOnlyDraw
+                          ? 'Stylus-Only Draw Active (Touch pans canvas)'
+                          : 'Finger + Stylus Draw Active',
+                      onTap: () {
+                        final next = !controller.stylusOnlyDraw;
+                        controller.setStylusOnlyDraw(next);
+                        controller.showToast(
+                          next ? 'Stylus-Only Draw Active' : 'Touch + Stylus Draw',
+                        );
+                      },
+                    ),
+                ],
+              ),
             ),
-            child: Column(
-              children: [
-                _ModifierButton(
-                  icon: LucideIcons.lock,
-                  label: '1:1',
-                  active: controller.constrainMode,
-                  activeColor: KromiaPalette.adapt(Color(0xFFFCD34D)),
-                  activeBackground: KromiaPalette.adapt(Color(0x33F59E0B)),
-                  activeBorder: KromiaPalette.adapt(Color(0x80F59E0B)),
-                  tooltip: 'Lock 1:1 Aspect & 45° Angles',
-                  onTap: () {
-                    final next = !controller.constrainMode;
-                    controller.setConstrainMode(next);
-                    controller.showToast(
-                      next ? '1:1 & 45° Constrain On' : 'Constrain Off',
-                    );
-                  },
-                ),
-                SizedBox(height: 6),
-                _ModifierButton(
-                  icon: LucideIcons.tablet,
-                  label: 'Pen',
-                  active: controller.stylusOnlyDraw,
-                  activeColor: KromiaPalette.adapt(Color(0xFF6EE7B7)),
-                  activeBackground: KromiaPalette.adapt(Color(0x3310B981)),
-                  activeBorder: KromiaPalette.adapt(Color(0x806EE7B7)),
-                  tooltip: controller.stylusOnlyDraw
-                      ? 'Stylus-Only Draw Active (Touch pans canvas)'
-                      : 'Finger + Stylus Draw Active',
-                  onTap: () {
-                    final next = !controller.stylusOnlyDraw;
-                    controller.setStylusOnlyDraw(next);
-                    controller.showToast(
-                      next ? 'Stylus-Only Draw Active' : 'Touch + Stylus Draw',
-                    );
-                  },
-                ),
-              ],
-            ),
-          ),
         ],
       ),
     );

@@ -8,6 +8,7 @@ import 'state/studio_controller.dart';
 import 'ui/app_palette.dart';
 import 'ui/liquid_glass_background.dart';
 import 'ui/studio_screen.dart';
+import 'ui/visual_effects.dart';
 import 'ui/welcome_screen.dart';
 
 void main() async {
@@ -202,6 +203,7 @@ class KromiaApp extends StatelessWidget {
         final preference = settings.theme;
         KromiaPalette.setThemePreference(preference);
         KromiaPalette.setAccentHex(settings.accentColor);
+        KromiaVisualEffects.setEnabled(settings.visualEffects);
         final liquid = preference == AppThemePreference.liquidDark ||
             preference == AppThemePreference.liquidLight;
         return MaterialApp(

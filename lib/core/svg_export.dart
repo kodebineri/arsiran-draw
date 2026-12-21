@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../models/vector.dart';
+import 'connector.dart';
 import 'fill_svg.dart';
 import 'geometry.dart';
 import 'group_mask.dart';
@@ -121,6 +122,49 @@ String renderObjectSvgString(
   if (obj is PolygonObject) {
     return '<path d="${polygonToSvgPath(obj)}" $commonAttrs />';
   }
+  if (obj is ConnectorObject) {
+    if (!style.strokeEnabled) return '';
+    final layout = layoutConnector(obj);
+    final blendStyle = style.blendMode != BlendModeType.normal
+        ? ' style="mix-blend-mode:${style.blendMode.name}"'
+        : '';
+    final shadowAttr = style.effects.isNotEmpty
+        ? ' filter="url(#fx_$safeId)"'
+        : '';
+    final lineAttrs = [
+      'd="${connectorPathData(obj)}"',
+      'fill="none"',
+      'stroke="$stroke"',
+      'stroke-opacity="$strokeOpacity"',
+      'stroke-width="$strokeWidth"',
+      'stroke-linecap="${style.strokeCap.name}"',
+      'stroke-linejoin="${style.strokeJoin.name}"',
+      if (dash != null) 'stroke-dasharray="$dash"',
+    ].join(' ');
+    final tips = StringBuffer();
+    for (final atStart in const [true, false]) {
+      final head = connectorArrowHead(obj, atStart: atStart, layout: layout);
+      if (head == null) continue;
+      if (head.isCircle && head.circleCenter != null) {
+        tips.write(
+          '<circle cx="${head.circleCenter!.x.toStringAsFixed(2)}" '
+          'cy="${head.circleCenter!.y.toStringAsFixed(2)}" '
+          'r="${head.circleRadius.toStringAsFixed(2)}" '
+          'fill="$stroke" fill-opacity="$strokeOpacity" stroke="none" />',
+        );
+      } else {
+        final tipPath = connectorTipPathData(head);
+        if (tipPath.isNotEmpty) {
+          tips.write(
+            '<path d="$tipPath" fill="$stroke" '
+            'fill-opacity="$strokeOpacity" stroke="none" />',
+          );
+        }
+      }
+    }
+    return '<g opacity="${style.opacity}"$blendStyle$shadowAttr>'
+        '<path $lineAttrs />$tips</g>';
+  }
   if (obj is LineObject) {
     return '<line x1="${obj.x1}" y1="${obj.y1}" x2="${obj.x2}" y2="${obj.y2}" $commonAttrs />';
   }
@@ -234,6 +278,88 @@ String renderObjectSvgString(
     ].join(' ');
     return '<g opacity="${style.opacity}"$blendStyle$shadowAttr$transform>$clipDefs$frameRectMarkup<text $textAttrs>$tspans</text></g>';
   }
+  if (obj is ButtonObject) {
+    final layout = layoutButtonObject(obj);
+    final cx = obj.x + obj.width / 2;
+    final cy = obj.y + obj.height / 2;
+    final transforms = <String>[];
+    if (obj.rotation != 0) transforms.add('rotate(${obj.rotation} $cx $cy)');
+    if (obj.shear != 0) {
+      transforms.add(
+          'translate($cx $cy) skewX(${obj.shear}) translate(${-cx} ${-cy})');
+    }
+    if (obj.flipX || obj.flipY) {
+      final fx = obj.flipX ? -1 : 1;
+      final fy = obj.flipY ? -1 : 1;
+      transforms.add(
+        'translate($cx $cy) scale($fx $fy) translate(${-cx} ${-cy})',
+      );
+    }
+    final transform = transforms.isNotEmpty
+        ? ' transform="${transforms.join(' ')}"'
+        : '';
+    final blendStyle = style.blendMode != BlendModeType.normal
+        ? ' style="mix-blend-mode:${style.blendMode.name}"'
+        : '';
+    final shadowAttr = style.effects.isNotEmpty
+        ? ' filter="url(#fx_$safeId)"'
+        : '';
+    final radius = math.max(
+      0.0,
+      math.min(
+        obj.cornerRadius.abs(),
+        math.min(obj.width.abs(), obj.height.abs()) / 2,
+      ),
+    );
+    final clipId = 'button_clip_$safeId';
+    final clipDefs =
+        '<defs><clipPath id="$clipId"><rect x="${obj.x}" y="${obj.y}" width="${obj.width}" height="${obj.height}" rx="$radius" /></clipPath></defs>';
+    final bgAttrs = [
+      'fill="$fill"',
+      'fill-opacity="$fillOpacity"',
+      'stroke="$stroke"',
+      'stroke-opacity="$strokeOpacity"',
+      'stroke-width="$strokeWidth"',
+      'stroke-linecap="${style.strokeCap.name}"',
+      'stroke-linejoin="${style.strokeJoin.name}"',
+      if (dash != null) 'stroke-dasharray="$dash"',
+    ].join(' ');
+    final pad = obj.padding.clamp(0.0, double.infinity).toDouble();
+    final textX = obj.textAlign == TextAlignType.center
+        ? obj.x + obj.width / 2
+        : obj.textAlign == TextAlignType.right
+            ? obj.x + obj.width - pad
+            : obj.x + pad;
+    final textAnchor = obj.textAlign == TextAlignType.center
+        ? 'middle'
+        : obj.textAlign == TextAlignType.right
+            ? 'end'
+            : 'start';
+    final contentHeight = layout.contentHeight;
+    final centeredTop = obj.y + (obj.height - contentHeight) / 2;
+    final textTop = math.max(obj.y + pad, centeredTop);
+    final baseY = textTop + layout.ascent;
+    final tspans = layout.lines.asMap().entries.map((entry) {
+      final y = (baseY + entry.key * layout.lineHeightPx).toStringAsFixed(2);
+      final line = entry.value;
+      return '<tspan x="$textX" y="$y">${line.isNotEmpty ? escapeXml(line) : '&#160;'}</tspan>';
+    }).join();
+    final textFill = sanitizeColor(obj.textColor, fallback: '#FFFFFF');
+    final textAttrs = [
+      'font-family="${escapeXml(sanitizeFontFamily(obj.fontFamily))}"',
+      'font-size="${obj.fontSize}"',
+      'font-weight="${sanitizeFontWeight(obj.fontWeight)}"',
+      'font-style="${obj.fontStyle.name}"',
+      if (obj.letterSpacing != 0) 'letter-spacing="${obj.letterSpacing}"',
+      'text-anchor="$textAnchor"',
+      'fill="$textFill"',
+      'clip-path="url(#$clipId)"',
+      'xml:space="preserve"',
+    ].join(' ');
+    return '<g opacity="${style.opacity}"$blendStyle$shadowAttr$transform>'
+        '$clipDefs<rect x="${obj.x}" y="${obj.y}" width="${obj.width}" height="${obj.height}" rx="$radius" $bgAttrs />'
+        '<text $textAttrs>$tspans</text></g>';
+  }
   if (obj is ImageObject) {
     final cx = obj.x + obj.width / 2;
     final cy = obj.y + obj.height / 2;
@@ -299,6 +425,34 @@ String renderClipGeometrySvgString(VectorObject obj) {
         ? ' transform="${transforms.join(' ')}"'
         : '';
     return '<rect x="${obj.x}" y="${obj.y}" width="${obj.width}" height="${obj.height}" rx="${obj.rx}"$transform />';
+  }
+  if (obj is ButtonObject) {
+    final cx = obj.x + obj.width / 2;
+    final cy = obj.y + obj.height / 2;
+    final transforms = <String>[];
+    if (obj.rotation != 0) transforms.add('rotate(${obj.rotation} $cx $cy)');
+    if (obj.shear != 0) {
+      transforms.add(
+          'translate($cx $cy) skewX(${obj.shear}) translate(${-cx} ${-cy})');
+    }
+    if (obj.flipX || obj.flipY) {
+      final fx = obj.flipX ? -1 : 1;
+      final fy = obj.flipY ? -1 : 1;
+      transforms.add(
+        'translate($cx $cy) scale($fx $fy) translate(${-cx} ${-cy})',
+      );
+    }
+    final transform = transforms.isNotEmpty
+        ? ' transform="${transforms.join(' ')}"'
+        : '';
+    final radius = math.max(
+      0.0,
+      math.min(
+        obj.cornerRadius.abs(),
+        math.min(obj.width.abs(), obj.height.abs()) / 2,
+      ),
+    );
+    return '<rect x="${obj.x}" y="${obj.y}" width="${obj.width}" height="${obj.height}" rx="$radius"$transform />';
   }
   if (obj is EllipseObject) {
     final transforms = <String>[];
@@ -540,8 +694,13 @@ String serializeDocumentToSvg(VectorDocument doc, {double? exportDpi}) {
             : '';
         return '    <g id="${sanitizeExportId(obj.id)}" data-name="${escapeXml(obj.name)}" opacity="${obj.style.opacity}"$blendStyle>\n$memberMarkup\n    </g>';
       }
-      final self =
-          '    ${renderObjectSvgString(obj, allObjects: layerAllObjs)}';
+      final rawSelf = renderObjectSvgString(obj, allObjects: layerAllObjs);
+      final perspective = perspectiveTransformFor(obj);
+      final self = perspective == null || perspective.isIdentity
+          ? '    $rawSelf'
+          : '    <g style="transform: ${perspective.cssMatrix3d()}; '
+              'transform-origin: 0px 0px; transform-box: view-box;">'
+              '$rawSelf</g>';
       final children = layerAllObjs
           .where((c) => c.visible && getValidClipParent(layerAllObjs, c)?.id == obj.id)
           .toList();

@@ -295,6 +295,138 @@ TextObject switchTextObjectMode(TextObject obj, TextMode nextMode) {
   return syncTextObjectDimensions(nextObj);
 }
 
+ButtonObject createButtonObject({
+  required String id,
+  required String layerId,
+  required double x,
+  required double y,
+  double width = 180,
+  double height = 64,
+  String content = 'Button',
+  ObjectStyle? style,
+}) {
+  final defaults = defaultTextSettings;
+  return ButtonObject(
+    id: id,
+    name: content.trim().isEmpty ? 'Button' : content.trim(),
+    layerId: layerId,
+    visible: true,
+    locked: false,
+    style: style ??
+        ObjectStyle(
+          fillEnabled: true,
+          fillType: FillType.solid,
+          fillColor: '#4F7DF3',
+          fillOpacity: 1,
+          strokeEnabled: true,
+          strokeColor: '#2F5FD0',
+          strokeWidth: 1.5,
+          strokeOpacity: 1,
+          opacity: 1,
+          blendMode: BlendModeType.normal,
+        ),
+    x: x,
+    y: y,
+    width: width,
+    height: height,
+    content: content,
+    fontFamily: defaults.fontFamily,
+    fontSize: 18,
+    fontWeight: '600',
+    fontStyle: TextFontStyle.normal,
+    textAlign: TextAlignType.center,
+    lineHeight: 1.2,
+    letterSpacing: 0,
+    padding: 20,
+    cornerRadius: 12,
+    textColor: '#FFFFFF',
+  );
+}
+
+TextObject _buttonAsTextObject(ButtonObject obj) => TextObject(
+      id: obj.id,
+      name: obj.name,
+      layerId: obj.layerId,
+      visible: obj.visible,
+      locked: obj.locked,
+      clipParentId: obj.clipParentId,
+      groupParentId: obj.groupParentId,
+      style: obj.style,
+      textMode: TextMode.frame,
+      x: obj.x,
+      y: obj.y,
+      width: obj.width,
+      height: obj.height,
+      content: obj.content,
+      fontFamily: obj.fontFamily,
+      fontSize: obj.fontSize,
+      fontWeight: obj.fontWeight,
+      fontStyle: obj.fontStyle,
+      textAlign: obj.textAlign,
+      lineHeight: obj.lineHeight,
+      letterSpacing: obj.letterSpacing,
+      padding: obj.padding,
+      frameFillEnabled: false,
+      frameFillColor: '#000000',
+      frameFillOpacity: 0,
+      frameStrokeEnabled: false,
+      frameStrokeColor: '#000000',
+      frameStrokeWidth: 0,
+      frameRadius: obj.cornerRadius,
+    );
+
+TextLayoutMetrics layoutButtonObject(ButtonObject obj) =>
+    layoutTextObject(_buttonAsTextObject(obj));
+
+/// Applies a new scalar padding value while keeping the label's content box
+/// fixed: the button's width and height grow or shrink by twice the padding
+/// delta so all four edges adjust together. The box also grows when needed so
+/// the label always keeps at least the requested padding on every side.
+/// Applies a new scalar padding value to framed text while keeping its text
+/// content box fixed: width and height grow/shrink by twice the padding delta
+/// so top/left and bottom/right insets adjust together, and the frame grows
+/// when needed to keep the text fully padded instead of clipping.
+TextObject applyTextPadding(TextObject obj, double padding) {
+  if (obj.textMode != TextMode.frame) return obj;
+  final nextPadding = padding.clamp(0.0, 400.0).toDouble();
+  final delta = nextPadding - obj.padding;
+  if (delta.abs() < 0.0001) return obj.copyWith(padding: nextPadding);
+  final layout = layoutTextObject(obj);
+  final nextWidth = math.max(
+    math.max(60.0, layout.contentWidth + nextPadding * 2),
+    obj.width + delta * 2,
+  );
+  final nextHeight = math.max(
+    math.max(36.0, layout.contentHeight + nextPadding * 2),
+    obj.height + delta * 2,
+  );
+  return obj.copyWith(
+    padding: nextPadding,
+    width: nextWidth,
+    height: nextHeight,
+  );
+}
+
+ButtonObject applyButtonPadding(ButtonObject obj, double padding) {
+  final nextPadding = padding.clamp(0.0, 400.0).toDouble();
+  final delta = nextPadding - obj.padding;
+  if (delta.abs() < 0.0001) return obj.copyWith(padding: nextPadding);
+  final layout = layoutButtonObject(obj);
+  final nextWidth = math.max(
+    math.max(40.0, layout.contentWidth + nextPadding * 2),
+    obj.width + delta * 2,
+  );
+  final nextHeight = math.max(
+    math.max(24.0, layout.contentHeight + nextPadding * 2),
+    obj.height + delta * 2,
+  );
+  return obj.copyWith(
+    padding: nextPadding,
+    width: nextWidth,
+    height: nextHeight,
+  );
+}
+
 TextObject createTextObject({
   required String id,
   required String layerId,

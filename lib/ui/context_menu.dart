@@ -1,5 +1,3 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +8,7 @@ import '../core/group_mask.dart';
 import '../models/vector.dart';
 import '../state/studio_controller.dart';
 import 'boolean_icon.dart';
+import 'visual_effects.dart';
 
 class ContextMenuLayer extends StatelessWidget {
   const ContextMenuLayer({
@@ -20,7 +19,7 @@ class ContextMenuLayer extends StatelessWidget {
   });
 
   final StudioController controller;
-  final ValueChanged<TextObject> onEditText;
+  final ValueChanged<VectorObject> onEditText;
   final ValueChanged<VectorObject> onRename;
 
   @override
@@ -33,7 +32,9 @@ class ContextMenuLayer extends StatelessWidget {
     final hasSelection = selected.isNotEmpty;
     final single = c.selectedObject;
     final allLocked = hasSelection && selected.every((o) => o.locked);
-    final canEditSingleText = single is TextObject && !single.locked;
+    final canEditSingleText = single != null &&
+        (single is TextObject || single is ButtonObject) &&
+        !single.locked;
     final canBoolean = canApplyBoolean(selected);
     final canGroup = canGroupObjects(selected);
     final canUngroup = canUngroupObjects(selected);
@@ -96,21 +97,25 @@ class ContextMenuLayer extends StatelessWidget {
             width: menuWidth,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(16),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+              child: AdaptiveBackdropFilter(
+                blurSigma: 12,
                 child: Container(
                   padding: EdgeInsets.all(6),
                   decoration: BoxDecoration(
-                    color: KromiaPalette.adapt(Color(0xF2191C23)),
+                    color: KromiaVisualEffects.enabled
+                        ? KromiaPalette.adapt(Color(0xF2191C23))
+                        : KromiaPalette.dialogSurface,
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(color: KromiaPalette.adapt(Color(0x24FFFFFF))),
-                    boxShadow: [
-                      BoxShadow(
-                        color: KromiaPalette.adapt(Color(0xCC000000)),
-                        blurRadius: 40,
-                        offset: Offset(0, 18),
-                      ),
-                    ],
+                    boxShadow: KromiaVisualEffects.enabled
+                        ? [
+                            BoxShadow(
+                              color: KromiaPalette.adapt(Color(0xCC000000)),
+                              blurRadius: 40,
+                              offset: Offset(0, 18),
+                            ),
+                          ]
+                        : const [],
                   ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -151,7 +156,9 @@ class ContextMenuLayer extends StatelessWidget {
                       if (canEditSingleText)
                         _MenuButton(
                           icon: LucideIcons.type,
-                          label: 'Edit Text',
+                          label: single is ButtonObject
+                              ? 'Edit Button Label'
+                              : 'Edit Text',
                           accent: true,
                           onTap: () => runAndClose(() {
                             onEditText(single);

@@ -5,6 +5,7 @@ bool canActAsClipMask(VectorObject obj) =>
     obj is RectObject ||
     obj is EllipseObject ||
     obj is PolygonObject ||
+    obj is ButtonObject ||
     obj is TextObject ||
     obj is PathObject;
 

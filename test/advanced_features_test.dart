@@ -16,6 +16,7 @@ import 'package:kromia_studio/core/settings_store.dart';
 import 'package:kromia_studio/core/snapping.dart';
 import 'package:kromia_studio/core/svg_export.dart';
 import 'package:kromia_studio/core/text_layout.dart';
+import 'package:kromia_studio/core/toolbar_items.dart';
 import 'package:kromia_studio/core/units.dart';
 import 'package:kromia_studio/models/vector.dart';
 import 'package:kromia_studio/state/studio_controller.dart';
@@ -994,21 +995,245 @@ void main() {
     expect(find.byKey(const ValueKey('privacy-dialog')), findsNothing);
   });
 
+  test('toolbar settings default to all items and persist clear and select all',
+      () {
+    const defaults = AppSettings();
+    expect(defaults.visibleToolbarItems, allToolbarItemIds);
+    expect(defaults.isToolbarItemVisible('brush'), isTrue);
+    expect(defaults.isToolbarItemVisible('constrain'), isTrue);
+    expect(defaults.toJson().containsKey('toolbarItems'), isFalse);
+
+    final customized = defaults.copyWith(
+      toolbarItems: const ['pan', 'unknown', 'select', 'button'],
+    );
+    expect(customized.visibleToolbarItems, const ['select', 'button', 'pan']);
+    final restored = AppSettings.fromJson(customized.toJson());
+    expect(restored.visibleToolbarItems, const ['select', 'button', 'pan']);
+    expect(restored.isToolbarItemVisible('pan'), isTrue);
+    expect(restored.isToolbarItemVisible('brush'), isFalse);
+
+    final cleared = defaults.copyWith(toolbarItems: const <String>[]);
+    expect(cleared.visibleToolbarItems, isEmpty);
+    expect(cleared.toJson()['toolbarItems'], isEmpty);
+    expect(
+      AppSettings.fromJson({'toolbarItems': const <String>[]}).visibleToolbarItems,
+      isEmpty,
+    );
+    expect(
+      AppSettings.fromJson({'toolbarItems': 'invalid'}).visibleToolbarItems,
+      allToolbarItemIds,
+    );
+    expect(
+      AppSettings.fromJson({
+        'toolbarItems': [1, 'select', 'bogus', 'spiral'],
+      }).visibleToolbarItems,
+      const ['select', 'spiral'],
+    );
+
+    final selectedAll = AppSettings.fromJson(customized.toJson())
+        .copyWith(toolbarItems: allToolbarItemIds);
+    expect(selectedAll.visibleToolbarItems, allToolbarItemIds);
+    expect(
+      selectedAll.copyWith(resetToolbarItems: true).toolbarItems,
+      isNull,
+    );
+  });
+
+  test('grid size setting sanitizes, round-trips and resets with defaults', () {
+    const defaults = AppSettings();
+    expect(defaults.gridSize, defaultGridSize);
+    expect(defaults.toJson()['gridSize'], 20);
+    final sized = defaults.copyWith(gridSize: 37.5);
+    expect(sized.gridSize, 37.5);
+    final restored = AppSettings.fromJson(sized.toJson());
+    expect(restored.gridSize, 37.5);
+    expect(AppSettings.fromJson({'gridSize': 42}).gridSize, 42);
+    expect(AppSettings.fromJson({'gridSize': 0}).gridSize, 1);
+    expect(AppSettings.fromJson({'gridSize': 9999}).gridSize, 500);
+    expect(AppSettings.fromJson({'gridSize': 'invalid'}).gridSize, 20);
+    expect(const AppSettings(gridSize: 80).gridSize, 80);
+  });
+
+  test('numeric length and angle input parsing supports unit suffixes', () {
+    expect(parseLengthInput('25', defaultUnit: LengthUnit.px), 25);
+    expect(parseLengthInput('25px', defaultUnit: LengthUnit.cm), 25);
+    expect(
+      parseLengthInput('2.54cm', defaultUnit: LengthUnit.px, dpi: 300),
+      closeTo(300, 0.001),
+    );
+    expect(
+      parseLengthInput('10mm', defaultUnit: LengthUnit.px, dpi: 300),
+      closeTo(10 / 25.4 * 300, 0.001),
+    );
+    expect(
+      parseLengthInput('1in', defaultUnit: LengthUnit.px, dpi: 300),
+      300,
+    );
+    expect(
+      parseLengthInput('12dp', defaultUnit: LengthUnit.px, dpi: 300),
+      closeTo(22.5, 0.001),
+    );
+    expect(parseLengthInput('12', defaultUnit: LengthUnit.cm, dpi: 300),
+        closeTo(12 / 2.54 * 300, 0.001));
+    expect(parseLengthInput('not-a-number', defaultUnit: LengthUnit.px),
+        isNull);
+
+    expect(parseAngleInput('90', defaultUnit: RotationUnit.deg), 90);
+    expect(
+      parseAngleInput('1.57079632679rad', defaultUnit: RotationUnit.deg),
+      closeTo(90, 0.001),
+    );
+    expect(parseAngleInput('180deg', defaultUnit: RotationUnit.rad), 180);
+    expect(parseAngleInput('45°', defaultUnit: RotationUnit.rad), 45);
+    expect(parseAngleInput('invalid', defaultUnit: RotationUnit.deg), isNull);
+  });
+
+  test('perspective distortion serializes, hit-tests, transforms and exports',
+      () {
+    final rect = RectObject(
+      id: 'persp-rect',
+      name: 'Perspective Rect',
+      layerId: 'layer-1',
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(
+        fillEnabled: true,
+        fillColor: '#4F7DF3',
+        strokeEnabled: true,
+        strokeColor: '#0F172A',
+        strokeWidth: 2,
+      ),
+      x: 100,
+      y: 80,
+      width: 180,
+      height: 100,
+    );
+    const quad = [
+      Point(120, 60),
+      Point(300, 90),
+      Point(260, 210),
+      Point(80, 190),
+    ];
+    final warped = rect.copyWith(
+      style: rect.style.copyWith(perspectiveCorners: quad),
+    );
+    final doc = createBlankDocument(500, 400)
+        .copyWith(layers: [Layer(id: 'layer-1', name: 'Layer 1')])
+        .copyWith(objects: [warped]);
+    final restored = VectorDocument.fromJson(doc.toJson()).objects.single;
+    final restoredCorners = restored.style.perspectiveCorners;
+    expect(restoredCorners, isNotNull);
+    expect(restoredCorners!.length, 4);
+    expect(restoredCorners[0].x, closeTo(120, 0.001));
+    expect(restoredCorners[1].y, closeTo(90, 0.001));
+    expect(restoredCorners[3].y, closeTo(190, 0.001));
+
+    final bounds = getObjectBounds(restored);
+    expect(bounds.x, closeTo(80, 0.001));
+    expect(bounds.y, closeTo(60, 0.001));
+    expect(bounds.width, closeTo(220, 0.001));
+    expect(bounds.height, closeTo(150, 0.001));
+    final baseBounds = getObjectBounds(restored, ignorePerspective: true);
+    expect(baseBounds.x, 100);
+    expect(baseBounds.y, 80);
+    expect(baseBounds.width, 180);
+    expect(baseBounds.height, 100);
+    final restoredQuad = perspectiveQuadFor(restored);
+    expect(restoredQuad.length, 4);
+    for (var i = 0; i < 4; i++) {
+      expect(restoredQuad[i].x, closeTo(quad[i].x, 0.001));
+      expect(restoredQuad[i].y, closeTo(quad[i].y, 0.001));
+    }
+
+    final transform = perspectiveTransformFor(restored);
+    expect(transform, isNotNull);
+    final centerOnScreen = transform!.apply(const Point(190, 130));
+    expect(hitTestObject(restored, centerOnScreen), isTrue);
+    expect(hitTestObject(restored, const Point(10, 10)), isFalse);
+    expect(hitTestFillRegion(restored, centerOnScreen), isTrue);
+    final inverse = transform.inverse();
+    expect(inverse, isNotNull);
+    final roundTrip = inverse!.apply(centerOnScreen);
+    expect(roundTrip.x, closeTo(190, 0.001));
+    expect(roundTrip.y, closeTo(130, 0.001));
+
+    final moved = translateObject(restored, 20, 15);
+    expect(moved.style.perspectiveCorners![0].x, closeTo(140, 0.001));
+    expect(moved.style.perspectiveCorners![0].y, closeTo(75, 0.001));
+    expect(getObjectBounds(moved).x, closeTo(100, 0.001));
+
+    final scaled = scaleObjectInBounds(
+      restored,
+      getObjectBounds(restored),
+      const BoundingBox(80, 60, 440, 300),
+    );
+    expect(scaled.style.perspectiveCorners![0].x, closeTo(160, 0.001));
+    expect(scaled.style.perspectiveCorners![0].y, closeTo(60, 0.001));
+    expect(scaled.style.perspectiveCorners![2].x, closeTo(440, 0.001));
+    expect(scaled.style.perspectiveCorners![2].y, closeTo(360, 0.001));
+
+    final rotated = rotateObjectBy(restored, const Point(190, 135), 90);
+    expect(rotated.style.perspectiveCorners![0].x, closeTo(265, 0.001));
+    expect(rotated.style.perspectiveCorners![0].y, closeTo(65, 0.001));
+
+    final flipped = flipObject(restored, horizontal: true);
+    expect(flipped.style.perspectiveCorners![0].x, closeTo(260, 0.001));
+    expect(flipped.style.perspectiveCorners![1].x, closeTo(80, 0.001));
+
+    final clearReset = restored.copyBase(
+      style: restored.style.copyWith(clearPerspective: true),
+    );
+    expect(clearReset.style.perspectiveCorners, isNull);
+    expect(getObjectBounds(clearReset).width, 180);
+
+    final svg = serializeDocumentToSvg(doc);
+    expect(svg, contains('matrix3d('));
+    expect(svg, contains('transform-box: view-box'));
+    final html = serializeDocumentToHtml(doc);
+    expect(html, contains('matrix3d('));
+    expect(html, contains('transform-box: view-box'));
+
+    // Invalid imported perspective data is ignored safely.
+    final invalidStyle = ObjectStyle.fromJson({
+      'perspectiveCorners': [
+        {'x': 1, 'y': 2},
+        {'x': 'bad', 'y': 4},
+      ],
+    });
+    expect(invalidStyle.perspectiveCorners, isNull);
+  });
+
   test('app settings JSON validates units, resolutions, themes and accents', () {
     const settings = AppSettings(
       defaultUnit: LengthUnit.inch,
       defaultDpi: 600,
       theme: AppThemePreference.liquidLight,
       accentColor: '#F97316',
+      visualEffects: false,
     );
     final restored = AppSettings.fromJson(settings.toJson());
     expect(restored.defaultUnit, LengthUnit.inch);
     expect(restored.defaultDpi, 600);
     expect(restored.theme, AppThemePreference.liquidLight);
     expect(restored.accentColor, '#F97316');
+    expect(restored.visualEffects, isFalse);
     expect(settings.toJson()['defaultUnit'], 'in');
     expect(settings.toJson()['theme'], 'liquidLight');
     expect(settings.toJson()['accentColor'], '#F97316');
+    expect(settings.toJson()['visualEffects'], isFalse);
+    expect(const AppSettings().visualEffects, isTrue);
+    expect(
+      AppSettings.fromJson({'visualEffects': 'invalid'}).visualEffects,
+      isTrue,
+    );
+    expect(
+      AppSettings.fromJson({'hardwareAcceleration': false}).visualEffects,
+      isFalse,
+    );
+    expect(
+      AppSettings.fromJson({'hardwareAcceleration': 'invalid'}).visualEffects,
+      isTrue,
+    );
     expect(
       AppSettings.fromJson({'theme': 'liquidDark'}).theme,
       AppThemePreference.liquidDark,
@@ -1045,14 +1270,17 @@ void main() {
       defaultUnit: LengthUnit.cm,
       defaultDpi: 300,
       accentColor: '#E5484D',
+      visualEffects: false,
     ).copyWith(
       clearDefaultUnit: true,
       clearDefaultDpi: true,
       clearAccentColor: true,
+      visualEffects: true,
     );
     expect(cleared.defaultUnit, isNull);
     expect(cleared.defaultDpi, isNull);
     expect(cleared.accentColor, isNull);
+    expect(cleared.visualEffects, isTrue);
   });
 
   test('custom accent recolors legacy accent literals and adapts per theme', () {
@@ -1947,5 +2175,293 @@ void main() {
     expect(strokeCurve.style.fillColor, '#DC2626');
     expect(strokeCurve.style.strokeEnabled, isFalse);
     expect(controller.toast, 'Stroke converted to curve');
+  });
+
+  test('button elements serialize, hit-test, transform and export', () {
+    final layer = Layer(id: 'btn-layer', name: 'Button Layer');
+    final docBase = createBlankDocument(400, 300).copyWith(
+      layers: [layer],
+    );
+    final button = createButtonObject(
+      id: 'btn-1',
+      layerId: layer.id,
+      x: 100,
+      y: 80,
+      content: 'Launch',
+    ).copyWith(
+      padding: 24,
+      cornerRadius: 18,
+      fontSize: 20,
+      textAlign: TextAlignType.right,
+      textColor: '#FFFFFF',
+    );
+    final doc = docBase.copyWith(objects: [button]);
+    final restored = VectorDocument.fromJson(doc.toJson());
+    final restoredButton = restored.objects.single;
+    expect(restoredButton, isA<ButtonObject>());
+    final b = restoredButton as ButtonObject;
+    expect(b.content, 'Launch');
+    expect(b.padding, 24);
+    expect(b.cornerRadius, 18);
+    expect(b.fontSize, 20);
+    expect(b.textAlign, TextAlignType.right);
+    expect(b.textColor, '#FFFFFF');
+
+    expect(getObjectBounds(b).width, 180);
+    expect(getObjectBounds(b).height, 64);
+    expect(hitTestObject(b, const Point(150, 100)), isTrue);
+    expect(hitTestObject(b, const Point(10, 10)), isFalse);
+
+    final moved = translateObject(b, 20, 30) as ButtonObject;
+    expect(moved.x, 120);
+    expect(moved.y, 110);
+    final scaled = scaleObjectInBounds(
+      b,
+      getObjectBounds(b),
+      const BoundingBox(50, 60, 120, 48),
+    ) as ButtonObject;
+    expect(scaled.width, 120);
+    expect(scaled.height, 48);
+    final rotated = rotateObjectBy(
+      b,
+      const Point(190, 112),
+      30,
+    ) as ButtonObject;
+    expect(rotated.rotation, 30);
+    final flipped = flipObject(b, horizontal: true) as ButtonObject;
+    expect(flipped.flipX, isTrue);
+
+    final svg = serializeDocumentToSvg(doc);
+    expect(svg, contains('>Launch</tspan>'));
+    expect(svg, contains('rx="18.0"'));
+    expect(svg, contains('fill="#FFFFFF"'));
+    expect(svg, contains('font-size="20.0"'));
+
+    final html = serializeDocumentToHtml(doc);
+    expect(html, contains('Launch'));
+    expect(html, contains('k-btn-text-'));
+    expect(html, contains('fill: #ffffff'));
+    expect(html, contains('text-anchor: end'));
+  });
+
+  test('framed text padding resizes the frame on all sides', () {
+    final frame = createTextObject(
+      id: 'frame-text',
+      layerId: 'layer-1',
+      textMode: TextMode.frame,
+      x: 60,
+      y: 40,
+      width: 420,
+      height: 220,
+      content: 'Frame',
+      fillColor: '#111827',
+      fillOpacity: 1,
+      opacity: 1,
+      blendMode: BlendModeType.normal,
+    );
+    final initialLayout = layoutTextObject(frame);
+    final grown = applyTextPadding(frame, 26);
+    expect(grown.padding, 26);
+    expect(grown.x, frame.x);
+    expect(grown.y, frame.y);
+    expect(grown.width, closeTo(frame.width + 20, 0.001));
+    expect(grown.height, closeTo(frame.height + 20, 0.001));
+    expect(
+      grown.width - grown.padding * 2,
+      closeTo(frame.width - frame.padding * 2, 0.001),
+    );
+    expect(
+      grown.height - grown.padding * 2,
+      closeTo(frame.height - frame.padding * 2, 0.001),
+    );
+    expect(grown.width, greaterThanOrEqualTo(initialLayout.contentWidth + 52));
+    expect(grown.height, greaterThanOrEqualTo(initialLayout.contentHeight + 52));
+
+    final shrunk = applyTextPadding(grown, 16);
+    expect(shrunk.padding, 16);
+    expect(shrunk.width, closeTo(frame.width, 0.001));
+    expect(shrunk.height, closeTo(frame.height, 0.001));
+
+    // A tight frame grows so the text stays fully padded instead of clipping.
+    final tight = frame.copyWith(width: 80, height: 40, padding: 16);
+    final tightLayout = layoutTextObject(tight);
+    final fixed = applyTextPadding(tight, 30);
+    expect(fixed.width, greaterThanOrEqualTo(tightLayout.contentWidth + 60));
+    expect(fixed.height, greaterThanOrEqualTo(tightLayout.contentHeight + 60));
+
+    // Point text ignores frame padding entirely.
+    final point = createTextObject(
+      id: 'point-text',
+      layerId: 'layer-1',
+      textMode: TextMode.point,
+      x: 60,
+      y: 40,
+      content: 'Point',
+      fillColor: '#111827',
+      fillOpacity: 1,
+      opacity: 1,
+      blendMode: BlendModeType.normal,
+    );
+    expect(identical(applyTextPadding(point, 24), point), isTrue);
+  });
+
+  test('button padding resizes bounds automatically on all sides', () {
+    final button = createButtonObject(
+      id: 'pad-btn',
+      layerId: 'layer-1',
+      x: 80,
+      y: 60,
+      content: 'Button',
+    );
+    final initialLayout = layoutButtonObject(button);
+    final grown = applyButtonPadding(button, 30);
+    expect(grown.padding, 30);
+    expect(grown.x, button.x);
+    expect(grown.y, button.y);
+    expect(grown.width, closeTo(button.width + 20, 0.001));
+    expect(grown.height, closeTo(button.height + 20, 0.001));
+    expect(
+      grown.width - grown.padding * 2,
+      closeTo(button.width - button.padding * 2, 0.001),
+    );
+    expect(
+      grown.height - grown.padding * 2,
+      closeTo(button.height - button.padding * 2, 0.001),
+    );
+    expect(grown.width, greaterThanOrEqualTo(initialLayout.contentWidth + 60));
+    expect(grown.height, greaterThanOrEqualTo(initialLayout.contentHeight + 60));
+
+    final shrunk = applyButtonPadding(grown, 20);
+    expect(shrunk.padding, 20);
+    expect(shrunk.width, closeTo(button.width, 0.001));
+    expect(shrunk.height, closeTo(button.height, 0.001));
+
+    // A tight button grows to keep the label fully padded instead of clipping.
+    final tight = button.copyWith(width: 80, height: 20, padding: 20);
+    final fixed = applyButtonPadding(tight, 40);
+    final tightLayout = layoutButtonObject(tight);
+    expect(fixed.width, greaterThanOrEqualTo(40));
+    expect(fixed.height, greaterThanOrEqualTo(tightLayout.contentHeight + 80));
+    expect(fixed.width, greaterThanOrEqualTo(tightLayout.contentWidth + 80));
+  });
+
+  test('connector arrows serialize, hit-test, transform and export', () {
+    final layer = Layer(id: 'conn-layer', name: 'Connector Layer');
+    final docBase = createBlankDocument(600, 400).copyWith(
+      layers: [layer],
+    );
+    final connector = ConnectorObject(
+      id: 'conn-1',
+      name: 'Elbow Arrow',
+      layerId: layer.id,
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(
+        fillEnabled: false,
+        fillOpacity: 0,
+        strokeEnabled: true,
+        strokeColor: '#334155',
+        strokeWidth: 3,
+        strokeOpacity: 1,
+      ),
+      x1: 100,
+      y1: 80,
+      x2: 320,
+      y2: 220,
+      route: ConnectorRoute.elbow,
+      direction: ConnectorDirection.both,
+      tip: ConnectorTip.circle,
+      tipSize: 20,
+      cornerRadius: 24,
+    );
+    final doc = docBase.copyWith(objects: [connector]);
+    final restored = VectorDocument.fromJson(doc.toJson())
+        .objects
+        .single as ConnectorObject;
+    expect(restored.route, ConnectorRoute.elbow);
+    expect(restored.direction, ConnectorDirection.both);
+    expect(restored.tip, ConnectorTip.circle);
+    expect(restored.tipSize, 20);
+    expect(restored.cornerRadius, 24);
+    expect(restored.x1, 100);
+    expect(restored.y1, 80);
+    expect(restored.x2, 320);
+    expect(restored.y2, 220);
+
+    final bounds = getObjectBounds(connector);
+    expect(bounds.x, 100);
+    expect(bounds.y, 80);
+    expect(bounds.width, 220);
+    expect(bounds.height, 140);
+    expect(hitTestObject(connector, const Point(200, 80)), isTrue);
+    expect(hitTestObject(connector, const Point(320, 150)), isTrue);
+    expect(hitTestObject(connector, const Point(40, 40)), isFalse);
+
+    final moved = translateObject(connector, 20, 15) as ConnectorObject;
+    expect(moved.x1, 120);
+    expect(moved.y1, 95);
+    expect(moved.x2, 340);
+    expect(moved.y2, 235);
+
+    final scaled = scaleObjectInBounds(
+      connector,
+      bounds,
+      const BoundingBox(100, 80, 110, 70),
+    ) as ConnectorObject;
+    expect(scaled.x1, closeTo(100, 0.001));
+    expect(scaled.y1, closeTo(80, 0.001));
+    expect(scaled.x2, closeTo(210, 0.001));
+    expect(scaled.y2, closeTo(150, 0.001));
+
+    final rotated = rotateObjectBy(
+      connector,
+      const Point(210, 150),
+      90,
+    ) as ConnectorObject;
+    expect(rotated.x1, closeTo(280, 0.001));
+    expect(rotated.y1, closeTo(40, 0.001));
+    expect(rotated.x2, closeTo(140, 0.001));
+    expect(rotated.y2, closeTo(260, 0.001));
+
+    final flipped = flipObject(connector, horizontal: true) as ConnectorObject;
+    expect(flipped.x1, closeTo(320, 0.001));
+    expect(flipped.x2, closeTo(100, 0.001));
+
+    final curve = shapeToPathObject(connector);
+    expect(curve.closed, isFalse);
+    expect(curve.nodes.length, greaterThan(3));
+
+    final svg = serializeDocumentToSvg(doc);
+    expect(svg, contains('fill="none"'));
+    expect(svg, contains('stroke="#334155"'));
+    expect(svg, contains('<circle cx='));
+    expect(svg, contains('stroke-linecap="round"'));
+
+    final html = serializeDocumentToHtml(doc);
+    expect(html, contains('k-conn-tip-'));
+    expect(html, contains('<circle class="k-conn-tip-'));
+    expect(html, contains('fill: #334155'));
+
+    for (final route in ConnectorRoute.values) {
+      for (final tip in ConnectorTip.values) {
+        final variant = connector.copyWith(
+          route: route,
+          tip: tip,
+          direction: ConnectorDirection.both,
+        );
+        final variantDoc = docBase.copyWith(objects: [variant]);
+        final variantSvg = serializeDocumentToSvg(variantDoc);
+        expect(variantSvg, contains('stroke="#334155"'));
+        if (tip == ConnectorTip.arrow ||
+            tip == ConnectorTip.triangle ||
+            tip == ConnectorTip.diamond) {
+          expect(variantSvg, contains('fill="#334155"'));
+        }
+        expect(
+          serializeDocumentToHtml(variantDoc),
+          contains('data-name="Elbow Arrow"'),
+        );
+      }
+    }
   });
 }

@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
 import '../models/vector.dart';
+import 'connector.dart';
 import 'ids.dart';
+import 'perspective.dart';
 import 'text_layout.dart';
 
 double dist(Point a, Point b) => a.distanceTo(b);
@@ -712,6 +714,56 @@ PathObject shapeToPathObject(VectorObject obj) {
     );
   }
 
+  if (obj is ConnectorObject) {
+    final points = sampleConnectorPath(obj);
+    return makePath(
+      points
+          .map((p) => AnchorNode(id: uid('n'), x: p.x, y: p.y))
+          .toList(),
+      closed: false,
+      name: '${obj.name} (Curve)',
+    );
+  }
+
+  if (obj is ButtonObject) {
+    final cx = obj.x + obj.width / 2;
+    final cy = obj.y + obj.height / 2;
+    final r = math.min(
+      obj.cornerRadius.abs(),
+      math.min(obj.width.abs() / 2, obj.height.abs() / 2),
+    );
+    final x0 = obj.x;
+    final y0 = obj.y;
+    final x1 = obj.x + obj.width;
+    final y1 = obj.y + obj.height;
+    List<AnchorNode> raw;
+    if (r <= 0.5) {
+      raw = [
+        AnchorNode(id: uid('n'), x: x0, y: y0),
+        AnchorNode(id: uid('n'), x: x1, y: y0),
+        AnchorNode(id: uid('n'), x: x1, y: y1),
+        AnchorNode(id: uid('n'), x: x0, y: y1),
+      ];
+    } else {
+      final k = r * kappa;
+      raw = [
+        AnchorNode(id: uid('n'), x: x0 + r, y: y0, inHandle: Point(-k, 0)),
+        AnchorNode(id: uid('n'), x: x1 - r, y: y0, outHandle: Point(k, 0)),
+        AnchorNode(id: uid('n'), x: x1, y: y0 + r, inHandle: Point(0, -k)),
+        AnchorNode(id: uid('n'), x: x1, y: y1 - r, outHandle: Point(0, k)),
+        AnchorNode(id: uid('n'), x: x1 - r, y: y1, inHandle: Point(k, 0)),
+        AnchorNode(id: uid('n'), x: x0 + r, y: y1, outHandle: Point(-k, 0)),
+        AnchorNode(id: uid('n'), x: x0, y: y1 - r, inHandle: Point(0, k)),
+        AnchorNode(id: uid('n'), x: x0, y: y0 + r, outHandle: Point(0, -k)),
+      ];
+    }
+    return makePath(
+      rotateNodesAround(raw, Point(cx, cy), obj.rotation),
+      closed: true,
+      name: '${obj.name} (Curve)',
+    );
+  }
+
   if (obj is TextObject) {
     final layout = layoutTextObject(obj);
     final bx = obj.x;
@@ -752,7 +804,10 @@ PathObject shapeToPathObject(VectorObject obj) {
   );
 }
 
-BoundingBox getObjectBounds(VectorObject obj) {
+BoundingBox getObjectBounds(
+  VectorObject obj, {
+  bool ignorePerspective = false,
+}) {
   BoundingBox boxFromCorners(List<Point> corners) {
     var minX = double.infinity;
     var minY = double.infinity;
@@ -765,6 +820,13 @@ BoundingBox getObjectBounds(VectorObject obj) {
       if (c.y > maxY) maxY = c.y;
     }
     return BoundingBox(minX, minY, math.max(1, maxX - minX), math.max(1, maxY - minY));
+  }
+
+  final perspective = obj.style.perspectiveCorners;
+  if (!ignorePerspective &&
+      perspective != null &&
+      perspective.length == 4) {
+    return boxFromCorners(perspective);
   }
 
   if (obj is GroupObject) return const BoundingBox(0, 0, 1, 1);
@@ -794,6 +856,30 @@ BoundingBox getObjectBounds(VectorObject obj) {
   }
 
   if (obj is ImageObject) {
+    final cx = obj.x + obj.width / 2;
+    final cy = obj.y + obj.height / 2;
+    if (obj.rotation == 0 && obj.shear == 0) {
+      return BoundingBox(obj.x, obj.y, obj.width, obj.height);
+    }
+    final center = Point(cx, cy);
+    return boxFromCorners([
+      Point(obj.x, obj.y),
+      Point(obj.x + obj.width, obj.y),
+      Point(obj.x + obj.width, obj.y + obj.height),
+      Point(obj.x, obj.y + obj.height),
+    ]
+        .map((c) => applyObjectTransform(
+              c,
+              center,
+              rotation: obj.rotation,
+              shear: obj.shear,
+              flipX: obj.flipX,
+              flipY: obj.flipY,
+            ))
+        .toList());
+  }
+
+  if (obj is ButtonObject) {
     final cx = obj.x + obj.width / 2;
     final cy = obj.y + obj.height / 2;
     if (obj.rotation == 0 && obj.shear == 0) {
@@ -877,6 +963,14 @@ BoundingBox getObjectBounds(VectorObject obj) {
     return BoundingBox(minX, minY, math.max(1, maxX - minX), math.max(1, maxY - minY));
   }
 
+  if (obj is ConnectorObject) {
+    final minX = math.min(obj.x1, obj.x2);
+    final maxX = math.max(obj.x1, obj.x2);
+    final minY = math.min(obj.y1, obj.y2);
+    final maxY = math.max(obj.y1, obj.y2);
+    return BoundingBox(minX, minY, math.max(1, maxX - minX), math.max(1, maxY - minY));
+  }
+
   final path = obj as PathObject;
   final contours = [
     (nodes: path.nodes, closed: path.closed),
@@ -922,13 +1016,57 @@ BoundingBox getObjectBounds(VectorObject obj) {
   );
 }
 
+/// Returns the four current perspective corner points in top-left, top-right,
+/// bottom-right, bottom-left order. Objects without a distortion use the
+/// corners of their unwarped bounding box.
+List<Point> perspectiveQuadFor(VectorObject obj) {
+  final corners = obj.style.perspectiveCorners;
+  if (corners != null && corners.length == 4) return corners;
+  final b = getObjectBounds(obj, ignorePerspective: true);
+  return rectCorners(b);
+}
+
+/// Builds the projective transform from the object's unwarped effective
+/// bounds to its stored perspective corners. Returns null when no distortion
+/// is applied.
+PerspectiveTransform? perspectiveTransformFor(VectorObject obj) {
+  final corners = obj.style.perspectiveCorners;
+  if (corners == null || corners.length != 4) return null;
+  final base = obj.copyBase(style: obj.style.copyWith(clearPerspective: true));
+  final b = getObjectBounds(base);
+  return PerspectiveTransform.fromQuadToQuad(rectCorners(b), corners);
+}
+
 VectorObject translateObject(VectorObject obj, double dx, double dy) {
+  final perspective = obj.style.perspectiveCorners;
+  if (perspective != null && perspective.length == 4) {
+    final base = obj.copyBase(
+      style: obj.style.copyWith(clearPerspective: true),
+    );
+    final movedBase = translateObject(base, dx, dy);
+    return movedBase.copyBase(
+      style: movedBase.style.copyWith(
+        perspectiveCorners: perspective
+            .map((p) => Point(p.x + dx, p.y + dy))
+            .toList(),
+      ),
+    );
+  }
   if (obj is RectObject) return obj.copyWith(x: obj.x + dx, y: obj.y + dy);
+  if (obj is ButtonObject) return obj.copyWith(x: obj.x + dx, y: obj.y + dy);
   if (obj is TextObject) return obj.copyWith(x: obj.x + dx, y: obj.y + dy);
   if (obj is ImageObject) return obj.copyWith(x: obj.x + dx, y: obj.y + dy);
   if (obj is EllipseObject) return obj.copyWith(cx: obj.cx + dx, cy: obj.cy + dy);
   if (obj is PolygonObject) return obj.copyWith(cx: obj.cx + dx, cy: obj.cy + dy);
   if (obj is LineObject) {
+    return obj.copyWith(
+      x1: obj.x1 + dx,
+      y1: obj.y1 + dy,
+      x2: obj.x2 + dx,
+      y2: obj.y2 + dy,
+    );
+  }
+  if (obj is ConnectorObject) {
     return obj.copyWith(
       x1: obj.x1 + dx,
       y1: obj.y1 + dy,
@@ -972,6 +1110,31 @@ VectorObject scaleObjectInBounds(
         newBounds.y + (p.y - oldBounds.y) * sy,
       );
 
+  final perspective = obj.style.perspectiveCorners;
+  if (perspective != null && perspective.length == 4) {
+    final base = obj.copyBase(
+      style: obj.style.copyWith(clearPerspective: true),
+    );
+    final baseBounds = getObjectBounds(base);
+    final baseCorners = rectCorners(baseBounds).map(mapPt).toList();
+    final minX = baseCorners.map((p) => p.x).reduce(math.min);
+    final minY = baseCorners.map((p) => p.y).reduce(math.min);
+    final maxX = baseCorners.map((p) => p.x).reduce(math.max);
+    final maxY = baseCorners.map((p) => p.y).reduce(math.max);
+    final newBaseBounds = BoundingBox(
+      minX,
+      minY,
+      math.max(1, maxX - minX),
+      math.max(1, maxY - minY),
+    );
+    final scaledBase = scaleObjectInBounds(base, baseBounds, newBaseBounds);
+    return scaledBase.copyBase(
+      style: scaledBase.style.copyWith(
+        perspectiveCorners: perspective.map(mapPt).toList(),
+      ),
+    );
+  }
+
   if (obj is RectObject) {
     if (obj.rotation == 0) {
       return obj.copyWith(
@@ -989,6 +1152,32 @@ VectorObject scaleObjectInBounds(
       y: newCenter.y - newH / 2,
       width: newW,
       height: newH,
+    );
+  }
+
+  if (obj is ButtonObject) {
+    final newW = math.max(40.0, newBounds.width);
+    final newH = math.max(24.0, newBounds.height);
+    final nextRadius = math.min(
+      obj.cornerRadius,
+      math.min(newW, newH) / 2,
+    );
+    if (obj.rotation == 0 && obj.shear == 0) {
+      return obj.copyWith(
+        x: newBounds.x,
+        y: newBounds.y,
+        width: newW,
+        height: newH,
+        cornerRadius: nextRadius,
+      );
+    }
+    final newCenter = mapPt(Point(obj.x + obj.width / 2, obj.y + obj.height / 2));
+    return obj.copyWith(
+      x: newCenter.x - newW / 2,
+      y: newCenter.y - newH / 2,
+      width: newW,
+      height: newH,
+      cornerRadius: nextRadius,
     );
   }
 
@@ -1032,6 +1221,12 @@ VectorObject scaleObjectInBounds(
   }
 
   if (obj is LineObject) {
+    final p1 = mapPt(Point(obj.x1, obj.y1));
+    final p2 = mapPt(Point(obj.x2, obj.y2));
+    return obj.copyWith(x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y);
+  }
+
+  if (obj is ConnectorObject) {
     final p1 = mapPt(Point(obj.x1, obj.y1));
     final p2 = mapPt(Point(obj.x2, obj.y2));
     return obj.copyWith(x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y);
@@ -1111,6 +1306,23 @@ VectorObject flipObject(VectorObject obj, {required bool horizontal, Point? cent
         horizontal ? p.y : cy * 2 - p.y,
       );
 
+  final perspective = obj.style.perspectiveCorners;
+  if (perspective != null && perspective.length == 4) {
+    final base = obj.copyBase(
+      style: obj.style.copyWith(clearPerspective: true),
+    );
+    final flippedBase = flipObject(
+      base,
+      horizontal: horizontal,
+      centerOverride: Point(cx, cy),
+    );
+    return flippedBase.copyBase(
+      style: flippedBase.style.copyWith(
+        perspectiveCorners: perspective.map(flipPt).toList(),
+      ),
+    );
+  }
+
   if (obj is PathObject) {
     List<AnchorNode> flipNodes(List<AnchorNode> nodes) => nodes.map((n) {
           final p = flipPt(n.point);
@@ -1154,6 +1366,22 @@ VectorObject flipObject(VectorObject obj, {required bool horizontal, Point? cent
     final p1 = flipPt(Point(obj.x1, obj.y1));
     final p2 = flipPt(Point(obj.x2, obj.y2));
     return obj.copyWith(x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y);
+  }
+  if (obj is ConnectorObject) {
+    final p1 = flipPt(Point(obj.x1, obj.y1));
+    final p2 = flipPt(Point(obj.x2, obj.y2));
+    return obj.copyWith(x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y);
+  }
+  if (obj is ButtonObject) {
+    final nCenter = flipPt(Point(obj.x + obj.width / 2, obj.y + obj.height / 2));
+    return obj.copyWith(
+      x: nCenter.x - obj.width / 2,
+      y: nCenter.y - obj.height / 2,
+      rotation: -obj.rotation,
+      shear: -obj.shear,
+      flipX: horizontal ? !obj.flipX : obj.flipX,
+      flipY: horizontal ? obj.flipY : !obj.flipY,
+    );
   }
   if (obj is RectObject) {
     final nCenter = flipPt(Point(obj.x + obj.width / 2, obj.y + obj.height / 2));
@@ -1218,6 +1446,29 @@ VectorObject flipObject(VectorObject obj, {required bool horizontal, Point? cent
 
 VectorObject rotateObjectBy(VectorObject obj, Point center, double deltaDeg) {
   if (obj is GroupObject) return obj;
+  final perspective = obj.style.perspectiveCorners;
+  if (perspective != null && perspective.length == 4) {
+    final base = obj.copyBase(
+      style: obj.style.copyWith(clearPerspective: true),
+    );
+    final rotatedBase = rotateObjectBy(base, center, deltaDeg);
+    return rotatedBase.copyBase(
+      style: rotatedBase.style.copyWith(
+        perspectiveCorners:
+            perspective.map((p) => rotatePoint(p, center, deltaDeg)).toList(),
+      ),
+    );
+  }
+  if (obj is ButtonObject) {
+    final ocx = obj.x + obj.width / 2;
+    final ocy = obj.y + obj.height / 2;
+    final nc = rotatePoint(Point(ocx, ocy), center, deltaDeg);
+    return obj.copyWith(
+      x: nc.x - obj.width / 2,
+      y: nc.y - obj.height / 2,
+      rotation: obj.rotation + deltaDeg,
+    );
+  }
   if (obj is RectObject) {
     final ocx = obj.x + obj.width / 2;
     final ocy = obj.y + obj.height / 2;
@@ -1258,6 +1509,11 @@ VectorObject rotateObjectBy(VectorObject obj, Point center, double deltaDeg) {
     return obj.copyWith(cx: nc.x, cy: nc.y, rotation: obj.rotation + deltaDeg);
   }
   if (obj is LineObject) {
+    final p1 = rotatePoint(Point(obj.x1, obj.y1), center, deltaDeg);
+    final p2 = rotatePoint(Point(obj.x2, obj.y2), center, deltaDeg);
+    return obj.copyWith(x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y);
+  }
+  if (obj is ConnectorObject) {
     final p1 = rotatePoint(Point(obj.x1, obj.y1), center, deltaDeg);
     final p2 = rotatePoint(Point(obj.x2, obj.y2), center, deltaDeg);
     return obj.copyWith(x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y);
@@ -1346,9 +1602,45 @@ bool hitTestFillRegion(
   Point pt, {
   double hitTolerance = 10,
 }) {
-  if (obj is GroupObject || obj is ImageObject) return false;
+  final perspective = obj.style.perspectiveCorners;
+  if (perspective != null && perspective.length == 4) {
+    final base = obj.copyBase(
+      style: obj.style.copyWith(clearPerspective: true),
+    );
+    final baseBounds = getObjectBounds(base);
+    final inverse = PerspectiveTransform.fromQuadToQuad(
+      perspective,
+      rectCorners(baseBounds),
+    );
+    if (inverse != null) {
+      return hitTestFillRegion(
+        base,
+        inverse.apply(pt),
+        hitTolerance: hitTolerance,
+      );
+    }
+  }
+  if (obj is GroupObject || obj is ImageObject || obj is ConnectorObject) {
+    return false;
+  }
   if (hitTestObject(obj, pt, hitTolerance: hitTolerance)) return true;
 
+  if (obj is ButtonObject) {
+    final cx = obj.x + obj.width / 2;
+    final cy = obj.y + obj.height / 2;
+    final local = inverseObjectTransform(
+      pt,
+      Point(cx, cy),
+      rotation: obj.rotation,
+      shear: obj.shear,
+      flipX: obj.flipX,
+      flipY: obj.flipY,
+    );
+    return local.x >= obj.x &&
+        local.x <= obj.x + obj.width &&
+        local.y >= obj.y &&
+        local.y <= obj.y + obj.height;
+  }
   if (obj is RectObject) {
     final cx = obj.x + obj.width / 2;
     final cy = obj.y + obj.height / 2;
@@ -1408,6 +1700,24 @@ bool hitTestFillRegion(
 
 bool hitTestObject(VectorObject obj, Point pt, {double hitTolerance = 10}) {
   if (obj is GroupObject) return false;
+  final perspective = obj.style.perspectiveCorners;
+  if (perspective != null && perspective.length == 4) {
+    final base = obj.copyBase(
+      style: obj.style.copyWith(clearPerspective: true),
+    );
+    final baseBounds = getObjectBounds(base);
+    final inverse = PerspectiveTransform.fromQuadToQuad(
+      perspective,
+      rectCorners(baseBounds),
+    );
+    if (inverse != null) {
+      return hitTestObject(
+        base,
+        inverse.apply(pt),
+        hitTolerance: hitTolerance,
+      );
+    }
+  }
   final style = obj.style;
   final strokeTol = math.max(
     hitTolerance,
@@ -1473,6 +1783,35 @@ bool hitTestObject(VectorObject obj, Point pt, {double hitTolerance = 10}) {
 
   if (obj is LineObject) {
     return _distanceToSegment(pt, Point(obj.x1, obj.y1), Point(obj.x2, obj.y2)) <= strokeTol;
+  }
+
+  if (obj is ConnectorObject) {
+    final points = sampleConnectorPath(obj);
+    final tol = math.max(strokeTol, obj.tipSize * 0.35);
+    if (points.length == 1) return dist(pt, points.first) <= tol;
+    for (var i = 0; i < points.length - 1; i++) {
+      if (_distanceToSegment(pt, points[i], points[i + 1]) <= tol) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  if (obj is ButtonObject) {
+    final cx = obj.x + obj.width / 2;
+    final cy = obj.y + obj.height / 2;
+    final local = inverseObjectTransform(
+      pt,
+      Point(cx, cy),
+      rotation: obj.rotation,
+      shear: obj.shear,
+      flipX: obj.flipX,
+      flipY: obj.flipY,
+    );
+    return local.x >= obj.x - strokeTol &&
+        local.x <= obj.x + obj.width + strokeTol &&
+        local.y >= obj.y - strokeTol &&
+        local.y <= obj.y + obj.height + strokeTol;
   }
 
   if (obj is TextObject) {

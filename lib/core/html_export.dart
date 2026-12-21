@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import '../models/vector.dart';
+import 'connector.dart';
 import 'geometry.dart';
 import 'group_mask.dart';
 import 'renderer.dart' show parseColor;
@@ -121,6 +124,13 @@ String serializeDocumentToHtml(VectorDocument doc, {double? exportDpi}) {
       ..write(_cssFilterFor(obj));
     if (style.blendMode != BlendModeType.normal) {
       buffer.write('mix-blend-mode: ${style.blendMode.name};');
+    }
+    final perspective = perspectiveTransformFor(obj);
+    if (perspective != null) {
+      buffer
+        ..write('transform: ${perspective.cssMatrix3d()};')
+        ..write('transform-origin: 0px 0px;')
+        ..write('transform-box: view-box;');
     }
     if (obj is TextObject) {
       final anchor = switch (obj.textAlign) {
@@ -254,6 +264,71 @@ String serializeDocumentToHtml(VectorDocument doc, {double? exportDpi}) {
           '<g$transform>${parts.join('\n')}</g>\n</g>';
     }
 
+    if (obj is ButtonObject) {
+      final layout = layoutButtonObject(obj);
+      final cx = obj.x + obj.width / 2;
+      final cy = obj.y + obj.height / 2;
+      final transform = _transformAttr(
+        cx,
+        cy,
+        rotation: obj.rotation,
+        shear: obj.shear,
+        flipX: obj.flipX,
+        flipY: obj.flipY,
+      );
+      final radius = math.max(
+        0.0,
+        math.min(
+          obj.cornerRadius.abs(),
+          math.min(obj.width.abs(), obj.height.abs()) / 2,
+        ),
+      );
+      final clipId = 'html_btn_clip_$safe';
+      extraDefs.add(
+        '<clipPath id="$clipId"><rect x="${obj.x}" y="${obj.y}" '
+        'width="${obj.width}" height="${obj.height}" '
+        'rx="$radius" /></clipPath>',
+      );
+      final textClass = 'k-btn-text-$safe';
+      final anchor = switch (obj.textAlign) {
+        TextAlignType.center => 'middle',
+        TextAlignType.right => 'end',
+        TextAlignType.left => 'start',
+      };
+      css.add(
+        '.$textClass { '
+        'fill: ${_cssColor(obj.textColor)}; fill-opacity: 1; stroke: none; '
+        'font-family: ${_cleanCssFont(obj.fontFamily)}; '
+        'font-size: ${obj.fontSize}px; '
+        'font-weight: ${sanitizeFontWeight(obj.fontWeight)}; '
+        'font-style: ${obj.fontStyle.name}; '
+        'letter-spacing: ${obj.letterSpacing}px; '
+        'text-anchor: $anchor; white-space: pre; }',
+      );
+      final pad = obj.padding.clamp(0.0, double.infinity).toDouble();
+      final textX = obj.textAlign == TextAlignType.center
+          ? obj.x + obj.width / 2
+          : obj.textAlign == TextAlignType.right
+              ? obj.x + obj.width - pad
+              : obj.x + pad;
+      final centeredTop = obj.y + (obj.height - layout.contentHeight) / 2;
+      final textTop = math.max(obj.y + pad, centeredTop);
+      final baseY = textTop + layout.ascent;
+      final tspans = layout.lines.asMap().entries.map((entry) {
+        final y = (baseY + entry.key * layout.lineHeightPx).toStringAsFixed(2);
+        final line = entry.value;
+        return '<tspan x="$textX" y="$y">'
+            '${line.isNotEmpty ? escapeXml(line) : '&#160;'}</tspan>';
+      }).join();
+      final rectMarkup =
+          '<rect x="${obj.x}" y="${obj.y}" width="${obj.width}" '
+          'height="${obj.height}" rx="$radius" />';
+      final textMarkup =
+          '<text class="$textClass" clip-path="url(#$clipId)">$tspans</text>';
+      return '<g class="$className" data-name="${escapeXml(obj.name)}">\n'
+          '<g$transform>$rectMarkup$textMarkup</g>\n</g>';
+    }
+
     if (obj is ImageObject) {
       final cx = obj.x + obj.width / 2;
       final cy = obj.y + obj.height / 2;
@@ -291,6 +366,42 @@ String serializeDocumentToHtml(VectorDocument doc, {double? exportDpi}) {
       }
       return '<g class="$className" data-name="${escapeXml(obj.name)}">\n'
           '<g$transform>$imageMarkup$borderMarkup</g>\n</g>';
+    }
+
+    if (obj is ConnectorObject) {
+      if (!style.strokeEnabled) return '';
+      final layout = layoutConnector(obj);
+      final tipClass = 'k-conn-tip-$safe';
+      css.add(
+        '.$tipClass { fill: ${_cssColor(style.strokeColor)}; '
+        'fill-opacity: ${style.strokeOpacity}; stroke: none; }',
+      );
+      final parts = <String>[
+        '<path d="${connectorPathData(obj)}" fill="none" />',
+      ];
+      for (final atStart in const [true, false]) {
+        final head = connectorArrowHead(
+          obj,
+          atStart: atStart,
+          layout: layout,
+        );
+        if (head == null) continue;
+        if (head.isCircle && head.circleCenter != null) {
+          parts.add(
+            '<circle class="$tipClass" '
+            'cx="${head.circleCenter!.x.toStringAsFixed(2)}" '
+            'cy="${head.circleCenter!.y.toStringAsFixed(2)}" '
+            'r="${head.circleRadius.toStringAsFixed(2)}" />',
+          );
+        } else {
+          final tipPath = connectorTipPathData(head);
+          if (tipPath.isNotEmpty) {
+            parts.add('<path class="$tipClass" d="$tipPath" />');
+          }
+        }
+      }
+      return '<g class="$className" data-name="${escapeXml(obj.name)}">\n'
+          '${parts.join('\n')}\n</g>';
     }
 
     String markup;

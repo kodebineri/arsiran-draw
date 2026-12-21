@@ -15,6 +15,7 @@ import 'package:kromia_studio/core/sample_document.dart';
 import 'package:kromia_studio/core/text_layout.dart';
 import 'package:kromia_studio/core/svg_export.dart';
 import 'package:kromia_studio/core/templates.dart';
+import 'package:kromia_studio/core/toolbar_items.dart';
 import 'package:kromia_studio/core/units.dart';
 import 'package:kromia_studio/main.dart';
 import 'package:kromia_studio/models/vector.dart';
@@ -24,6 +25,7 @@ import 'package:kromia_studio/ui/export_dialog.dart';
 import 'package:kromia_studio/ui/font_catalog_dialog.dart';
 import 'package:kromia_studio/ui/glass_surface.dart';
 import 'package:kromia_studio/ui/liquid_glass_background.dart';
+import 'package:kromia_studio/ui/visual_effects.dart';
 import 'package:kromia_studio/ui/inspector_panel.dart' show showColorPickerDialog;
 import 'package:kromia_studio/ui/slider_batch_scope.dart';
 import 'package:kromia_studio/ui/studio_canvas.dart';
@@ -408,6 +410,7 @@ void main() {
       settingsStore: settingsStore,
     );
     addTearDown(controller.dispose);
+    addTearDown(() => KromiaVisualEffects.setEnabled(true));
     await controller.init();
     await tester.pumpWidget(KromiaApp(controller: controller));
     await tester.pumpAndSettle();
@@ -489,6 +492,19 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
 
+    await tapSetting('settings-visual-effects');
+    expect(controller.settings.visualEffects, isFalse);
+    expect(settingsStore.settings.visualEffects, isFalse);
+    expect(KromiaVisualEffects.enabled, isFalse);
+    expect(
+      find.byKey(const ValueKey('settings-visual-effects-status')),
+      findsOneWidget,
+    );
+    await tapSetting('settings-visual-effects');
+    expect(controller.settings.visualEffects, isTrue);
+    expect(settingsStore.settings.visualEffects, isTrue);
+    expect(KromiaVisualEffects.enabled, isTrue);
+
     await tapSetting('settings-privacy-tile');
     expect(find.byKey(const ValueKey('privacy-dialog')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('privacy-close')));
@@ -520,6 +536,403 @@ void main() {
     expect(controller.doc.artboard.dpi, 150);
     expect(controller.doc.artboard.width, closeTo(1280, 1));
     expect(controller.doc.artboard.height, closeTo(800, 1));
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('settings customizes toolbar with select all and clear all',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final settingsStore = _MemorySettingsStore();
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: settingsStore,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Toolbar Settings Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Brush'), findsOneWidget);
+    expect(find.byTooltip('Insert Button'), findsOneWidget);
+    expect(find.byTooltip('Lock 1:1 Aspect & 45° Angles'), findsOneWidget);
+
+    Future<void> tapSetting(String key) async {
+      final finder = find.byKey(ValueKey(key));
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.byKey(const ValueKey('studio-settings-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-page')), findsOneWidget);
+    expect(find.text('Customize Toolbar'), findsOneWidget);
+
+    await tapSetting('settings-toolbar-brush');
+    expect(controller.settings.isToolbarItemVisible('brush'), isFalse);
+    expect(settingsStore.settings.isToolbarItemVisible('brush'), isFalse);
+    expect(find.text('21 of 22 shown'), findsOneWidget);
+
+    await tapSetting('settings-toolbar-clear-all');
+    expect(controller.settings.visibleToolbarItems, isEmpty);
+    expect(settingsStore.settings.visibleToolbarItems, isEmpty);
+    expect(find.text('0 of 22 shown'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('settings-back')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-page')), findsNothing);
+    expect(find.byTooltip('Brush'), findsNothing);
+    expect(find.byTooltip('Insert Button'), findsNothing);
+    expect(find.byTooltip('Insert Connector Arrow'), findsNothing);
+    expect(find.byTooltip('Lock 1:1 Aspect & 45° Angles'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('studio-settings-button')));
+    await tester.pumpAndSettle();
+    await tapSetting('settings-toolbar-select-all');
+    expect(controller.settings.visibleToolbarItems, allToolbarItemIds);
+    expect(settingsStore.settings.visibleToolbarItems, allToolbarItemIds);
+    expect(find.text('22 of 22 shown'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('settings-back')));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Brush'), findsOneWidget);
+    expect(find.byTooltip('Insert Button'), findsOneWidget);
+    expect(find.byTooltip('Insert Connector Arrow'), findsOneWidget);
+    expect(find.byTooltip('Lock 1:1 Aspect & 45° Angles'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('settings grid size and reset all settings to defaults',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final settingsStore = _MemorySettingsStore();
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: settingsStore,
+    );
+    addTearDown(controller.dispose);
+    addTearDown(() => KromiaVisualEffects.setEnabled(true));
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Grid And Reset Settings Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> tapSetting(String key) async {
+      final finder = find.byKey(ValueKey(key));
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.byKey(const ValueKey('studio-settings-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Grid Size'), findsOneWidget);
+
+    await tapSetting('settings-grid-size-50');
+    expect(controller.gridSize, 50);
+    expect(controller.settings.gridSize, 50);
+    expect(settingsStore.settings.gridSize, 50);
+
+    final gridField = find.byKey(const ValueKey('settings-grid-size-field'));
+    await tester.ensureVisible(gridField);
+    await tester.pumpAndSettle();
+    await tester.enterText(gridField, '37.5');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(controller.gridSize, 37.5);
+    expect(settingsStore.settings.gridSize, 37.5);
+
+    await tapSetting('settings-grid-size-apply');
+    expect(controller.gridSize, 37.5);
+
+    // Change every category of settings before resetting.
+    await tapSetting('settings-unit-cm');
+    await tapSetting('settings-dpi-150');
+    await tapSetting('settings-theme-light');
+    await tapSetting('settings-accent-orange');
+    await tapSetting('settings-visual-effects');
+    await tapSetting('settings-toolbar-clear-all');
+    expect(controller.settings.defaultUnit, LengthUnit.cm);
+    expect(controller.settings.defaultDpi, 150);
+    expect(controller.settings.theme, AppThemePreference.light);
+    expect(controller.settings.accentColor, '#F97316');
+    expect(controller.settings.visualEffects, isFalse);
+    expect(controller.settings.visibleToolbarItems, isEmpty);
+
+    await tapSetting('settings-reset-all');
+    expect(controller.settings.defaultUnit, isNull);
+    expect(controller.settings.defaultDpi, isNull);
+    expect(controller.settings.theme, AppThemePreference.dark);
+    expect(controller.settings.accentColor, isNull);
+    expect(controller.settings.visualEffects, isTrue);
+    expect(controller.settings.toolbarItems, isNull);
+    expect(controller.settings.visibleToolbarItems, allToolbarItemIds);
+    expect(controller.settings.gridSize, defaultGridSize);
+    expect(controller.gridSize, defaultGridSize);
+    expect(settingsStore.settings.gridSize, defaultGridSize);
+    expect(settingsStore.settings.theme, AppThemePreference.dark);
+    expect(settingsStore.settings.accentColor, isNull);
+    expect(settingsStore.settings.toolbarItems, isNull);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('slider values can be edited directly including unit suffixes',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Precise Slider Edit Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final rect = RectObject(
+      id: 'edit-rect',
+      name: 'Edit Rect',
+      layerId: controller.activeLayerId,
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(fillColor: '#4F7DF3'),
+      x: 120,
+      y: 100,
+      width: 220,
+      height: 140,
+    );
+    controller.addObject(rect);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final opacityValue = find.byKey(const ValueKey('slider-value-Master Opacity'));
+    await tester.ensureVisible(opacityValue);
+    await tester.pumpAndSettle();
+    await tester.tap(opacityValue);
+    await tester.pump();
+    final input = find.byKey(const ValueKey('slider-value-input'));
+    expect(input, findsOneWidget);
+    await tester.enterText(input, '35%');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(controller.selectedObject!.style.opacity, closeTo(0.35, 0.001));
+
+    final radiusValue = find.byKey(const ValueKey('slider-value-Corner Radius'));
+    await tester.ensureVisible(radiusValue);
+    await tester.pumpAndSettle();
+    await tester.tap(radiusValue);
+    await tester.pump();
+    final radiusInput = find.byKey(const ValueKey('slider-value-input'));
+    expect(radiusInput, findsOneWidget);
+    await tester.enterText(radiusInput, '48px');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect((controller.selectedObject as RectObject).rx, closeTo(48, 0.001));
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('perspective tool distorts an object with corner handles',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Perspective Tool Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final rect = RectObject(
+      id: 'persp-edit-rect',
+      name: 'Perspective Edit Rect',
+      layerId: controller.activeLayerId,
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(fillColor: '#4F7DF3'),
+      x: 200,
+      y: 160,
+      width: 220,
+      height: 140,
+    );
+    controller.addObject(rect);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final perspectiveButton = find.byTooltip('Perspective');
+    await tester.ensureVisible(perspectiveButton);
+    await tester.pumpAndSettle();
+    await tester.tap(perspectiveButton);
+    await tester.pumpAndSettle();
+    expect(controller.activeTool, ToolId.perspective);
+    expect(find.text('Perspective Tool'), findsOneWidget);
+
+    controller.setSnapEnabled(false);
+    controller.setViewport(const ViewportState(zoom: 1, panX: 0, panY: 0));
+    await tester.pump();
+    final origin = tester.getTopLeft(find.byType(StudioCanvas));
+    final start = origin + const Offset(200, 160);
+    final gesture = await tester.startGesture(start);
+    await gesture.moveBy(const Offset(-40, -30));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    final warped = controller.selectedObject!;
+    final corners = warped.style.perspectiveCorners;
+    expect(corners, isNotNull);
+    expect(corners!.length, 4);
+    expect(corners[0].x, closeTo(160, 1.5));
+    expect(corners[0].y, closeTo(130, 1.5));
+    expect(corners[1].x, closeTo(420, 0.001));
+    expect(corners[2].y, closeTo(300, 0.001));
+    expect(tester.takeException(), isNull);
+
+    final resetButton = find.byKey(const ValueKey('reset-perspective-button'));
+    await tester.ensureVisible(resetButton);
+    await tester.pumpAndSettle();
+    await tester.tap(resetButton);
+    await tester.pumpAndSettle();
+    expect(controller.selectedObject!.style.perspectiveCorners, isNull);
+    expect(tester.takeException(), isNull);
+
+    // Undo restores the distorted corners.
+    controller.undo();
+    await tester.pumpAndSettle();
+    expect(controller.selectedObject!.style.perspectiveCorners, isNotNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('grid snapping only applies when grid is visible',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Grid Snap Test',
+      width: 1000,
+      height: 800,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final rect = RectObject(
+      id: 'grid-snap-rect',
+      name: 'Grid Snap Rect',
+      layerId: controller.activeLayerId,
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(fillColor: '#4F7DF3'),
+      x: 100,
+      y: 100,
+      width: 100,
+      height: 100,
+    );
+    controller.addObject(rect);
+    controller.setShowGrid(false);
+    controller.setSnapEnabled(true);
+    controller.setGridSize(50);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    controller.setViewport(const ViewportState(zoom: 1, panX: 0, panY: 0));
+    await tester.pump();
+    final origin = tester.getTopLeft(find.byType(StudioCanvas));
+    final gesture = await tester.startGesture(origin + const Offset(150, 150));
+    await tester.pump();
+    await gesture.moveBy(const Offset(33, 22));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    final freeMove = controller.doc.objects.single as RectObject;
+    expect(freeMove.x, closeTo(133, 0.5));
+    expect(freeMove.y, closeTo(122, 0.5));
+
+    controller.setShowGrid(true);
+    await tester.pumpAndSettle();
+    final secondGesture = await tester.startGesture(
+      origin + Offset(freeMove.x + 50, freeMove.y + 50),
+    );
+    await tester.pump();
+    await secondGesture.moveBy(const Offset(12, 13));
+    await tester.pump();
+    await secondGesture.up();
+    await tester.pumpAndSettle();
+    final snapped = controller.doc.objects.single as RectObject;
+    expect(snapped.x, closeTo(150, 0.5));
+    expect(snapped.y, closeTo(150, 0.5));
+    expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 2));
   });
 
@@ -607,10 +1020,12 @@ void main() {
     await controller.setDefaultDpi(72);
     await controller.setThemePreference(AppThemePreference.system);
     await controller.setAccentColor('rgb(16, 185, 129)');
+    await controller.setVisualEffects(false);
     expect(store.settings.defaultUnit, LengthUnit.inch);
     expect(store.settings.defaultDpi, 72);
     expect(store.settings.theme, AppThemePreference.system);
     expect(store.settings.accentColor, '#10B981');
+    expect(store.settings.visualEffects, isFalse);
   });
 
   test('controller commits edits with undo/redo and persisted projects', () async {
@@ -2078,6 +2493,351 @@ void main() {
     expect(changed, isNotEmpty);
   });
 
+  testWidgets('button element inserts and edits label and shape in inspector',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Button Element Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final insertButton = find.byTooltip('Insert Button');
+    await tester.ensureVisible(insertButton);
+    await tester.pumpAndSettle();
+    await tester.tap(insertButton);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'after insert');
+    expect(controller.selectedObject, isA<ButtonObject>());
+    expect(controller.doc.objects.whereType<ButtonObject>().length, 1);
+    expect(find.text('Button Element'), findsOneWidget);
+    expect(find.text('Button Shape'), findsOneWidget);
+    expect(find.text('Padding'), findsOneWidget);
+    expect(find.text('Corner Radius'), findsOneWidget);
+    expect(find.text('Text Alignment'), findsOneWidget);
+
+    final labelField = find.byKey(const ValueKey('button-label-field'));
+    expect(labelField, findsOneWidget);
+    await tester.enterText(labelField, 'Get Started');
+    await tester.pump();
+    expect(tester.takeException(), isNull, reason: 'after label edit');
+    final edited = controller.selectedObject as ButtonObject;
+    expect(edited.content, 'Get Started');
+    expect(edited.textAlign, TextAlignType.center);
+    expect(edited.cornerRadius, 12);
+    expect(edited.padding, 20);
+
+    // Increasing the padding grows the button on all sides so the bottom and
+    // right padding adjust together with the top and left.
+    final paddingSlider = find.byKey(const ValueKey('button-padding-slider'));
+    await tester.ensureVisible(paddingSlider);
+    await tester.pumpAndSettle();
+    final beforePadding = controller.selectedObject as ButtonObject;
+    final sliderRect = tester.getRect(paddingSlider);
+    final paddingGesture = await tester.startGesture(
+      Offset(sliderRect.left + sliderRect.width * 0.25, sliderRect.center.dy),
+    );
+    await tester.pump();
+    await paddingGesture.moveBy(Offset(sliderRect.width * 0.15, 0));
+    await tester.pump();
+    await paddingGesture.up();
+    await tester.pumpAndSettle();
+    final afterPadding = controller.selectedObject as ButtonObject;
+    expect(afterPadding.padding, greaterThan(beforePadding.padding));
+    final padDelta = afterPadding.padding - beforePadding.padding;
+    expect(afterPadding.width, closeTo(beforePadding.width + padDelta * 2, 1));
+    expect(
+      afterPadding.height,
+      greaterThanOrEqualTo(beforePadding.height + padDelta * 2 - 1),
+    );
+    expect(afterPadding.x, beforePadding.x);
+    expect(afterPadding.y, beforePadding.y);
+    controller.undo();
+    await tester.pumpAndSettle();
+    final undonePadding = controller.selectedObject as ButtonObject;
+    expect(undonePadding.padding, closeTo(beforePadding.padding, 0.001));
+    expect(undonePadding.width, closeTo(beforePadding.width, 0.001));
+    expect(undonePadding.height, closeTo(beforePadding.height, 0.001));
+
+    await tester.ensureVisible(find.text('Padding'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('framed text padding slider resizes frame on all sides',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Framed Padding Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final frame = createTextObject(
+      id: 'frame-padding-text',
+      layerId: controller.activeLayerId,
+      textMode: TextMode.frame,
+      x: 100,
+      y: 80,
+      width: 280,
+      height: 120,
+      content: 'Framed Text',
+      fillColor: '#111827',
+      fillOpacity: 1,
+      opacity: 1,
+      blendMode: BlendModeType.normal,
+    );
+    controller.addObject(frame);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final paddingSlider =
+        find.byKey(const ValueKey('text-frame-padding-slider'));
+    expect(paddingSlider, findsOneWidget);
+    await tester.ensureVisible(paddingSlider);
+    await tester.pumpAndSettle();
+    final before = controller.selectedObject as TextObject;
+    final rect = tester.getRect(paddingSlider);
+    final gesture = await tester.startGesture(
+      Offset(rect.left + rect.width * 0.4, rect.center.dy),
+    );
+    await tester.pump();
+    await gesture.moveBy(Offset(rect.width * 0.15, 0));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    final after = controller.selectedObject as TextObject;
+    expect(after.padding, greaterThan(before.padding));
+    final padDelta = after.padding - before.padding;
+    expect(after.width, closeTo(before.width + padDelta * 2, 1));
+    expect(
+      after.height,
+      greaterThanOrEqualTo(before.height + padDelta * 2 - 1),
+    );
+    expect(after.x, before.x);
+    expect(after.y, before.y);
+    expect(tester.takeException(), isNull);
+    controller.undo();
+    await tester.pumpAndSettle();
+    final undone = controller.selectedObject as TextObject;
+    expect(undone.padding, closeTo(before.padding, 0.001));
+    expect(undone.width, closeTo(before.width, 0.001));
+    expect(undone.height, closeTo(before.height, 0.001));
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets(
+      'connector arrow inserts, edits route tip and direction, and drags endpoints',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Connector Arrow Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final insertConnector = find.byTooltip('Insert Connector Arrow');
+    await tester.ensureVisible(insertConnector);
+    await tester.pumpAndSettle();
+    await tester.tap(insertConnector);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'after connector insert');
+    expect(controller.selectedObject, isA<ConnectorObject>());
+    final inserted = controller.selectedObject as ConnectorObject;
+    expect(inserted.route, ConnectorRoute.straight);
+    expect(inserted.direction, ConnectorDirection.end);
+    expect(inserted.tip, ConnectorTip.arrow);
+    expect(find.text('Connector Arrow'), findsWidgets);
+    expect(find.text('Route'), findsOneWidget);
+    expect(find.text('Direction'), findsOneWidget);
+    expect(find.text('Tip Style'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Elbow'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Elbow'));
+    await tester.pumpAndSettle();
+    expect(
+      (controller.selectedObject as ConnectorObject).route,
+      ConnectorRoute.elbow,
+    );
+
+    await tester.ensureVisible(find.text('Curved'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Straight'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Curved'));
+    await tester.pumpAndSettle();
+    expect(
+      (controller.selectedObject as ConnectorObject).route,
+      ConnectorRoute.curved,
+    );
+
+    await tester.ensureVisible(find.text('Both'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Both'));
+    await tester.pumpAndSettle();
+    expect(
+      (controller.selectedObject as ConnectorObject).direction,
+      ConnectorDirection.both,
+    );
+
+    await tester.ensureVisible(find.text('Diamond'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Diamond'));
+    await tester.pumpAndSettle();
+    expect(
+      (controller.selectedObject as ConnectorObject).tip,
+      ConnectorTip.diamond,
+    );
+
+    expect(find.text('Tip Size'), findsOneWidget);
+    expect(find.text('Corner Radius'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Drag the end endpoint on canvas.
+    controller.setSnapEnabled(false);
+    controller.setViewport(const ViewportState(zoom: 1, panX: 0, panY: 0));
+    await tester.pump();
+    final origin = tester.getTopLeft(find.byType(StudioCanvas));
+    final before = controller.selectedObject as ConnectorObject;
+    final start = origin + Offset(before.x2, before.y2);
+    final gesture = await tester.startGesture(start);
+    await gesture.moveBy(const Offset(40, 30));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    final after = controller.selectedObject as ConnectorObject;
+    expect(after.x1, closeTo(before.x1, 0.001));
+    expect(after.y1, closeTo(before.y1, 0.001));
+    expect(after.x2, closeTo(before.x2 + 40, 2));
+    expect(after.y2, closeTo(before.y2 + 30, 2));
+    expect(tester.takeException(), isNull);
+
+    // Undo restores the dragged connector in one step.
+    controller.undo();
+    await tester.pumpAndSettle();
+    final undone = controller.selectedObject as ConnectorObject;
+    expect(undone.x2, closeTo(before.x2, 0.001));
+    expect(undone.y2, closeTo(before.y2, 0.001));
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('inspector measurements follow the document length unit',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Unit Inspector Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+      unit: LengthUnit.dp,
+      dpi: 300,
+      rotationUnit: RotationUnit.rad,
+    );
+    final text = createTextObject(
+      id: 'unit-text',
+      layerId: controller.activeLayerId,
+      textMode: TextMode.frame,
+      x: 80,
+      y: 80,
+      content: 'Hello',
+      fillColor: '#111111',
+      fillOpacity: 1,
+      opacity: 1,
+      blendMode: BlendModeType.normal,
+    ).copyWith(
+      padding: pxFromUnit(10, LengthUnit.dp, dpi: 300),
+      frameRadius: pxFromUnit(20, LengthUnit.dp, dpi: 300),
+      frameStrokeEnabled: true,
+      frameStrokeWidth: pxFromUnit(2, LengthUnit.dp, dpi: 300),
+      fontSize: pxFromUnit(24, LengthUnit.dp, dpi: 300),
+      letterSpacing: pxFromUnit(1, LengthUnit.dp, dpi: 300),
+    );
+    controller.addObject(text);
+    controller.selectObjects([text.id]);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('10dp'), findsOneWidget);
+    expect(find.text('20dp'), findsOneWidget);
+    expect(find.text('2dp'), findsOneWidget);
+    expect(find.text('24dp'), findsOneWidget);
+    expect(find.text('1dp'), findsOneWidget);
+    expect(find.textContaining('px'), findsNothing);
+    expect(find.textContaining('°'), findsNothing);
+
+    await tester.ensureVisible(find.text('Padding'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('inspector slider readout updates live during preview drag',
       (tester) async {
     tester.view.physicalSize = const Size(1400, 900);
@@ -2477,6 +3237,25 @@ void main() {
     expect(unitFromMm(210, LengthUnit.cm), closeTo(21, 0.001));
     expect(unitFromMm(210, LengthUnit.mm), closeTo(210, 0.001));
     expect(unitFromMm(215.9, LengthUnit.inch, dpi: 300), closeTo(8.5, 0.001));
+    expect(formatLengthInUnit(16, LengthUnit.px), '16px');
+    expect(
+      formatLengthInUnit(
+        pxFromUnit(10, LengthUnit.dp, dpi: 300),
+        LengthUnit.dp,
+        dpi: 300,
+      ),
+      '10dp',
+    );
+    expect(
+      formatLengthInUnit(
+        pxFromUnit(2.54, LengthUnit.cm, dpi: 300),
+        LengthUnit.cm,
+        dpi: 300,
+      ),
+      '2.54cm',
+    );
+    expect(formatAngleInUnit(180, RotationUnit.rad), '3.1416rad');
+    expect(formatAngleInUnit(45, RotationUnit.deg), '45°');
     expect(angleFromDegrees(180, RotationUnit.rad), closeTo(math.pi, 0.0001));
     expect(degreesFromAngle(math.pi / 2, RotationUnit.rad), closeTo(90, 0.0001));
     expect(angleFromDegrees(45, RotationUnit.deg), 45);
@@ -2602,34 +3381,46 @@ void main() {
     addTearDown(() {
       KromiaPalette.setThemePreference(AppThemePreference.system);
       KromiaPalette.setBrightness(Brightness.dark);
+      KromiaVisualEffects.setEnabled(true);
     });
     KromiaPalette.setThemePreference(AppThemePreference.liquidLight);
     KromiaPalette.setBrightness(Brightness.light);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: ThemeData(brightness: Brightness.light),
-        home: Scaffold(
-          body: Stack(
-            children: [
-              Positioned.fill(
-                child: LiquidGlassBackground(dark: false),
+    Widget buildTree() => MaterialApp(
+      theme: ThemeData(brightness: Brightness.light),
+      home: Scaffold(
+        body: Stack(
+          children: [
+            Positioned.fill(
+              child: LiquidGlassBackground(dark: false),
+            ),
+            Center(
+              child: GlassSurface(
+                width: 240,
+                padding: const EdgeInsets.all(24),
+                child: const Text('Frosted Glass'),
               ),
-              Center(
-                child: GlassSurface(
-                  width: 240,
-                  padding: const EdgeInsets.all(24),
-                  child: const Text('Frosted Glass'),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
+    await tester.pumpWidget(buildTree());
     await tester.pumpAndSettle();
     expect(find.byType(BackdropFilter), findsOneWidget);
     expect(find.text('Frosted Glass'), findsOneWidget);
     expect(tester.takeException(), isNull);
+
+    KromiaVisualEffects.setEnabled(false);
+    await tester.pumpWidget(buildTree());
+    await tester.pumpAndSettle();
+    expect(find.byType(BackdropFilter), findsNothing);
+    expect(find.text('Frosted Glass'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    KromiaVisualEffects.setEnabled(true);
+    await tester.pumpWidget(buildTree());
+    await tester.pumpAndSettle();
+    expect(find.byType(BackdropFilter), findsOneWidget);
   });
 
   testWidgets('export dialog stays readable in liquid glass themes',
