@@ -2183,6 +2183,12 @@ class _ContextBar extends StatelessWidget {
             label: pathObj.closed ? 'Open Path' : 'Close Path',
             onTap: c.toggleSelectedPathClosed,
           ),
+          if (c.canBreakApartSelectedCurves)
+            _BarButton(
+              label: 'Break Apart',
+              icon: LucideIcons.scissors,
+              onTap: c.breakApartSelectedCurves,
+            ),
         ],
       );
     }
@@ -2194,7 +2200,8 @@ class _ContextBar extends StatelessWidget {
           (canGroup ||
               canUngroup ||
               canApplyBoolean(selected) ||
-              c.canCreateTextOnPath)) {
+              c.canCreateTextOnPath ||
+              c.canBreakApartSelectedCurves)) {
         return _FloatingPill(
           accentBorder: true,
           children: [
@@ -2217,6 +2224,12 @@ class _ContextBar extends StatelessWidget {
                 label: 'Ungroup',
                 icon: LucideIcons.ungroup,
                 onTap: c.ungroupSelected,
+              ),
+            if (c.canBreakApartSelectedCurves)
+              _BarButton(
+                label: 'Break Apart',
+                icon: LucideIcons.scissors,
+                onTap: c.breakApartSelectedCurves,
               ),
             if (canApplyBoolean(selected)) ...[
               _BarButton(
@@ -2304,6 +2317,12 @@ class _ContextBar extends StatelessWidget {
                 icon: LucideIcons.link2Off,
                 onTap: c.releaseSelectedClips,
               ),
+            if (single is PathObject && c.canBreakApartSelectedCurves)
+              _BarButton(
+                label: 'Break Apart',
+                icon: LucideIcons.scissors,
+                onTap: c.breakApartSelectedCurves,
+              ),
             _BarButton(
               label: 'Duplicate',
               icon: LucideIcons.copy,
@@ -2388,6 +2407,12 @@ class _MultiSelectBar extends StatelessWidget {
             label: 'Ungroup',
             icon: LucideIcons.ungroup,
             onTap: c.ungroupSelected,
+          ),
+        if (c.canBreakApartSelectedCurves)
+          _BarButton(
+            label: 'Break Apart',
+            icon: LucideIcons.scissors,
+            onTap: c.breakApartSelectedCurves,
           ),
         if (canBoolean) ...[
           _BarButton(

@@ -39,6 +39,7 @@ class ContextMenuLayer extends StatelessWidget {
     final canGroup = canGroupObjects(selected);
     final canUngroup = canUngroupObjects(selected);
     final canReleaseMask = c.canReleaseSelectedClips;
+    final canBreakApart = c.canBreakApartSelectedCurves;
     final hasClipboard = c.clipboardObjects.isNotEmpty;
 
     final menuWidth = 236.0;
@@ -48,7 +49,8 @@ class ContextMenuLayer extends StatelessWidget {
             (canBoolean ? 74 : 0) +
             (canReleaseMask ? 44 : 0) +
             (canGroup ? 44 : 0) +
-            (canUngroup ? 44 : 0)
+            (canUngroup ? 44 : 0) +
+            (canBreakApart ? 44 : 0)
         : 112;
     final view = MediaQuery.sizeOf(context);
     final pad = 12.0;
@@ -219,6 +221,13 @@ class ContextMenuLayer extends StatelessWidget {
                             shortcut: showShortcuts ? 'Ctrl+Shift+G' : null,
                             violet: true,
                             onTap: () => runAndClose(c.ungroupSelected),
+                          ),
+                        if (canBreakApart)
+                          _MenuButton(
+                            icon: LucideIcons.scissors,
+                            label: 'Break Apart',
+                            onTap: () =>
+                                runAndClose(c.breakApartSelectedCurves),
                           ),
                         if (canReleaseMask)
                           _MenuButton(

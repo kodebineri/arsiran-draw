@@ -2723,6 +2723,15 @@ class _InspectorPanelState extends State<InspectorPanel> {
             ],
           ),
         ),
+        if (c.canBreakApartSelectedCurves)
+          _DividedSection(
+            child: _SectionActionButton(
+              key: const ValueKey('break-apart-path'),
+              icon: LucideIcons.scissors,
+              label: 'Break Apart',
+              onTap: c.breakApartSelectedCurves,
+            ),
+          ),
         if (spiral != null) _buildSpiralEditSection(spiral),
       ],
     );

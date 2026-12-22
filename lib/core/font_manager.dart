@@ -227,6 +227,7 @@ class FontManager extends ChangeNotifier {
   final Set<String> _downloaded = {};
   final Set<String> _downloading = {};
   final Map<String, String> _errors = {};
+  final Map<String, Map<int, Uint8List>> _fontData = {};
   final List<FontCatalogEntry> _customFonts = [];
   final List<FontCatalogEntry> _cachedFonts = [];
   final List<FontCatalogEntry> _googleFonts = [];
@@ -313,6 +314,70 @@ class FontManager extends ChangeNotifier {
     );
   }
 
+  String _fontDataKey(String family) =>
+      cleanFontFamily(family).trim().toLowerCase();
+
+  void _rememberFontBytes(String family, int weight, Uint8List bytes) {
+    if (bytes.isEmpty) return;
+    final key = _fontDataKey(family);
+    if (key.isEmpty) return;
+    _fontData.putIfAbsent(key, () => <int, Uint8List>{})[weight] = bytes;
+  }
+
+  int _fontWeightFromFile(String path) {
+    final base = p.basenameWithoutExtension(path);
+    final match = RegExp(r'(\d{3})').firstMatch(base);
+    final weight = match == null ? null : int.tryParse(match.group(1)!);
+    if (weight == null || weight < 100 || weight > 900) return 400;
+    return weight;
+  }
+
+  /// Returns raw TTF/OTF bytes for a loaded family and closest available weight.
+  /// Used to extract true glyph outlines when converting text to curves.
+  Future<Uint8List?> fontBytesFor(String family, int weight) async {
+    final key = _fontDataKey(family);
+    if (key.isEmpty) return null;
+    var faces = _fontData[key];
+    if ((faces == null || faces.isEmpty) &&
+        bundledFonts.any((entry) => entry.name.toLowerCase() == key)) {
+      final base = cleanFontFamily(family).replaceAll(' ', '');
+      final loaded = <int, Uint8List>{};
+      for (final candidateWeight in _requestedWeights) {
+        try {
+          final data =
+              await rootBundle.load('assets/fonts/$base-$candidateWeight.ttf');
+          loaded[candidateWeight] = data.buffer.asUint8List(
+            data.offsetInBytes,
+            data.lengthInBytes,
+          );
+        } catch (_) {
+          // That weight is not bundled for this family.
+        }
+      }
+      if (loaded.isNotEmpty) {
+        _fontData[key] = loaded;
+        faces = loaded;
+      }
+    }
+    if (faces == null || faces.isEmpty) return null;
+    final exact = faces[weight];
+    if (exact != null) return exact;
+    var bestWeight = faces.keys.first;
+    var bestDistance = (bestWeight - weight).abs();
+    for (final candidate in faces.keys.skip(1)) {
+      final distance = (candidate - weight).abs();
+      final preferHeavier = weight >= 600;
+      if (distance < bestDistance ||
+          (distance == bestDistance &&
+              ((preferHeavier && candidate > bestWeight) ||
+                  (!preferHeavier && candidate < bestWeight)))) {
+        bestWeight = candidate;
+        bestDistance = distance;
+      }
+    }
+    return faces[bestWeight];
+  }
+
   List<FontCatalogEntry> get googleFonts => List.unmodifiable(_googleFonts);
 
   bool get googleFontsLoaded => _googleFontsLoaded;
@@ -370,6 +435,7 @@ class FontManager extends ChangeNotifier {
       for (final file in files) {
         final bytes = await file.readAsBytes();
         if (bytes.isEmpty) continue;
+        _rememberFontBytes(family, _fontWeightFromFile(file.path), bytes);
         loader.addFont(Future.value(ByteData.sublistView(bytes)));
       }
       await loader.load();
@@ -622,6 +688,7 @@ class FontManager extends ChangeNotifier {
         final bytes = await _fetchBytes(client, item.value);
         if (bytes.isEmpty) continue;
         files.add((item.key, bytes));
+        _rememberFontBytes(entry.name, item.key, bytes);
         loader.addFont(Future.value(ByteData.sublistView(bytes)));
       }
       if (files.isEmpty) {
@@ -678,6 +745,7 @@ class FontManager extends ChangeNotifier {
     } catch (_) {
       throw const FormatException('Could not read this font file');
     }
+    _rememberFontBytes(cleanName, 400, bytes);
 
     final entry = FontCatalogEntry(
       name: cleanName,

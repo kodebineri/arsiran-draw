@@ -18,6 +18,7 @@ import '../core/ids.dart';
 import '../core/import_types.dart';
 import '../core/image_trace.dart';
 import '../core/object_trace.dart';
+import '../core/path_break_apart.dart';
 import '../core/project_store.dart';
 import '../core/renderer.dart' show cloneGradient;
 import '../core/sample_document.dart';
@@ -156,6 +157,16 @@ class StudioController extends ChangeNotifier {
         (selectedIds.contains(o.id) && o.clipParentId != null) ||
         (o.clipParentId != null && selectedIds.contains(o.clipParentId)));
   }
+
+  bool _canBreakApartPath(PathObject obj) {
+    if (obj.locked || obj.spiral != null) return false;
+    if (countBreakApartComponents(obj) <= 1) return false;
+    return !doc.objects.any((o) => o.clipParentId == obj.id);
+  }
+
+  bool get canBreakApartSelectedCurves => selectedObjects.any(
+        (obj) => obj is PathObject && _canBreakApartPath(obj),
+      );
 
   BoundingBox? get selectedBounds {
     if (selectedObjects.isEmpty) return null;
@@ -2817,9 +2828,47 @@ class StudioController extends ChangeNotifier {
     showToast('Ungrouped components');
   }
 
+  void breakApartSelectedCurves() {
+    final selectedIds = selectedObjectIds.toSet();
+    if (selectedIds.isEmpty) return;
+    final nextObjects = <VectorObject>[];
+    final nextSelected = <String>[];
+    var splitCount = 0;
+    var pieceCount = 0;
+    for (final obj in doc.objects) {
+      if (!selectedIds.contains(obj.id)) {
+        nextObjects.add(obj);
+        continue;
+      }
+      if (obj is PathObject && _canBreakApartPath(obj)) {
+        final pieces = breakApartPathObject(obj);
+        if (pieces.length > 1) {
+          nextObjects.addAll(pieces);
+          nextSelected.addAll(pieces.map((p) => p.id));
+          splitCount++;
+          pieceCount += pieces.length;
+          continue;
+        }
+      }
+      nextObjects.add(obj);
+      nextSelected.add(obj.id);
+    }
+    if (splitCount == 0) {
+      showToast('No whitespace to break apart');
+      return;
+    }
+    _setDoc(doc.copyWith(objects: nextObjects));
+    selectedObjectIds = nextSelected;
+    selectedNodeId = null;
+    showToast(
+      splitCount == 1
+          ? 'Broke apart curve into $pieceCount curves'
+          : 'Broke apart $splitCount curves',
+    );
+  }
+
   void booleanOp(BooleanOpType op) {
-    if (selectedObjectIds.length < 2) return;
-    final idSet = selectedObjectIds.toSet();
+    if (selectedObjectIds.length < 2) return;    final idSet = selectedObjectIds.toSet();
     final ordered = doc.objects.where((o) => idSet.contains(o.id)).toList();
     final result = performBooleanOperation(ordered, op);
     if (result.object == null) {

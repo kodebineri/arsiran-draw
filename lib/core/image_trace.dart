@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
 
@@ -40,11 +41,12 @@ List<PathObject> traceImageToPaths(
   TraceSettings settings = const TraceSettings(),
   bool alphaMaskOnly = false,
   bool useAverageColor = false,
+  int? maxDimension,
 }) {
   if (source.width < 1 || source.height < 1) return const [];
   final detail = settings.detail.clamp(0.0, 1.0);
   final threshold = settings.threshold.clamp(0.0, 1.0);
-  final maxDim = (48 + detail * 208).round();
+  final maxDim = maxDimension ?? (48 + detail * 208).round();
   final maxSide = math.max(source.width, source.height);
   final scale = maxSide > maxDim ? maxDim / maxSide : 1.0;
   final w = math.max(1, (source.width * scale).round());
@@ -468,4 +470,230 @@ List<AnchorNode> _smoothClosedNodes(List<Point> pts) {
     ));
   }
   return nodes;
+}
+
+/// Traces anti-aliased alpha coverage into smooth vector contours.
+///
+/// Unlike the binary mask tracer, this uses marching squares on the alpha
+/// field and interpolates edge crossings at subpixel precision. It is used for
+/// rasterized text (for example CJK/system fallback glyphs) so converted
+/// curves stay smooth instead of inheriting pixel stair-steps.
+PathObject? traceAlphaMaskToPath({
+  required Uint8List alpha,
+  required int pixelWidth,
+  required int pixelHeight,
+  required String layerId,
+  required String name,
+  required ObjectStyle style,
+  required double x,
+  required double y,
+  required double width,
+  required double height,
+  double isoLevel = 0.5,
+  double detail = 1.0,
+}) {
+  if (pixelWidth < 2 || pixelHeight < 2) return null;
+  final loops = _traceAlphaLoops(
+    alpha,
+    pixelWidth,
+    pixelHeight,
+    isoLevel.clamp(0.05, 0.95),
+  );
+  if (loops.isEmpty) return null;
+  final cellW = width / pixelWidth;
+  final cellH = height / pixelHeight;
+  final detailClamped = detail.clamp(0.0, 1.0);
+  final simplifyTol = math.max(
+    1e-4,
+    math.max(cellW, cellH) * (0.25 + (1 - detailClamped) * 0.8),
+  );
+  final worldLoops = <List<Point>>[];
+  for (final loop in loops) {
+    final mapped = loop
+        .map((p) => Point(
+              x + p.x / pixelWidth * width,
+              y + p.y / pixelHeight * height,
+            ))
+        .toList();
+    if (_polygonArea(mapped).abs() < 0.02) continue;
+    final simplified = _simplifyClosed(mapped, simplifyTol);
+    if (simplified.length < 3) continue;
+    worldLoops.add(simplified);
+  }
+  if (worldLoops.isEmpty) return null;
+  final subpaths = worldLoops
+      .map((pts) => SubPath(nodes: _smoothClosedNodes(pts), closed: true))
+      .toList();
+  return PathObject(
+    id: uid('trace'),
+    name: name,
+    layerId: layerId,
+    visible: true,
+    locked: false,
+    style: style,
+    nodes: subpaths.first.nodes,
+    closed: true,
+    subpaths: subpaths.length > 1 ? subpaths.sublist(1) : const [],
+    fillRule: 'evenodd',
+  );
+}
+
+List<List<Point>> _traceAlphaLoops(
+  Uint8List alpha,
+  int w,
+  int h,
+  double level,
+) {
+  double sample(int x, int y) => alpha[y * w + x] / 255.0;
+  final edgePoints = <int, Point>{};
+  final adjacency = <int, List<int>>{};
+
+  int hKey(int x, int y) => (y * w + x) << 1;
+  int vKey(int x, int y) => ((y * w + x) << 1) | 1;
+
+  double crossing(double a, double b) {
+    final dx = b - a;
+    if (dx.abs() < 1e-9) return 0.5;
+    return ((level - a) / dx).clamp(0.0, 1.0).toDouble();
+  }
+
+  int hEdge(int x, int y) {
+    final key = hKey(x, y);
+    edgePoints.putIfAbsent(key, () {
+      final a = sample(x, y);
+      final b = sample(x + 1, y);
+      final t = crossing(a, b);
+      return Point(x + 0.5 + t, y + 0.5);
+    });
+    return key;
+  }
+
+  int vEdge(int x, int y) {
+    final key = vKey(x, y);
+    edgePoints.putIfAbsent(key, () {
+      final a = sample(x, y);
+      final b = sample(x, y + 1);
+      final t = crossing(a, b);
+      return Point(x + 0.5, y + 0.5 + t);
+    });
+    return key;
+  }
+
+  void connect(int a, int b) {
+    adjacency.putIfAbsent(a, () => []).add(b);
+    adjacency.putIfAbsent(b, () => []).add(a);
+  }
+
+  for (var y = 0; y < h - 1; y++) {
+    for (var x = 0; x < w - 1; x++) {
+      final tl = sample(x, y);
+      final tr = sample(x + 1, y);
+      final br = sample(x + 1, y + 1);
+      final bl = sample(x, y + 1);
+      var code = 0;
+      if (tl >= level) code |= 1;
+      if (tr >= level) code |= 2;
+      if (br >= level) code |= 4;
+      if (bl >= level) code |= 8;
+      if (code == 0 || code == 15) continue;
+
+      int top() => hEdge(x, y);
+      int right() => vEdge(x + 1, y);
+      int bottom() => hEdge(x, y + 1);
+      int left() => vEdge(x, y);
+
+      switch (code) {
+        case 1:
+          connect(top(), left());
+        case 2:
+          connect(top(), right());
+        case 3:
+          connect(left(), right());
+        case 4:
+          connect(right(), bottom());
+        case 5:
+          if ((tl + tr + br + bl) / 4 >= level) {
+            connect(top(), right());
+            connect(left(), bottom());
+          } else {
+            connect(top(), left());
+            connect(right(), bottom());
+          }
+        case 6:
+          connect(top(), bottom());
+        case 7:
+          connect(left(), bottom());
+        case 8:
+          connect(left(), bottom());
+        case 9:
+          connect(top(), bottom());
+        case 10:
+          if ((tl + tr + br + bl) / 4 >= level) {
+            connect(top(), left());
+            connect(right(), bottom());
+          } else {
+            connect(top(), right());
+            connect(left(), bottom());
+          }
+        case 11:
+          connect(right(), bottom());
+        case 12:
+          connect(left(), right());
+        case 13:
+          connect(top(), right());
+        case 14:
+          connect(top(), left());
+      }
+    }
+  }
+
+  if (adjacency.isEmpty) return const [];
+  int pairKey(int a, int b) {
+    final lo = a < b ? a : b;
+    final hi = a < b ? b : a;
+    return (lo << 32) | hi;
+  }
+
+  final visited = <int>{};
+  final loops = <List<Point>>[];
+  for (final start in adjacency.keys.toList()) {
+    while (true) {
+      int? first;
+      for (final neighbor in adjacency[start]!) {
+        if (!visited.contains(pairKey(start, neighbor))) {
+          first = neighbor;
+          break;
+        }
+      }
+      if (first == null) break;
+      final loop = <Point>[];
+      var current = start;
+      var next = first;
+      var closed = false;
+      var guard = 0;
+      while (guard++ < 400000) {
+        loop.add(edgePoints[current]!);
+        visited.add(pairKey(current, next));
+        final previous = current;
+        current = next;
+        if (current == start) {
+          closed = true;
+          break;
+        }
+        int? following;
+        for (final neighbor in adjacency[current] ?? const <int>[]) {
+          if (neighbor != previous &&
+              !visited.contains(pairKey(current, neighbor))) {
+            following = neighbor;
+            break;
+          }
+        }
+        if (following == null) break;
+        next = following;
+      }
+      if (closed && loop.length >= 3) loops.add(loop);
+      if (!closed) break;
+    }
+  }
+  return loops;
 }

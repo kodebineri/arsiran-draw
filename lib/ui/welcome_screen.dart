@@ -1,5 +1,6 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+
 import 'app_palette.dart';
 
 import '../core/project_store.dart';
@@ -20,6 +21,7 @@ Color get _surface => ArsirPalette.adapt(Color(0xFF0D0F14));
 Color get _accent => ArsirPalette.adapt(Color(0xFF4F7DF3));
 Color get _accentSoft => ArsirPalette.adapt(Color(0xFF7DA2FF));
 Color get _muted => ArsirPalette.adapt(Color(0xFF94A3B8));
+
 class _DocumentThumbnail extends StatelessWidget {
   const _DocumentThumbnail({
     required this.doc,
@@ -101,9 +103,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
   Future<void> _openSettingsPage() async {
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => SettingsPage(controller: c),
-      ),
+      MaterialPageRoute<void>(builder: (_) => SettingsPage(controller: c)),
     );
     if (mounted) {
       setState(() => _appliedSettings = null);
@@ -135,7 +135,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   double get _customWidth => double.tryParse(_widthController.text.trim()) ?? 0;
-  double get _customHeight => double.tryParse(_heightController.text.trim()) ?? 0;
+  double get _customHeight =>
+      double.tryParse(_heightController.text.trim()) ?? 0;
   double get _customDpi =>
       sanitizeDpi(double.tryParse(_dpiController.text.trim()) ?? defaultDpi);
 
@@ -148,13 +149,20 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   bool _matchesPaperPreset(PaperSizePreset preset, double dpi) {
     final width = unitFromMm(preset.widthMm, _customUnit, dpi: dpi);
     final height = unitFromMm(preset.heightMm, _customUnit, dpi: dpi);
-    return formatDimensionValue(_customWidth) ==
-            formatDimensionValue(width) &&
+    return formatDimensionValue(_customWidth) == formatDimensionValue(width) &&
         formatDimensionValue(_customHeight) == formatDimensionValue(height);
   }
 
-  List<({String key, String label, String detail, bool selected, VoidCallback onTap})>
-      _quickDimensionPresets(double dpi) {
+  List<
+    ({
+      String key,
+      String label,
+      String detail,
+      bool selected,
+      VoidCallback onTap,
+    })
+  >
+  _quickDimensionPresets(double dpi) {
     if (_customUnit == LengthUnit.px || _customUnit == LengthUnit.dp) {
       return [
         for (final preset in customSizePresets)
@@ -162,8 +170,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             key: 'custom-preset-${preset.label}',
             label: preset.label,
             detail: '${preset.width.round()} x ${preset.height.round()}',
-            selected: _customWidth == preset.width &&
-                _customHeight == preset.height,
+            selected:
+                _customWidth == preset.width && _customHeight == preset.height,
             onTap: () => _setCustomSize(preset.width, preset.height),
           ),
       ];
@@ -264,7 +272,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                             padding: EdgeInsets.only(top: 8),
                             decoration: BoxDecoration(
                               border: Border(
-                                top: BorderSide(color: ArsirPalette.adapt(Color(0x1AFFFFFF))),
+                                top: BorderSide(
+                                  color: ArsirPalette.adapt(Color(0x1AFFFFFF)),
+                                ),
                               ),
                             ),
                             child: _buildCreateSection(filteredTemplates),
@@ -431,18 +441,18 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 style: TextStyle(fontSize: 12, color: ArsirPalette.white),
                 decoration: InputDecoration(
                   hintText: 'Search saved projects...',
-                  hintStyle: TextStyle(color: ArsirPalette.adapt(Color(0xFF64748B))),
-                  prefixIcon: Icon(
-                    LucideIcons.search,
-                    size: 18,
-                    color: _muted,
+                  hintStyle: TextStyle(
+                    color: ArsirPalette.adapt(Color(0xFF64748B)),
                   ),
+                  prefixIcon: Icon(LucideIcons.search, size: 18, color: _muted),
                   filled: true,
                   fillColor: _panel,
                   contentPadding: EdgeInsets.symmetric(vertical: 8),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: ArsirPalette.adapt(Color(0x1AFFFFFF))),
+                    borderSide: BorderSide(
+                      color: ArsirPalette.adapt(Color(0x1AFFFFFF)),
+                    ),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -466,10 +476,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             return Row(
               children: [
                 Expanded(child: titleRow),
-                if (projects.length > 3) ...[
-                  SizedBox(width: 12),
-                  searchField,
-                ],
+                if (projects.length > 3) ...[SizedBox(width: 12), searchField],
               ],
             );
           },
@@ -483,7 +490,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               decoration: BoxDecoration(
                 color: _panel,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: ArsirPalette.adapt(Color(0x1AFFFFFF))),
+                border: Border.all(
+                  color: ArsirPalette.adapt(Color(0x1AFFFFFF)),
+                ),
               ),
               child: LayoutBuilder(
                 builder: (context, constraints) {
@@ -651,21 +660,14 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         Expanded(child: templateTab)
                       else
                         templateTab,
-                      if (compact)
-                        Expanded(child: customTab)
-                      else
-                        customTab,
+                      if (compact) Expanded(child: customTab) else customTab,
                     ],
                   ),
                 );
                 if (compact) {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      title,
-                      SizedBox(height: 12),
-                      toggle,
-                    ],
+                    children: [title, SizedBox(height: 12), toggle],
                   );
                 }
                 return Wrap(
@@ -757,10 +759,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     final heightValue = _customHeight > 0
         ? _customHeight
         : unitFromPx(800, _customUnit, dpi: dpi);
-    final previewAspect =
-        (widthValue / (heightValue == 0 ? 1 : heightValue))
-            .clamp(0.3, 2.6)
-            .toDouble();
+    final previewAspect = (widthValue / (heightValue == 0 ? 1 : heightValue))
+        .clamp(0.3, 2.6)
+        .toDouble();
     final previewWidthPx = pxFromUnit(widthValue, _customUnit, dpi: dpi);
     final previewHeightPx = pxFromUnit(heightValue, _customUnit, dpi: dpi);
     final quickPresets = _quickDimensionPresets(dpi);
@@ -899,8 +900,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         ],
                       ],
                     ),
-                    if (row + 3 < quickPresets.length)
-                      SizedBox(height: 8),
+                    if (row + 3 < quickPresets.length) SizedBox(height: 8),
                   ],
                 ],
               ),
@@ -1062,7 +1062,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   decoration: BoxDecoration(
                     color: _surface,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: ArsirPalette.adapt(Color(0x1AFFFFFF))),
+                    border: Border.all(
+                      color: ArsirPalette.adapt(Color(0x1AFFFFFF)),
+                    ),
                   ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -1134,8 +1136,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         context,
                         unit: _customUnit,
                         dpi: dpi,
-                        detail:
-                            'The requested canvas size is outside the supported range.',
+                        detail: 'The requested canvas size is outside the supported range.',
                       );
                       if (!mounted) return;
                       return;
@@ -1195,7 +1196,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   width: rightWidth,
                   padding: EdgeInsets.only(left: 24),
                   decoration: BoxDecoration(
-                    border: Border(left: BorderSide(color: ArsirPalette.adapt(Color(0x1AFFFFFF)))),
+                    border: Border(
+                      left: BorderSide(
+                        color: ArsirPalette.adapt(Color(0x1AFFFFFF)),
+                      ),
+                    ),
                   ),
                   child: preview,
                 ),
@@ -1204,11 +1209,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           }
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              controls,
-              SizedBox(height: 22),
-              preview,
-            ],
+            children: [controls, SizedBox(height: 22), preview],
           );
         },
       ),
@@ -1319,7 +1320,9 @@ class _ModeTab extends StatelessWidget {
             Icon(
               icon,
               size: 16,
-              color: selected ? ArsirPalette.onAccent : ArsirPalette.adapt(Color(0xFFCBD5E1)),
+              color: selected
+                  ? ArsirPalette.onAccent
+                  : ArsirPalette.adapt(Color(0xFFCBD5E1)),
             ),
             SizedBox(width: 7),
             Flexible(
@@ -1330,7 +1333,9 @@ class _ModeTab extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: selected ? ArsirPalette.onAccent : ArsirPalette.adapt(Color(0xFFCBD5E1)),
+                  color: selected
+                      ? ArsirPalette.onAccent
+                      : ArsirPalette.adapt(Color(0xFFCBD5E1)),
                 ),
               ),
             ),
@@ -1365,7 +1370,9 @@ class _CategoryChip extends StatelessWidget {
           color: selected ? ArsirPalette.adapt(Color(0x24FFFFFF)) : _panel,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: selected ? ArsirPalette.adapt(Color(0x2EFFFFFF)) : ArsirPalette.adapt(Color(0x14FFFFFF)),
+            color: selected
+                ? ArsirPalette.adapt(Color(0x2EFFFFFF))
+                : ArsirPalette.adapt(Color(0x14FFFFFF)),
           ),
         ),
         child: Text(
@@ -1563,7 +1570,9 @@ class _TemplateCard extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: ArsirPalette.adapt(Color(0xFF0D0F14)),
                     border: Border(
-                      bottom: BorderSide(color: ArsirPalette.adapt(Color(0x14FFFFFF))),
+                      bottom: BorderSide(
+                        color: ArsirPalette.adapt(Color(0x14FFFFFF)),
+                      ),
                     ),
                   ),
                   child: _DocumentThumbnail(
@@ -1598,11 +1607,7 @@ class _TemplateCard extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                              Icon(
-                                LucideIcons.plus,
-                                size: 16,
-                                color: _muted,
-                              ),
+                              Icon(LucideIcons.plus, size: 16, color: _muted),
                             ],
                           ),
                           SizedBox(height: 6),
@@ -1700,7 +1705,9 @@ class _CustomUnitButton extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: selected ? ArsirPalette.onAccent : ArsirPalette.adapt(Color(0xFFCBD5E1)),
+                color: selected
+                    ? ArsirPalette.onAccent
+                    : ArsirPalette.adapt(Color(0xFFCBD5E1)),
                 fontFamily: 'JetBrains Mono',
               ),
             ),
@@ -1735,7 +1742,9 @@ class _PresetButton extends StatelessWidget {
         width: double.infinity,
         padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: selected ? ArsirPalette.adapt(Color(0x2E4F7DF3)) : ArsirPalette.adapt(Color(0x40000000)),
+          color: selected
+              ? ArsirPalette.adapt(Color(0x2E4F7DF3))
+              : ArsirPalette.adapt(Color(0x40000000)),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: selected ? _accent : ArsirPalette.adapt(Color(0x14FFFFFF)),
@@ -1816,7 +1825,9 @@ class _DarkTextField extends StatelessWidget {
           contentPadding: EdgeInsets.symmetric(horizontal: 14),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: ArsirPalette.adapt(Color(0x1FFFFFFF))),
+            borderSide: BorderSide(
+              color: ArsirPalette.adapt(Color(0x1FFFFFFF)),
+            ),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
@@ -1852,7 +1863,9 @@ class _BackgroundButton extends StatelessWidget {
         height: 40,
         padding: EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
-          color: selected ? ArsirPalette.adapt(Color(0x334F7DF3)) : ArsirPalette.adapt(Color(0x40000000)),
+          color: selected
+              ? ArsirPalette.adapt(Color(0x334F7DF3))
+              : ArsirPalette.adapt(Color(0x40000000)),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: selected ? _accent : ArsirPalette.adapt(Color(0x1AFFFFFF)),
@@ -1867,7 +1880,9 @@ class _BackgroundButton extends StatelessWidget {
               decoration: BoxDecoration(
                 color: transparent ? null : parseColor(color),
                 borderRadius: BorderRadius.circular(4),
-                border: Border.all(color: ArsirPalette.adapt(Color(0x33FFFFFF))),
+                border: Border.all(
+                  color: ArsirPalette.adapt(Color(0x33FFFFFF)),
+                ),
               ),
               child: transparent
                   ? CustomPaint(painter: _CheckerPainter())
@@ -1879,7 +1894,9 @@ class _BackgroundButton extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
-                color: selected ? ArsirPalette.adapt(Color(0xFFE2E8F0)) : ArsirPalette.adapt(Color(0xFFCBD5E1)),
+                color: selected
+                    ? ArsirPalette.adapt(Color(0xFFE2E8F0))
+                    : ArsirPalette.adapt(Color(0xFFCBD5E1)),
               ),
             ),
           ],

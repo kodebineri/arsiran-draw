@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:image/image.dart' as img;
 
 import '../models/vector.dart';
+import 'font_outline.dart';
 import 'geometry.dart';
 import 'image_trace.dart';
 import 'renderer.dart';
@@ -27,12 +28,25 @@ Future<List<PathObject>> traceTextToCurves(
     detail: 0.9,
   ),
 }) async {
+  final finalStyle = obj.style.copyWith(
+    fillEnabled: true,
+    fillType: obj.style.fillEnabled ? obj.style.fillType : FillType.solid,
+    fillColor:
+        obj.style.fillEnabled ? obj.style.fillColor : obj.style.strokeColor,
+    fillGradient:
+        obj.style.fillEnabled ? obj.style.fillGradient : null,
+    clearGradient: !obj.style.fillEnabled,
+    shadowEnabled: false,
+  );
+  final outlined = await buildTextOutlinePath(obj, style: finalStyle);
+  if (outlined != null) return [outlined];
+
   final bounds = getObjectBounds(obj);
   final pad = math.max(4.0, math.max(bounds.width, bounds.height) * 0.01);
   final totalW = bounds.width + pad * 2;
   final totalH = bounds.height + pad * 2;
   final scale =
-      (1024 / math.max(totalW, totalH)).clamp(0.5, 5.0).toDouble();
+      (1536 / math.max(totalW, totalH)).clamp(0.2, 8.0).toDouble();
   final pixelW = math.max(1, (totalW * scale).ceil());
   final pixelH = math.max(1, (totalH * scale).ceil());
 
@@ -62,39 +76,25 @@ Future<List<PathObject>> traceTextToCurves(
     byteData.offsetInBytes,
     byteData.lengthInBytes,
   );
-  final raster = img.Image.fromBytes(
-    width: pixelW,
-    height: pixelH,
-    bytes: rgba.buffer,
-    order: img.ChannelOrder.rgba,
-  );
-  final traced = traceImageToPaths(
-    raster,
+  final alpha = Uint8List(pixelW * pixelH);
+  for (var i = 0; i < alpha.length; i++) {
+    alpha[i] = rgba[i * 4 + 3];
+  }
+  final traced = traceAlphaMaskToPath(
+    alpha: alpha,
+    pixelWidth: pixelW,
+    pixelHeight: pixelH,
     layerId: obj.layerId,
     name: '${obj.name} (Curve)',
-    baseStyle: _traceBaseStyle.copyWith(fillEnabled: true),
+    style: finalStyle,
     x: bounds.x - pad,
     y: bounds.y - pad,
     width: totalW,
     height: totalH,
-    settings: TraceSettings(
-      colors: 1,
-      threshold: settings.threshold,
-      detail: settings.detail,
-    ),
-    alphaMaskOnly: true,
+    isoLevel: 0.5,
+    detail: settings.detail,
   );
-  final finalStyle = obj.style.copyWith(
-    fillEnabled: true,
-    fillType: obj.style.fillEnabled ? obj.style.fillType : FillType.solid,
-    fillColor:
-        obj.style.fillEnabled ? obj.style.fillColor : obj.style.strokeColor,
-    fillGradient:
-        obj.style.fillEnabled ? obj.style.fillGradient : null,
-    clearGradient: !obj.style.fillEnabled,
-    shadowEnabled: false,
-  );
-  return traced.map((path) => path.copyWith(style: finalStyle)).toList();
+  return traced == null ? const [] : [traced];
 }
 
 Future<List<PathObject>> traceStrokeToCurves(

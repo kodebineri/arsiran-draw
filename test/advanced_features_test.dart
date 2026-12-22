@@ -12,6 +12,8 @@ import 'package:arsir_draw/core/geometry.dart';
 import 'package:arsir_draw/core/group_mask.dart';
 import 'package:arsir_draw/core/html_export.dart';
 import 'package:arsir_draw/core/import_types.dart';
+import 'package:arsir_draw/core/ids.dart';
+import 'package:arsir_draw/core/path_break_apart.dart';
 import 'package:arsir_draw/core/project_store.dart';
 import 'package:arsir_draw/core/sample_document.dart';
 import 'package:arsir_draw/core/settings_store.dart';
@@ -2431,6 +2433,16 @@ binary-private-data''';
     expect(textCurve.id, 'curve-text');
     expect(textCurve.nodes.length, greaterThanOrEqualTo(3));
     expect(textCurve.style.fillEnabled, isTrue);
+    expect(textCurve.fillRule, 'nonzero');
+    expect(textCurve.subpaths, isNotEmpty);
+    final glyphNodes = [
+      ...textCurve.nodes,
+      for (final subpath in textCurve.subpaths) ...subpath.nodes,
+    ];
+    expect(
+      glyphNodes.any((node) => node.inHandle != null || node.outHandle != null),
+      isTrue,
+    );
 
     final rect = RectObject(
       id: 'stroke-rect',
@@ -2463,6 +2475,192 @@ binary-private-data''';
     expect(strokeCurve.style.fillColor, '#DC2626');
     expect(strokeCurve.style.strokeEnabled, isFalse);
     expect(controller.toast, 'Stroke converted to curve');
+  });
+
+  testWidgets('text to curve fallback traces smooth contours for missing fonts',
+      (tester) async {
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Fallback Curve Conversion',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final text = createTextObject(
+      id: 'fallback-curve-text',
+      layerId: controller.activeLayerId,
+      textMode: TextMode.point,
+      x: 120,
+      y: 120,
+      content: 'ハン',
+      fillColor: '#EF4444',
+      fillOpacity: 1,
+      opacity: 1,
+      blendMode: BlendModeType.normal,
+    ).copyWith(fontFamily: '"Missing CJK", sans-serif');
+    controller.addObject(text);
+    controller.selectObjects([text.id]);
+    await tester.runAsync(() async {
+      await controller.convertSelectedTextToCurve();
+    });
+    final curve = controller.doc.objects.whereType<PathObject>().single;
+    expect(curve.fillRule, 'evenodd');
+    expect(curve.nodes.length, greaterThanOrEqualTo(3));
+    final nodes = [
+      ...curve.nodes,
+      for (final subpath in curve.subpaths) ...subpath.nodes,
+    ];
+    expect(
+      nodes.any((node) => node.inHandle != null || node.outHandle != null),
+      isTrue,
+    );
+  });
+
+  test('break apart splits compound curves and keeps their holes', () {
+    List<AnchorNode> square(double x, double y, double size, {bool reverse = false}) {
+      final pts = [
+        Point(x, y),
+        Point(x + size, y),
+        Point(x + size, y + size),
+        Point(x, y + size),
+      ];
+      if (reverse) {
+        final r = pts.reversed.toList();
+        return [for (final p in r) AnchorNode(id: uid('n'), x: p.x, y: p.y)];
+      }
+      return [for (final p in pts) AnchorNode(id: uid('n'), x: p.x, y: p.y)];
+    }
+
+    final compound = PathObject(
+      id: 'compound',
+      name: 'Logo (Curve)',
+      layerId: 'layer',
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(
+        fillEnabled: true,
+        fillColor: '#EF4444',
+        fillOpacity: 1,
+        opacity: 1,
+        blendMode: BlendModeType.normal,
+      ),
+      nodes: square(0, 0, 100),
+      closed: true,
+      subpaths: [
+        SubPath(nodes: square(25, 25, 50, reverse: true), closed: true),
+        SubPath(nodes: square(150, 0, 100), closed: true),
+        SubPath(nodes: square(175, 25, 50, reverse: true), closed: true),
+      ],
+      fillRule: 'evenodd',
+    );
+
+    expect(countBreakApartComponents(compound), 2);
+    final pieces = breakApartPathObject(compound);
+    expect(pieces, hasLength(2));
+    expect(pieces.map((p) => p.name), ['Logo 1', 'Logo 2']);
+    expect(pieces.map((p) => p.id).toSet(), hasLength(2));
+    for (final piece in pieces) {
+      expect(piece.nodes, hasLength(4));
+      expect(piece.subpaths, hasLength(1));
+      expect(piece.fillRule, 'evenodd');
+      expect(piece.style.fillColor, '#EF4444');
+      expect(piece.layerId, 'layer');
+    }
+  });
+
+  testWidgets('controller breaks apart converted text curves by whitespace',
+      (tester) async {
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Break Apart Curves',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final text = createTextObject(
+      id: 'break-apart-text',
+      layerId: controller.activeLayerId,
+      textMode: TextMode.point,
+      x: 120,
+      y: 120,
+      content: 'AB',
+      fillColor: '#111827',
+      fillOpacity: 1,
+      opacity: 1,
+      blendMode: BlendModeType.normal,
+    );
+    controller.addObject(text);
+    controller.selectObjects([text.id]);
+    await tester.runAsync(() async {
+      await controller.convertSelectedTextToCurve();
+    });
+    expect(controller.doc.objects.whereType<PathObject>(), hasLength(1));
+    expect(controller.canBreakApartSelectedCurves, isTrue);
+
+    controller.breakApartSelectedCurves();
+    final pieces = controller.doc.objects.whereType<PathObject>().toList();
+    expect(pieces, hasLength(2));
+    expect(controller.selectedObjectIds, hasLength(2));
+    expect(controller.toast, 'Broke apart curve into 2 curves');
+    expect(pieces.map((p) => p.style.fillColor).toSet(), {'#111827'});
+    expect(pieces.any((p) => p.subpaths.isNotEmpty), isTrue);
+    expect(controller.canBreakApartSelectedCurves, isFalse);
+  });
+
+  testWidgets('break apart action is available in path inspector', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Break Apart UI',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final text = createTextObject(
+      id: 'break-apart-ui-text',
+      layerId: controller.activeLayerId,
+      textMode: TextMode.point,
+      x: 120,
+      y: 120,
+      content: 'AB',
+      fillColor: '#111827',
+      fillOpacity: 1,
+      opacity: 1,
+      blendMode: BlendModeType.normal,
+    );
+    controller.addObject(text);
+    controller.selectObjects([text.id]);
+    await tester.runAsync(() async {
+      await controller.convertSelectedTextToCurve();
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: StudioScreen(controller: controller),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final button = find.byKey(const ValueKey('break-apart-path'));
+    expect(button, findsOneWidget);
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(controller.doc.objects.whereType<PathObject>(), hasLength(2));
+    await tester.pump(const Duration(seconds: 2));
   });
 
   test('button elements serialize, hit-test, transform and export', () {
