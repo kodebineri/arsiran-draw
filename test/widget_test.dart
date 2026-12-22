@@ -4,34 +4,35 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:arsir_draw/core/boolean_ops.dart';
-import 'package:arsir_draw/core/file_service.dart';
-import 'package:arsir_draw/core/font_manager.dart';
-import 'package:arsir_draw/core/open_with_service.dart';
-import 'package:arsir_draw/core/geometry.dart';
-import 'package:arsir_draw/core/project_store.dart';
-import 'package:arsir_draw/core/renderer.dart';
-import 'package:arsir_draw/core/settings_store.dart';
-import 'package:arsir_draw/core/sample_document.dart';
-import 'package:arsir_draw/core/text_layout.dart';
-import 'package:arsir_draw/core/svg_export.dart';
-import 'package:arsir_draw/core/templates.dart';
-import 'package:arsir_draw/core/toolbar_items.dart';
-import 'package:arsir_draw/core/units.dart';
-import 'package:arsir_draw/main.dart';
-import 'package:arsir_draw/models/vector.dart';
-import 'package:arsir_draw/state/studio_controller.dart';
-import 'package:arsir_draw/ui/app_palette.dart';
-import 'package:arsir_draw/ui/export_dialog.dart';
-import 'package:arsir_draw/ui/font_catalog_dialog.dart';
-import 'package:arsir_draw/ui/glass_surface.dart';
-import 'package:arsir_draw/ui/liquid_glass_background.dart';
-import 'package:arsir_draw/ui/visual_effects.dart';
-import 'package:arsir_draw/ui/inspector_panel.dart' show showColorPickerDialog;
-import 'package:arsir_draw/ui/slider_batch_scope.dart';
-import 'package:arsir_draw/ui/studio_canvas.dart';
-import 'package:arsir_draw/ui/studio_screen.dart';
-import 'package:arsir_draw/ui/touch_pulse.dart';
+import 'package:arsiran_draw/core/boolean_ops.dart';
+import 'package:arsiran_draw/core/drag_drop_service.dart';
+import 'package:arsiran_draw/core/file_service.dart';
+import 'package:arsiran_draw/core/font_manager.dart';
+import 'package:arsiran_draw/core/open_with_service.dart';
+import 'package:arsiran_draw/core/geometry.dart';
+import 'package:arsiran_draw/core/project_store.dart';
+import 'package:arsiran_draw/core/renderer.dart';
+import 'package:arsiran_draw/core/settings_store.dart';
+import 'package:arsiran_draw/core/sample_document.dart';
+import 'package:arsiran_draw/core/text_layout.dart';
+import 'package:arsiran_draw/core/svg_export.dart';
+import 'package:arsiran_draw/core/templates.dart';
+import 'package:arsiran_draw/core/toolbar_items.dart';
+import 'package:arsiran_draw/core/units.dart';
+import 'package:arsiran_draw/main.dart';
+import 'package:arsiran_draw/models/vector.dart';
+import 'package:arsiran_draw/state/studio_controller.dart';
+import 'package:arsiran_draw/ui/app_palette.dart';
+import 'package:arsiran_draw/ui/export_dialog.dart';
+import 'package:arsiran_draw/ui/font_catalog_dialog.dart';
+import 'package:arsiran_draw/ui/glass_surface.dart';
+import 'package:arsiran_draw/ui/liquid_glass_background.dart';
+import 'package:arsiran_draw/ui/visual_effects.dart';
+import 'package:arsiran_draw/ui/inspector_panel.dart' show showColorPickerDialog;
+import 'package:arsiran_draw/ui/slider_batch_scope.dart';
+import 'package:arsiran_draw/ui/studio_canvas.dart';
+import 'package:arsiran_draw/ui/studio_screen.dart';
+import 'package:arsiran_draw/ui/touch_pulse.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _MemoryProjectStore extends ProjectStore {
@@ -100,6 +101,17 @@ class _FakeOpenWithService extends OpenWithService {
   void setFileHandler(void Function(List<String>)? next) {
     handler = next;
   }
+}
+
+class _FakeDragDropService extends DragDropService {
+  DragDropHandler? handler;
+
+  @override
+  void setHandler(DragDropHandler? next) {
+    handler = next;
+  }
+
+  void emit(DragDropEvent event) => handler?.call(event);
 }
 
 class _FakeExportFileService extends ProjectFileService {
@@ -414,13 +426,19 @@ void main() {
 
     final controller = StudioController(store: _MemoryProjectStore());
     await controller.init();
-    await tester.pumpWidget(ArsirApp(controller: controller));
+    await tester.pumpWidget(ArsiranApp(controller: controller));
     await tester.pumpAndSettle();
 
-    expect(find.text('Welcome to Arsir Draw'), findsOneWidget);
+    expect(find.text('Welcome to Arsiran Draw'), findsOneWidget);
     expect(find.text('Bauhaus Poster'), findsWidgets);
+    expect(find.text('Arsiran Draw'), findsNothing);
     expect(find.byKey(const ValueKey('welcome-privacy-button')), findsNothing);
     expect(find.byKey(const ValueKey('welcome-settings-button')), findsOneWidget);
+    final importAction = find.text('Import Project');
+    expect(importAction, findsOneWidget);
+    final importRect = tester.getRect(importAction);
+    expect(importRect.top, lessThan(80));
+    expect(importRect.right, greaterThan(1400 - 64));
 
     await tester.tap(find.text('Bauhaus Poster').first);
     await tester.pumpAndSettle();
@@ -469,7 +487,7 @@ void main() {
     addTearDown(controller.dispose);
     await controller.init();
     await tester.pumpWidget(
-      ArsirApp(controller: controller, openWithService: openWith),
+      ArsiranApp(controller: controller, openWithService: openWith),
     );
     await tester.pumpAndSettle();
     expect(controller.showWelcome, isFalse);
@@ -480,6 +498,80 @@ void main() {
     openWith.handler?.call(const ['/cache/late.svg']);
     await tester.pumpAndSettle();
     expect(controller.doc.objects.whereType<PathObject>(), hasLength(2));
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('external files can be dragged and dropped into the canvas',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final service = _FakeImportFileService(
+      const [],
+      pathAssets: {
+        '/drop/art.svg': const LoadedImportAsset(
+          name: 'art',
+          svgSource:
+              '<svg xmlns="http://www.w3.org/2000/svg"><rect width="40" height="20" fill="#3366FF"/></svg>',
+        ),
+      },
+    );
+    final dragDrop = _FakeDragDropService();
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      fileService: service,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Drag Drop',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      ArsiranApp(
+        controller: controller,
+        openWithService: _FakeOpenWithService(),
+        dragDropService: dragDrop,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final canvasRect = tester.getRect(find.byType(StudioCanvas));
+    final dropPoint = canvasRect.topLeft + const Offset(260, 170);
+    dragDrop.emit(DragDropEvent(
+      type: DragDropEventType.hover,
+      position: dropPoint,
+    ));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('drag-drop-overlay')), findsOneWidget);
+
+    dragDrop.emit(const DragDropEvent(type: DragDropEventType.leave));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('drag-drop-overlay')), findsNothing);
+
+    dragDrop.emit(DragDropEvent(
+      type: DragDropEventType.drop,
+      position: dropPoint,
+      paths: const ['/drop/art.svg'],
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('drag-drop-overlay')), findsNothing);
+    expect(controller.doc.objects.whereType<PathObject>(), hasLength(1));
+    final inserted = controller.doc.objects.whereType<PathObject>().single;
+    final bounds = getObjectBounds(inserted);
+    final local = dropPoint - canvasRect.topLeft;
+    final vp = controller.viewport;
+    final expected = Point(
+      (local.dx - vp.panX) / vp.zoom,
+      (local.dy - vp.panY) / vp.zoom,
+    );
+    expect(bounds.x + bounds.width / 2, closeTo(expected.x, 1.5));
+    expect(bounds.y + bounds.height / 2, closeTo(expected.y, 1.5));
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 2));
   });
@@ -498,9 +590,9 @@ void main() {
       settingsStore: settingsStore,
     );
     addTearDown(controller.dispose);
-    addTearDown(() => ArsirVisualEffects.setEnabled(true));
+    addTearDown(() => ArsiranVisualEffects.setEnabled(true));
     await controller.init();
-    await tester.pumpWidget(ArsirApp(controller: controller));
+    await tester.pumpWidget(ArsiranApp(controller: controller));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('welcome-settings-button')));
@@ -543,8 +635,8 @@ void main() {
       tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
       ThemeMode.dark,
     );
-    expect(ArsirPalette.isLiquid, isTrue);
-    expect(ArsirPalette.isDark, isTrue);
+    expect(ArsiranPalette.isLiquid, isTrue);
+    expect(ArsiranPalette.isDark, isTrue);
     expect(find.byType(LiquidGlassBackground), findsWidgets);
     await tapSetting('settings-theme-liquidLight');
     expect(controller.settings.theme, AppThemePreference.liquidLight);
@@ -552,8 +644,8 @@ void main() {
       tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
       ThemeMode.light,
     );
-    expect(ArsirPalette.isLiquid, isTrue);
-    expect(ArsirPalette.isDark, isFalse);
+    expect(ArsiranPalette.isLiquid, isTrue);
+    expect(ArsiranPalette.isDark, isFalse);
     expect(find.byType(BackdropFilter), findsWidgets);
     await tapSetting('settings-theme-dark');
     expect(
@@ -565,14 +657,14 @@ void main() {
     expect(controller.settings.accentColor, '#F97316');
     expect(settingsStore.settings.accentColor, '#F97316');
     expect(
-      ArsirPalette.accent.toARGB32(),
+      ArsiranPalette.accent.toARGB32(),
       const Color(0xFFF97316).toARGB32(),
     );
     await tapSetting('settings-accent-default');
     expect(controller.settings.accentColor, isNull);
     expect(settingsStore.settings.accentColor, isNull);
     expect(
-      ArsirPalette.accent.toARGB32(),
+      ArsiranPalette.accent.toARGB32(),
       const Color(0xFF4F7DF3).toARGB32(),
     );
     await tapSetting('settings-accent-custom');
@@ -583,7 +675,7 @@ void main() {
     await tapSetting('settings-visual-effects');
     expect(controller.settings.visualEffects, isFalse);
     expect(settingsStore.settings.visualEffects, isFalse);
-    expect(ArsirVisualEffects.enabled, isFalse);
+    expect(ArsiranVisualEffects.enabled, isFalse);
     expect(
       find.byKey(const ValueKey('settings-visual-effects-status')),
       findsOneWidget,
@@ -591,7 +683,7 @@ void main() {
     await tapSetting('settings-visual-effects');
     expect(controller.settings.visualEffects, isTrue);
     expect(settingsStore.settings.visualEffects, isTrue);
-    expect(ArsirVisualEffects.enabled, isTrue);
+    expect(ArsiranVisualEffects.enabled, isTrue);
 
     await tapSetting('settings-privacy-tile');
     expect(find.byKey(const ValueKey('privacy-dialog')), findsOneWidget);
@@ -721,7 +813,7 @@ void main() {
       settingsStore: settingsStore,
     );
     addTearDown(controller.dispose);
-    addTearDown(() => ArsirVisualEffects.setEnabled(true));
+    addTearDown(() => ArsiranVisualEffects.setEnabled(true));
     await controller.init();
     await controller.createCustomProject(
       name: 'Grid And Reset Settings Test',
@@ -1319,12 +1411,12 @@ void main() {
       of: find.byType(AlertDialog),
       matching: find.byType(TextField),
     );
-    await tester.enterText(textField, 'Hello Arsir');
+    await tester.enterText(textField, 'Hello Arsiran');
     await tester.tap(find.text('Apply'));
     await tester.pumpAndSettle();
 
     final inserted = controller.doc.objects.whereType<TextObject>().single;
-    expect(inserted.content, 'Hello Arsir');
+    expect(inserted.content, 'Hello Arsiran');
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 2));
   });
@@ -1900,7 +1992,7 @@ void main() {
     final controller = StudioController(store: _MemoryProjectStore());
     addTearDown(controller.dispose);
     await controller.init();
-    await tester.pumpWidget(ArsirApp(controller: controller));
+    await tester.pumpWidget(ArsiranApp(controller: controller));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
 
@@ -1935,7 +2027,7 @@ void main() {
     final controller = StudioController(store: _MemoryProjectStore());
     addTearDown(controller.dispose);
     await controller.init();
-    await tester.pumpWidget(ArsirApp(controller: controller));
+    await tester.pumpWidget(ArsiranApp(controller: controller));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Custom Canvas').first);
@@ -1976,7 +2068,7 @@ void main() {
     final controller = StudioController(store: _MemoryProjectStore());
     addTearDown(controller.dispose);
     await controller.init();
-    await tester.pumpWidget(ArsirApp(controller: controller));
+    await tester.pumpWidget(ArsiranApp(controller: controller));
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.text('Custom Canvas').first);
@@ -2026,7 +2118,7 @@ void main() {
     final controller = StudioController(store: _MemoryProjectStore());
     addTearDown(controller.dispose);
     await controller.init();
-    await tester.pumpWidget(ArsirApp(controller: controller));
+    await tester.pumpWidget(ArsiranApp(controller: controller));
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.text('Custom Canvas').first);
@@ -2075,7 +2167,7 @@ void main() {
     final controller = StudioController(store: _MemoryProjectStore());
     addTearDown(controller.dispose);
     await controller.init();
-    await tester.pumpWidget(ArsirApp(controller: controller));
+    await tester.pumpWidget(ArsiranApp(controller: controller));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Custom Canvas').first);
@@ -3172,6 +3264,122 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
+  testWidgets('gradient color stops can be dragged for every gradient fill',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Gradient Stop Drag',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    const baseStyle = ObjectStyle(
+      fillEnabled: true,
+      fillType: FillType.linear,
+      fillColor: '#EF4444',
+      fillOpacity: 1,
+      opacity: 1,
+      blendMode: BlendModeType.normal,
+    );
+    const resetGradient = GradientConfig(
+      angle: 45,
+      cx: 0.5,
+      cy: 0.5,
+      r: 0.65,
+      stops: [
+        GradientStop(id: 'a', offset: 0, color: '#EF4444', opacity: 1),
+        GradientStop(id: 'b', offset: 1, color: '#3B82F6', opacity: 1),
+      ],
+    );
+    final rect = RectObject(
+      id: 'gradient-stop-rect',
+      name: 'Gradient Rect',
+      layerId: controller.activeLayerId,
+      visible: true,
+      locked: false,
+      style: baseStyle.copyWith(fillGradient: resetGradient),
+      x: 100,
+      y: 100,
+      width: 240,
+      height: 180,
+    );
+    controller.addObject(rect);
+    controller.selectObjects([rect.id]);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: StudioScreen(controller: controller),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    for (final type in [
+      FillType.linear,
+      FillType.radial,
+      FillType.reflect,
+    ]) {
+      final current = controller.doc.objects
+          .whereType<RectObject>()
+          .single;
+      controller.commitObjectChange(
+        current.copyWith(
+          style: current.style.copyWith(
+            fillType: type,
+            fillGradient: resetGradient,
+          ),
+        ),
+      );
+      controller.selectObjects([rect.id]);
+      await tester.pumpAndSettle();
+
+      final handle = find.byKey(const ValueKey('gradient-stop-b'));
+      final styleScrollable = find
+          .descendant(
+            of: find.byKey(const ValueKey('inspector-style-list')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        handle,
+        200,
+        scrollable: styleScrollable,
+      );
+      await tester.pumpAndSettle();
+      await tester.drag(handle, const Offset(-60, 0));
+      await tester.pumpAndSettle();
+
+      final dragged = controller.doc.objects
+          .whereType<RectObject>()
+          .single;
+      final moved = dragged.style.fillGradient!.stops
+          .firstWhere((s) => s.id == 'b')
+          .offset;
+      expect(moved, inInclusiveRange(0.45, 0.95), reason: '$type');
+
+      controller.undo();
+      await tester.pumpAndSettle();
+      final reverted = controller.doc.objects
+          .whereType<RectObject>()
+          .single;
+      expect(
+        reverted.style.fillGradient!.stops
+            .firstWhere((s) => s.id == 'b')
+            .offset,
+        1.0,
+      );
+    }
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   test('font catalog includes bundled and downloadable families', () {
     final manager = FontManager.instance;
     final names = manager.allFonts.map((e) => e.name.toLowerCase()).toList();
@@ -3539,12 +3747,12 @@ void main() {
   testWidgets('liquid glass surfaces blur the aurora backdrop',
       (tester) async {
     addTearDown(() {
-      ArsirPalette.setThemePreference(AppThemePreference.system);
-      ArsirPalette.setBrightness(Brightness.dark);
-      ArsirVisualEffects.setEnabled(true);
+      ArsiranPalette.setThemePreference(AppThemePreference.system);
+      ArsiranPalette.setBrightness(Brightness.dark);
+      ArsiranVisualEffects.setEnabled(true);
     });
-    ArsirPalette.setThemePreference(AppThemePreference.liquidLight);
-    ArsirPalette.setBrightness(Brightness.light);
+    ArsiranPalette.setThemePreference(AppThemePreference.liquidLight);
+    ArsiranPalette.setBrightness(Brightness.light);
     Widget buildTree() => MaterialApp(
       theme: ThemeData(brightness: Brightness.light),
       home: Scaffold(
@@ -3570,14 +3778,14 @@ void main() {
     expect(find.text('Frosted Glass'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    ArsirVisualEffects.setEnabled(false);
+    ArsiranVisualEffects.setEnabled(false);
     await tester.pumpWidget(buildTree());
     await tester.pumpAndSettle();
     expect(find.byType(BackdropFilter), findsNothing);
     expect(find.text('Frosted Glass'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    ArsirVisualEffects.setEnabled(true);
+    ArsiranVisualEffects.setEnabled(true);
     await tester.pumpWidget(buildTree());
     await tester.pumpAndSettle();
     expect(find.byType(BackdropFilter), findsOneWidget);
@@ -3586,16 +3794,16 @@ void main() {
   testWidgets('export dialog stays readable in liquid glass themes',
       (tester) async {
     addTearDown(() {
-      ArsirPalette.setThemePreference(AppThemePreference.system);
-      ArsirPalette.setBrightness(Brightness.dark);
+      ArsiranPalette.setThemePreference(AppThemePreference.system);
+      ArsiranPalette.setBrightness(Brightness.dark);
     });
     for (final preference in [
       AppThemePreference.liquidDark,
       AppThemePreference.liquidLight,
     ]) {
       final dark = preference == AppThemePreference.liquidDark;
-      ArsirPalette.setThemePreference(preference);
-      ArsirPalette.setBrightness(
+      ArsiranPalette.setThemePreference(preference);
+      ArsiranPalette.setBrightness(
         dark ? Brightness.dark : Brightness.light,
       );
       await tester.pumpWidget(
@@ -3623,7 +3831,7 @@ void main() {
 
       final dialog = tester.widget<AlertDialog>(find.byType(AlertDialog));
       final surface = dialog.backgroundColor!;
-      expect(surface.toARGB32(), ArsirPalette.dialogSurface.toARGB32());
+      expect(surface.toARGB32(), ArsiranPalette.dialogSurface.toARGB32());
       expect((surface.toARGB32() >> 24) & 0xFF, greaterThanOrEqualTo(0xF0));
 
       final confirm = tester.widget<FilledButton>(
@@ -3632,17 +3840,17 @@ void main() {
       final confirmStyle = confirm.style!;
       expect(
         confirmStyle.backgroundColor?.resolve(<WidgetState>{}),
-        ArsirPalette.accent,
+        ArsiranPalette.accent,
       );
       expect(
         confirmStyle.foregroundColor?.resolve(<WidgetState>{}),
-        ArsirPalette.onAccent,
+        ArsiranPalette.onAccent,
       );
       if (dark) {
         // Bright cyan accent needs a dark label rather than white.
-        expect(ArsirPalette.onAccent, const Color(0xFF061425));
+        expect(ArsiranPalette.onAccent, const Color(0xFF061425));
       } else {
-        expect(ArsirPalette.onAccent, const Color(0xFFFFFFFF));
+        expect(ArsiranPalette.onAccent, const Color(0xFFFFFFFF));
       }
 
       await tester.tap(find.text('Cancel'));

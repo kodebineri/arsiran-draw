@@ -1,12 +1,12 @@
-# Arsir Draw Privacy & Network Policy
+# Arsiran Draw Privacy & Network Policy
 
 ## Local-first storage
 
-Arsir Draw stores projects, palettes, and settings only on your device in the app documents folder (`arsir_projects.json`), with downloaded and custom fonts cached under `arsir_fonts/`.
+Arsiran Draw stores projects, palettes, and settings only on your device in the app documents folder (`arsiran_projects.json`), with downloaded and custom fonts cached under `arsiran_fonts/`.
 
 - There are no accounts and no cloud sync.
 - There is no advertising, analytics, or crash-reporting upload.
-- Your artwork and projects are never sent to Arsir Draw servers; there is no Arsir Draw server.
+- Your artwork and projects are never sent to Arsiran Draw servers; there is no Arsiran Draw server.
 - Files leave your device only when you choose **Export** or **Share**, or when you explicitly use a network feature below.
 
 ## Network features (used only on demand)
@@ -14,7 +14,7 @@ Arsir Draw stores projects, palettes, and settings only on your device in the ap
 The editor itself works offline. Network requests happen only when you open one of these libraries:
 
 - **Free Assets** — Searches and downloads use Iconify (icons), Openverse and source hosts such as Wikimedia (vector designs and Creative Commons photos), and Picsum/Unsplash (photos). Search terms and standard connection data such as your IP address are sent to those providers to return results.
-- **Font Library** — Google Fonts is contacted for catalog metadata, previews, and font downloads. Downloaded fonts are cached locally in `arsir_fonts/`.
+- **Font Library** — Google Fonts is contacted for catalog metadata, previews, and font downloads. Downloaded fonts are cached locally in `arsiran_fonts/`.
 
 Third-party providers process requests under their own privacy policies and terms. Downloads may be unavailable offline or when a provider rate-limits requests.
 

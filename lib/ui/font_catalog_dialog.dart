@@ -119,7 +119,7 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
             Icon(
               LucideIcons.globe,
               size: 13,
-              color: ArsirPalette.adapt(Color(0xFF7DA2FF)),
+              color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
             ),
             SizedBox(width: 6),
             Expanded(
@@ -127,7 +127,7 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
                 'Loading Google Fonts catalog for search…',
                 style: TextStyle(
                   fontSize: 11,
-                  color: ArsirPalette.adapt(Color(0xFF94A3B8)),
+                  color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
@@ -143,16 +143,16 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
         margin: EdgeInsets.only(bottom: 10),
         padding: EdgeInsets.symmetric(horizontal: 10, vertical: 7),
         decoration: BoxDecoration(
-          color: ArsirPalette.adapt(Color(0x1AF59E0B)),
+          color: ArsiranPalette.adapt(Color(0x1AF59E0B)),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: ArsirPalette.adapt(Color(0x33F59E0B))),
+          border: Border.all(color: ArsiranPalette.adapt(Color(0x33F59E0B))),
         ),
         child: Row(
           children: [
             Icon(
               LucideIcons.wifiOff,
               size: 13,
-              color: ArsirPalette.adapt(Color(0xFFFCD34D)),
+              color: ArsiranPalette.adapt(Color(0xFFFCD34D)),
             ),
             SizedBox(width: 6),
             Expanded(
@@ -160,7 +160,7 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
                 error,
                 style: TextStyle(
                   fontSize: 10.5,
-                  color: ArsirPalette.adapt(Color(0xFFFDE68A)),
+                  color: ArsiranPalette.adapt(Color(0xFFFDE68A)),
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
@@ -177,7 +177,7 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
                   style: TextStyle(
                     fontSize: 10.5,
                     fontWeight: FontWeight.w600,
-                    color: ArsirPalette.adapt(Color(0xFFFCD34D)),
+                    color: ArsiranPalette.adapt(Color(0xFFFCD34D)),
                     fontFamily: 'Plus Jakarta Sans',
                   ),
                 ),
@@ -214,11 +214,11 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
     final availableHeight = MediaQuery.sizeOf(context).height;
 
     return AlertDialog(
-      backgroundColor: ArsirPalette.dialogSurface,
+      backgroundColor: ArsiranPalette.dialogSurface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: ArsirPalette.adapt(Color(0x1FFFFFFF))),
+        side: BorderSide(color: ArsiranPalette.adapt(Color(0x1FFFFFFF))),
       ),
       title: Row(
         children: [
@@ -229,7 +229,7 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
                 Text(
                   'Font Library',
                   style: TextStyle(
-                    color: ArsirPalette.white,
+                    color: ArsiranPalette.white,
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
                     fontFamily: 'Plus Jakarta Sans',
@@ -243,7 +243,7 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
                         ? '${manager.allFonts.length} families · bundled, custom & Google Fonts searchable'
                         : '${manager.allFonts.length} families · bundled, custom, or downloaded on demand',
                     style: TextStyle(
-                      color: ArsirPalette.adapt(Color(0xFF94A3B8)),
+                      color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
                       fontSize: 11,
                       fontFamily: 'Plus Jakarta Sans',
                     ),
@@ -261,20 +261,20 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
               height: 36,
               padding: EdgeInsets.symmetric(horizontal: 11),
               decoration: BoxDecoration(
-                color: ArsirPalette.adapt(Color(0xFF4F7DF3)),
+                color: ArsiranPalette.adapt(Color(0xFF4F7DF3)),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(LucideIcons.plus, size: 15, color: ArsirPalette.onAccent),
+                  Icon(LucideIcons.plus, size: 15, color: ArsiranPalette.onAccent),
                   SizedBox(width: 5),
                   Text(
                     'Add Font',
                     style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w600,
-                      color: ArsirPalette.onAccent,
+                      color: ArsiranPalette.onAccent,
                       fontFamily: 'Plus Jakarta Sans',
                     ),
                   ),
@@ -295,28 +295,28 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
               controller: _searchController,
               onChanged: (_) => setState(() {}),
               style: TextStyle(
-                color: ArsirPalette.white,
+                color: ArsiranPalette.white,
                 fontSize: 13,
                 fontFamily: 'Plus Jakarta Sans',
               ),
               decoration: InputDecoration(
                 hintText: 'Search all fonts, including Google Fonts.',
-                hintStyle: TextStyle(color: ArsirPalette.adapt(Color(0xFF64748B))),
+                hintStyle: TextStyle(color: ArsiranPalette.adapt(Color(0xFF64748B))),
                 prefixIcon: Icon(
                   LucideIcons.search,
                   size: 16,
-                  color: ArsirPalette.adapt(Color(0xFF94A3B8)),
+                  color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
                 ),
                 filled: true,
-                fillColor: ArsirPalette.adapt(Color(0x4D000000)),
+                fillColor: ArsiranPalette.adapt(Color(0x4D000000)),
                 contentPadding: EdgeInsets.symmetric(vertical: 11),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: ArsirPalette.adapt(Color(0x1FFFFFFF))),
+                  borderSide: BorderSide(color: ArsiranPalette.adapt(Color(0x1FFFFFFF))),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: ArsirPalette.adapt(Color(0xFF4F7DF3))),
+                  borderSide: BorderSide(color: ArsiranPalette.adapt(Color(0xFF4F7DF3))),
                 ),
               ),
             ),
@@ -335,15 +335,15 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
                   vertical: 8,
                 ),
                 decoration: BoxDecoration(
-                  color: ArsirPalette.adapt(Color(0x26F43F5E)),
+                  color: ArsiranPalette.adapt(Color(0x26F43F5E)),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: ArsirPalette.adapt(Color(0x40FB7185))),
+                  border: Border.all(color: ArsiranPalette.adapt(Color(0x40FB7185))),
                 ),
                 child: Text(
                   _importError!,
                   style: TextStyle(
                     fontSize: 11.5,
-                    color: ArsirPalette.adapt(Color(0xFFFDA4AF)),
+                    color: ArsiranPalette.adapt(Color(0xFFFDA4AF)),
                     fontFamily: 'Plus Jakarta Sans',
                   ),
                 ),
@@ -385,7 +385,7 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
                       child: Text(
                         'No matching fonts.',
                         style: TextStyle(
-                          color: ArsirPalette.adapt(Color(0xFF94A3B8)),
+                          color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
                           fontSize: 12,
                           fontFamily: 'Plus Jakarta Sans',
                         ),
@@ -398,7 +398,7 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
                     separatorBuilder: (_, _) => Divider(
                       height: 1,
                       thickness: 1,
-                      color: ArsirPalette.adapt(Color(0x12FFFFFF)),
+                      color: ArsiranPalette.adapt(Color(0x12FFFFFF)),
                     ),
                     itemBuilder: (context, index) {
                       final entry = entries[index];
@@ -422,7 +422,7 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
               'Previews and font downloads are fetched from Google Fonts over the internet.',
               key: ValueKey('font-network-disclosure'),
               style: TextStyle(
-                color: ArsirPalette.adapt(Color(0xFF64748B)),
+                color: ArsiranPalette.adapt(Color(0xFF64748B)),
                 fontSize: 10,
                 fontFamily: 'Plus Jakarta Sans',
               ),
@@ -438,7 +438,7 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
             attributions: widget.attributions,
           ),
           style: TextButton.styleFrom(
-            foregroundColor: ArsirPalette.adapt(Color(0xFF7DA2FF)),
+            foregroundColor: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
@@ -448,7 +448,7 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           style: TextButton.styleFrom(
-            foregroundColor: ArsirPalette.adapt(Color(0xFF94A3B8)),
+            foregroundColor: ArsiranPalette.adapt(Color(0xFF94A3B8)),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
@@ -529,7 +529,7 @@ class _FontCatalogRowState extends State<_FontCatalogRow> {
     if (isAvailable) {
       previewText = 'Aa Bb Cc · The quick brown fox 123';
       previewStyle = TextStyle(
-        color: ArsirPalette.adapt(Color(0xFFE2E8F0)),
+        color: ArsiranPalette.adapt(Color(0xFFE2E8F0)),
         fontSize: 15,
         height: 1.25,
         fontFamily: entry.name,
@@ -538,20 +538,20 @@ class _FontCatalogRowState extends State<_FontCatalogRow> {
       previewText = 'Preparing font preview…';
       previewStyle = TextStyle(
         fontSize: 11.5,
-        color: ArsirPalette.adapt(Color(0xFF94A3B8)),
+        color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
         fontFamily: 'Plus Jakarta Sans',
       );
     } else if (isError) {
       previewText = error ?? 'Download failed';
       previewStyle = TextStyle(
         fontSize: 11.5,
-        color: ArsirPalette.adapt(Color(0xFFFDA4AF)),
+        color: ArsiranPalette.adapt(Color(0xFFFDA4AF)),
         fontFamily: 'Plus Jakarta Sans',
       );
     } else if (isNotDownloaded && previewLoaded) {
       previewText = 'Aa Bb Cc · The quick brown fox 123';
       previewStyle = TextStyle(
-        color: ArsirPalette.adapt(Color(0xFFE2E8F0)),
+        color: ArsiranPalette.adapt(Color(0xFFE2E8F0)),
         fontSize: 15,
         height: 1.25,
         fontFamily: entry.previewFamily,
@@ -560,21 +560,21 @@ class _FontCatalogRowState extends State<_FontCatalogRow> {
       previewText = 'Loading font preview…';
       previewStyle = TextStyle(
         fontSize: 11.5,
-        color: ArsirPalette.adapt(Color(0xFF94A3B8)),
+        color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
         fontFamily: 'Plus Jakarta Sans',
       );
     } else if (isNotDownloaded && previewError != null) {
       previewText = 'Preview unavailable — download to inspect this font.';
       previewStyle = TextStyle(
         fontSize: 11.5,
-        color: ArsirPalette.adapt(Color(0xFF94A3B8)),
+        color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
         fontFamily: 'Plus Jakarta Sans',
       );
     } else {
       previewText = 'Loading font preview…';
       previewStyle = TextStyle(
         fontSize: 11.5,
-        color: ArsirPalette.adapt(Color(0xFF94A3B8)),
+        color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
         fontFamily: 'Plus Jakarta Sans',
       );
     }
@@ -590,7 +590,7 @@ class _FontCatalogRowState extends State<_FontCatalogRow> {
       child: Container(
         padding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
         decoration: BoxDecoration(
-          color: selected ? ArsirPalette.adapt(Color(0x264F7DF3)) : Colors.transparent,
+          color: selected ? ArsiranPalette.adapt(Color(0x264F7DF3)) : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Row(
@@ -612,8 +612,8 @@ class _FontCatalogRowState extends State<_FontCatalogRow> {
                             fontSize: 13.5,
                             fontWeight: FontWeight.w600,
                             color: selected
-                                ? ArsirPalette.white
-                                : ArsirPalette.adapt(Color(0xFFE2E8F0)),
+                                ? ArsiranPalette.white
+                                : ArsiranPalette.adapt(Color(0xFFE2E8F0)),
                             fontFamily: 'Plus Jakarta Sans',
                           ),
                         ),
@@ -623,7 +623,7 @@ class _FontCatalogRowState extends State<_FontCatalogRow> {
                         entry.category.label,
                         style: TextStyle(
                           fontSize: 10.5,
-                          color: ArsirPalette.adapt(Color(0xFF64748B)),
+                          color: ArsiranPalette.adapt(Color(0xFF64748B)),
                           fontFamily: 'Plus Jakarta Sans',
                         ),
                       ),
@@ -637,9 +637,9 @@ class _FontCatalogRowState extends State<_FontCatalogRow> {
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: ArsirPalette.adapt(Color(0x33000000)),
+                      color: ArsiranPalette.adapt(Color(0x33000000)),
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: ArsirPalette.adapt(Color(0x0FFFFFFF))),
+                      border: Border.all(color: ArsiranPalette.adapt(Color(0x0FFFFFFF))),
                     ),
                     child: Text(
                       previewText,
@@ -659,7 +659,7 @@ class _FontCatalogRowState extends State<_FontCatalogRow> {
                 height: 24,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: ArsirPalette.adapt(Color(0xFF7DA2FF)),
+                  color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
                 ),
               )
             else if (isNotDownloaded || isError)
@@ -674,10 +674,10 @@ class _FontCatalogRowState extends State<_FontCatalogRow> {
                 padding: EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                 decoration: BoxDecoration(
                   color: entry.isCustom
-                      ? ArsirPalette.adapt(Color(0x33A78BFA))
+                      ? ArsiranPalette.adapt(Color(0x33A78BFA))
                       : status == FontDownloadStatus.bundled
-                          ? ArsirPalette.adapt(Color(0x334F7DF3))
-                          : ArsirPalette.adapt(Color(0x3334D399)),
+                          ? ArsiranPalette.adapt(Color(0x334F7DF3))
+                          : ArsiranPalette.adapt(Color(0x3334D399)),
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
@@ -690,10 +690,10 @@ class _FontCatalogRowState extends State<_FontCatalogRow> {
                     fontSize: 9.5,
                     fontWeight: FontWeight.w600,
                     color: entry.isCustom
-                        ? ArsirPalette.adapt(Color(0xFFC4B5FD))
+                        ? ArsiranPalette.adapt(Color(0xFFC4B5FD))
                         : status == FontDownloadStatus.bundled
-                            ? ArsirPalette.adapt(Color(0xFF7DA2FF))
-                            : ArsirPalette.adapt(Color(0xFF6EE7B7)),
+                            ? ArsiranPalette.adapt(Color(0xFF7DA2FF))
+                            : ArsiranPalette.adapt(Color(0xFF6EE7B7)),
                     fontFamily: 'Plus Jakarta Sans',
                   ),
                 ),
@@ -703,7 +703,7 @@ class _FontCatalogRowState extends State<_FontCatalogRow> {
                 Icon(
                   LucideIcons.check,
                   size: 16,
-                  color: ArsirPalette.adapt(Color(0xFF7DA2FF)),
+                  color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
                 ),
               ],
             ],
@@ -734,20 +734,20 @@ class _FontActionButton extends StatelessWidget {
         height: 32,
         padding: EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
-          color: ArsirPalette.adapt(Color(0x264F7DF3)),
+          color: ArsiranPalette.adapt(Color(0x264F7DF3)),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 13, color: ArsirPalette.adapt(Color(0xFF7DA2FF))),
+            Icon(icon, size: 13, color: ArsiranPalette.adapt(Color(0xFF7DA2FF))),
             SizedBox(width: 5),
             Text(
               label,
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
-                color: ArsirPalette.adapt(Color(0xFF7DA2FF)),
+                color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
                 fontFamily: 'Plus Jakarta Sans',
               ),
             ),
@@ -779,7 +779,7 @@ class _CategoryChip extends StatelessWidget {
         padding: EdgeInsets.symmetric(horizontal: 12),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? ArsirPalette.adapt(Color(0xFF4F7DF3)) : ArsirPalette.adapt(Color(0x14FFFFFF)),
+          color: selected ? ArsiranPalette.adapt(Color(0xFF4F7DF3)) : ArsiranPalette.adapt(Color(0x14FFFFFF)),
           borderRadius: BorderRadius.circular(10),
         ),
         child: Text(
@@ -787,7 +787,7 @@ class _CategoryChip extends StatelessWidget {
           style: TextStyle(
             fontSize: 11.5,
             fontWeight: FontWeight.w600,
-            color: selected ? ArsirPalette.onAccent : ArsirPalette.adapt(Color(0xFFCBD5E1)),
+            color: selected ? ArsiranPalette.onAccent : ArsiranPalette.adapt(Color(0xFFCBD5E1)),
             fontFamily: 'Plus Jakarta Sans',
           ),
         ),

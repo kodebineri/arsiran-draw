@@ -3,16 +3,16 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
-import 'package:arsir_draw/core/color_palette.dart' show hexFromColor;
-import 'package:arsir_draw/core/free_assets.dart';
-import 'package:arsir_draw/core/group_mask.dart';
-import 'package:arsir_draw/core/project_store.dart';
-import 'package:arsir_draw/core/settings_store.dart';
-import 'package:arsir_draw/core/svg_import.dart';
-import 'package:arsir_draw/models/vector.dart';
-import 'package:arsir_draw/state/studio_controller.dart';
-import 'package:arsir_draw/ui/app_palette.dart';
-import 'package:arsir_draw/ui/free_assets_dialogs.dart';
+import 'package:arsiran_draw/core/color_palette.dart' show hexFromColor;
+import 'package:arsiran_draw/core/free_assets.dart';
+import 'package:arsiran_draw/core/group_mask.dart';
+import 'package:arsiran_draw/core/project_store.dart';
+import 'package:arsiran_draw/core/settings_store.dart';
+import 'package:arsiran_draw/core/svg_import.dart';
+import 'package:arsiran_draw/models/vector.dart';
+import 'package:arsiran_draw/state/studio_controller.dart';
+import 'package:arsiran_draw/ui/app_palette.dart';
+import 'package:arsiran_draw/ui/free_assets_dialogs.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _MemoryProjectStore extends ProjectStore {
@@ -493,9 +493,9 @@ void main() {
   testWidgets('free icon previews adapt contrast to frosted glass themes',
       (tester) async {
     addTearDown(() {
-      ArsirPalette.setThemePreference(AppThemePreference.system);
-      ArsirPalette.setBrightness(Brightness.dark);
-      ArsirPalette.setAccentHex(null);
+      ArsiranPalette.setThemePreference(AppThemePreference.system);
+      ArsiranPalette.setBrightness(Brightness.dark);
+      ArsiranPalette.setAccentHex(null);
     });
     final service = _FakeAssetService(icons: const [
       FreeIconResult(id: 'lucide:house', prefix: 'lucide', name: 'house'),
@@ -505,8 +505,8 @@ void main() {
       AppThemePreference.liquidDark,
     ]) {
       final dark = preference == AppThemePreference.liquidDark;
-      ArsirPalette.setThemePreference(preference);
-      ArsirPalette.setBrightness(
+      ArsiranPalette.setThemePreference(preference);
+      ArsiranPalette.setBrightness(
         dark ? Brightness.dark : Brightness.light,
       );
       await tester.pumpWidget(
@@ -551,7 +551,7 @@ void main() {
       }
       expect(previewObjects, isNotNull);
       final expectedInk = hexFromColor(
-        ArsirPalette.adapt(const Color(0xFFE2E8F0)),
+        ArsiranPalette.adapt(const Color(0xFFE2E8F0)),
       );
       final style = previewObjects!.first.style;
       expect(style.fillColor.toUpperCase(), expectedInk);

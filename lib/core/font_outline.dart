@@ -386,7 +386,7 @@ _TtfOutlineParser? _parserForBytes(Uint8List bytes) {
 }
 
 final Expando<_TtfOutlineParser> _outlineParserCache =
-    Expando<_TtfOutlineParser>('arsir.ttfOutlineParser');
+    Expando<_TtfOutlineParser>('arsiran.ttfOutlineParser');
 
 int _fontWeightValue(String weight) {
   switch (weight.trim()) {

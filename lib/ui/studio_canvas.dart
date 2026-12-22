@@ -1903,7 +1903,7 @@ class _CanvasPainter extends CustomPainter {
     final invZ = 1 / vp.zoom;
     canvas.drawRect(
       Offset.zero & size,
-      Paint()..color = ArsirPalette.adapt(Color(0xFF111317)),
+      Paint()..color = ArsiranPalette.adapt(Color(0xFF111317)),
     );
 
     canvas.save();
@@ -1915,7 +1915,7 @@ class _CanvasPainter extends CustomPainter {
     canvas.drawRect(
       Rect.fromLTWH(6 * invZ, 10 * invZ, artboard.width, artboard.height),
       Paint()
-        ..color = ArsirPalette.adapt(Color(0x73000000))
+        ..color = ArsiranPalette.adapt(Color(0x73000000))
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, 8 * invZ),
     );
     if (artboard.transparentBackground) {
@@ -1931,7 +1931,7 @@ class _CanvasPainter extends CustomPainter {
 
     if (controller.showGrid) {
       final paint = Paint()
-        ..color = ArsirPalette.adapt(Color(0x33A8B4C8))
+        ..color = ArsiranPalette.adapt(Color(0x33A8B4C8))
         ..strokeWidth = 1 * invZ;
       for (var x = 0.0; x <= artboard.width; x += controller.gridSize) {
         canvas.drawLine(Offset(x, 0), Offset(x, artboard.height), paint);
@@ -1946,7 +1946,7 @@ class _CanvasPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5 * invZ
-        ..color = ArsirPalette.adapt(Color(0x29FFFFFF)),
+        ..color = ArsiranPalette.adapt(Color(0x29FFFFFF)),
     );
 
     // Pen draft
@@ -1977,7 +1977,7 @@ class _CanvasPainter extends CustomPainter {
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.5 * invZ
-            ..color = ArsirPalette.adapt(Color(0xFF7DA2FF)),
+            ..color = ArsiranPalette.adapt(Color(0xFF7DA2FF)),
         );
         final first = penDraft.nodes.first;
         if (penDraft.closingHover) {
@@ -1987,7 +1987,7 @@ class _CanvasPainter extends CustomPainter {
             Paint()
               ..style = PaintingStyle.stroke
               ..strokeWidth = 2 * invZ
-              ..color = ArsirPalette.adapt(Color(0xFF38BDF8)),
+              ..color = ArsiranPalette.adapt(Color(0xFF38BDF8)),
           );
         }
       } else {
@@ -2001,14 +2001,14 @@ class _CanvasPainter extends CustomPainter {
       }
       for (final node in penDraft.nodes) {
         final r = 4 * invZ;
-        canvas.drawCircle(Offset(node.x, node.y), r, Paint()..color = ArsirPalette.onAccent);
+        canvas.drawCircle(Offset(node.x, node.y), r, Paint()..color = ArsiranPalette.onAccent);
         canvas.drawCircle(
           Offset(node.x, node.y),
           r,
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.5 * invZ
-            ..color = ArsirPalette.adapt(Color(0xFF4F7DF3)),
+            ..color = ArsiranPalette.adapt(Color(0xFF4F7DF3)),
         );
       }
     }
@@ -2054,7 +2054,7 @@ class _CanvasPainter extends CustomPainter {
       final outline = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.25 * invZ
-        ..color = ArsirPalette.adapt(Color(0xFF4F7DF3));
+        ..color = ArsiranPalette.adapt(Color(0xFF4F7DF3));
       if (controller.activeTool != ToolId.perspective) {
         canvas.drawRect(
           Rect.fromLTWH(bounds.x, bounds.y, bounds.width, bounds.height),
@@ -2083,14 +2083,14 @@ class _CanvasPainter extends CustomPainter {
           final rect = Rect.fromLTWH(pos.x - hs, pos.y - hs, handleSize, handleSize);
           canvas.drawRRect(
             RRect.fromRectAndRadius(rect, Radius.circular(2 * invZ)),
-            Paint()..color = ArsirPalette.onAccent,
+            Paint()..color = ArsiranPalette.onAccent,
           );
           canvas.drawRRect(
             RRect.fromRectAndRadius(rect, Radius.circular(2 * invZ)),
             Paint()
               ..style = PaintingStyle.stroke
               ..strokeWidth = 1.5 * invZ
-              ..color = ArsirPalette.adapt(Color(0xFF4F7DF3)),
+              ..color = ArsiranPalette.adapt(Color(0xFF4F7DF3)),
           );
         }
         final rotatePos = Point(bounds.centerX, bounds.y - 28 * invZ);
@@ -2102,17 +2102,17 @@ class _CanvasPainter extends CustomPainter {
         canvas.drawCircle(
           Offset(rotatePos.x, rotatePos.y),
           5 * invZ,
-          Paint()..color = ArsirPalette.adapt(Color(0xFF4F7DF3)),
+          Paint()..color = ArsiranPalette.adapt(Color(0xFF4F7DF3)),
         );
       }
       if (controller.activeTool == ToolId.select && selectedConnector != null) {
-        final endpointFill = Paint()..color = ArsirPalette.onAccent;
+        final endpointFill = Paint()..color = ArsiranPalette.onAccent;
         final endpointStroke = Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2 * invZ
-          ..color = ArsirPalette.adapt(Color(0xFF4F7DF3));
+          ..color = ArsiranPalette.adapt(Color(0xFF4F7DF3));
         final endpointDot = Paint()
-          ..color = ArsirPalette.adapt(Color(0xFF4F7DF3));
+          ..color = ArsiranPalette.adapt(Color(0xFF4F7DF3));
         for (final point in [
           Point(selectedConnector.x1, selectedConnector.y1),
           Point(selectedConnector.x2, selectedConnector.y2),
@@ -2128,7 +2128,7 @@ class _CanvasPainter extends CustomPainter {
           controller.selectedObjects.first is! GroupObject) {
         final perspectiveObj = controller.selectedObjects.first;
         final quad = perspectiveQuadFor(perspectiveObj);
-        final accent = ArsirPalette.adapt(Color(0xFF4F7DF3));
+        final accent = ArsiranPalette.adapt(Color(0xFF4F7DF3));
         final edgePaint = Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.5 * invZ
@@ -2138,7 +2138,7 @@ class _CanvasPainter extends CustomPainter {
           final b = quad[(i + 1) % quad.length];
           canvas.drawLine(Offset(a.x, a.y), Offset(b.x, b.y), edgePaint);
         }
-        final fillPaint = Paint()..color = ArsirPalette.onAccent;
+        final fillPaint = Paint()..color = ArsiranPalette.onAccent;
         final strokePaint = Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2 * invZ
@@ -2163,14 +2163,14 @@ class _CanvasPainter extends CustomPainter {
             Offset(node.x, node.y),
             Offset(h.x, h.y),
             Paint()
-              ..color = ArsirPalette.adapt(Color(0x99FFFFFF))
+              ..color = ArsiranPalette.adapt(Color(0x99FFFFFF))
               ..strokeWidth = 1 * invZ,
           );
           canvas.drawCircle(
             Offset(h.x, h.y),
             4.5 * invZ,
             Paint()
-              ..color = isSelected ? ArsirPalette.adapt(Color(0xFF7DA2FF)) : ArsirPalette.adapt(Color(0xCCFFFFFF)),
+              ..color = isSelected ? ArsiranPalette.adapt(Color(0xFF7DA2FF)) : ArsiranPalette.adapt(Color(0xCCFFFFFF)),
           );
         }
         if (node.outHandle != null) {
@@ -2179,20 +2179,20 @@ class _CanvasPainter extends CustomPainter {
             Offset(node.x, node.y),
             Offset(h.x, h.y),
             Paint()
-              ..color = ArsirPalette.adapt(Color(0x99FFFFFF))
+              ..color = ArsiranPalette.adapt(Color(0x99FFFFFF))
               ..strokeWidth = 1 * invZ,
           );
           canvas.drawCircle(
             Offset(h.x, h.y),
             4.5 * invZ,
             Paint()
-              ..color = isSelected ? ArsirPalette.adapt(Color(0xFF7DA2FF)) : ArsirPalette.adapt(Color(0xCCFFFFFF)),
+              ..color = isSelected ? ArsiranPalette.adapt(Color(0xFF7DA2FF)) : ArsiranPalette.adapt(Color(0xCCFFFFFF)),
           );
         }
         canvas.drawCircle(
           Offset(node.x, node.y),
           4.5 * invZ,
-          Paint()..color = isSelected ? ArsirPalette.adapt(Color(0xFF4F7DF3)) : ArsirPalette.onAccent,
+          Paint()..color = isSelected ? ArsiranPalette.adapt(Color(0xFF4F7DF3)) : ArsiranPalette.onAccent,
         );
         canvas.drawCircle(
           Offset(node.x, node.y),
@@ -2200,7 +2200,7 @@ class _CanvasPainter extends CustomPainter {
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.5 * invZ
-            ..color = ArsirPalette.adapt(Color(0xFF0F172A)),
+            ..color = ArsiranPalette.adapt(Color(0xFF0F172A)),
         );
       }
     }
@@ -2209,8 +2209,8 @@ class _CanvasPainter extends CustomPainter {
     for (final guide in guides) {
       final paint = Paint()
         ..color = guide.kind == SnapTargetKind.pageCenter
-            ? ArsirPalette.adapt(Color(0xFFF472B6))
-            : ArsirPalette.adapt(Color(0xFF38BDF8))
+            ? ArsiranPalette.adapt(Color(0xFFF472B6))
+            : ArsiranPalette.adapt(Color(0xFF38BDF8))
         ..strokeWidth = 1.25 * invZ;
       canvas.drawLine(
         Offset(guide.x1, guide.y1),
@@ -2231,14 +2231,14 @@ class _CanvasPainter extends CustomPainter {
       );
       canvas.drawRect(
         worldRect,
-        Paint()..color = ArsirPalette.adapt(Color(0x224F7DF3)),
+        Paint()..color = ArsiranPalette.adapt(Color(0x224F7DF3)),
       );
       canvas.drawRect(
         worldRect,
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.25 * invZ
-          ..color = ArsirPalette.adapt(Color(0xFF4F7DF3)),
+          ..color = ArsiranPalette.adapt(Color(0xFF4F7DF3)),
       );
     }
 
@@ -2283,7 +2283,7 @@ class _RulerGuidesPainter extends CustomPainter {
         text: text,
         style: TextStyle(
           fontSize: 8,
-          color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
+          color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
           fontFamily: 'JetBrains Mono',
         ),
       ),
@@ -2301,18 +2301,18 @@ class _RulerGuidesPainter extends CustomPainter {
     final t = rulerThickness;
 
     if (c.showRulers) {
-      final panelPaint = Paint()..color = ArsirPalette.adapt(Color(0xF2191C23));
+      final panelPaint = Paint()..color = ArsiranPalette.adapt(Color(0xF2191C23));
       canvas.drawRect(Rect.fromLTWH(0, 0, size.width, t), panelPaint);
       canvas.drawRect(Rect.fromLTWH(0, 0, t, size.height), panelPaint);
       final borderPaint = Paint()
-        ..color = ArsirPalette.adapt(Color(0x33FFFFFF))
+        ..color = ArsiranPalette.adapt(Color(0x33FFFFFF))
         ..strokeWidth = 1;
       canvas.drawLine(Offset(t, 0), Offset(t, size.height), borderPaint);
       canvas.drawLine(Offset(0, t), Offset(size.width, t), borderPaint);
 
       final step = _niceStep(vp.zoom);
       final tickPaint = Paint()
-        ..color = ArsirPalette.adapt(Color(0x66FFFFFF))
+        ..color = ArsiranPalette.adapt(Color(0x66FFFFFF))
         ..strokeWidth = 1;
       final startXWorld =
           ((0 - vp.panX) / vp.zoom / step).floor() * step;
@@ -2335,12 +2335,12 @@ class _RulerGuidesPainter extends CustomPainter {
       }
       canvas.drawRect(
         Rect.fromLTWH(0, 0, t, t),
-        Paint()..color = ArsirPalette.adapt(Color(0xFF4F7DF3)),
+        Paint()..color = ArsiranPalette.adapt(Color(0xFF4F7DF3)),
       );
     }
 
     final guidePaint = Paint()
-      ..color = ArsirPalette.adapt(Color(0xFF22D3EE))
+      ..color = ArsiranPalette.adapt(Color(0xFF22D3EE))
       ..strokeWidth = 1.2;
     for (final guide in c.doc.guides) {
       if (guide.id == draggingGuideId) continue;
@@ -2360,7 +2360,7 @@ class _RulerGuidesPainter extends CustomPainter {
     }
     if (guidePreview != null) {
       final previewPaint = Paint()
-        ..color = ArsirPalette.adapt(Color(0xFF7DA2FF))
+        ..color = ArsiranPalette.adapt(Color(0xFF7DA2FF))
         ..strokeWidth = 1.5;
       if (guideVertical) {
         final x = vp.panX + guidePreview! * vp.zoom;
@@ -2413,12 +2413,12 @@ class _GuideDeleteButton extends StatelessWidget {
               width: 20,
               height: 20,
               decoration: BoxDecoration(
-                color: ArsirPalette.adapt(Color(0xF2191C23)),
+                color: ArsiranPalette.adapt(Color(0xF2191C23)),
                 shape: BoxShape.circle,
-                border: Border.all(color: ArsirPalette.adapt(Color(0xFF22D3EE)), width: 1.2),
+                border: Border.all(color: ArsiranPalette.adapt(Color(0xFF22D3EE)), width: 1.2),
                 boxShadow: [
                   BoxShadow(
-                    color: ArsirPalette.adapt(Color(0x66000000)),
+                    color: ArsiranPalette.adapt(Color(0x66000000)),
                     blurRadius: 6,
                     offset: Offset(0, 2),
                   ),
@@ -2427,7 +2427,7 @@ class _GuideDeleteButton extends StatelessWidget {
               child: Icon(
                 LucideIcons.x,
                 size: 12,
-                color: ArsirPalette.adapt(Color(0xFF67E8F9)),
+                color: ArsiranPalette.adapt(Color(0xFF67E8F9)),
               ),
             ),
           ),

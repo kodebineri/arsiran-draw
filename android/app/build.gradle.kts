@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.kodebineri.arsir.draw"
+    namespace = "com.kodebineri.arsiran.draw"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -15,7 +15,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.kodebineri.arsir.draw"
+        applicationId = "com.kodebineri.arsiran.draw"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

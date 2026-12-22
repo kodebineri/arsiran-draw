@@ -10,10 +10,10 @@ import '../core/units.dart';
 import '../models/vector.dart';
 import '../state/studio_controller.dart';
 
-Color get _fillAccent => ArsirPalette.adapt(Color(0xFF4F7DF3));
-Color get _fillAccentSoft => ArsirPalette.adapt(Color(0xFF7DA2FF));
-Color get _fillMuted => ArsirPalette.adapt(Color(0xFF94A3B8));
-Color get _fillSlate300 => ArsirPalette.adapt(Color(0xFFCBD5E1));
+Color get _fillAccent => ArsiranPalette.adapt(Color(0xFF4F7DF3));
+Color get _fillAccentSoft => ArsiranPalette.adapt(Color(0xFF7DA2FF));
+Color get _fillMuted => ArsiranPalette.adapt(Color(0xFF94A3B8));
+Color get _fillSlate300 => ArsiranPalette.adapt(Color(0xFFCBD5E1));
 Uint8List? _decodeDataUri(String src) {
   if (!src.startsWith('data:')) return null;
   final comma = src.indexOf(',');
@@ -64,7 +64,7 @@ class ImageFillControls extends StatelessWidget {
                 child: Container(
                   width: 36,
                   height: 36,
-                  color: ArsirPalette.adapt(Color(0x22000000)),
+                  color: ArsiranPalette.adapt(Color(0x22000000)),
                   child: Builder(
                     builder: (context) {
                       final bytes = _decodeDataUri(src);
@@ -216,9 +216,9 @@ class _MiniButton extends StatelessWidget {
         height: 34,
         padding: EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
-          color: ArsirPalette.adapt(Color(0x1F4F7DF3)),
+          color: ArsiranPalette.adapt(Color(0x1F4F7DF3)),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: ArsirPalette.adapt(Color(0x4D4F7DF3))),
+          border: Border.all(color: ArsiranPalette.adapt(Color(0x4D4F7DF3))),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -267,10 +267,10 @@ class _ModeChip extends StatelessWidget {
         height: 30,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: active ? _fillAccent : ArsirPalette.adapt(Color(0x14FFFFFF)),
+          color: active ? _fillAccent : ArsiranPalette.adapt(Color(0x14FFFFFF)),
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
-            color: active ? _fillAccent : ArsirPalette.adapt(Color(0x1FFFFFFF)),
+            color: active ? _fillAccent : ArsiranPalette.adapt(Color(0x1FFFFFFF)),
           ),
         ),
         child: Text(
@@ -280,7 +280,7 @@ class _ModeChip extends StatelessWidget {
           style: TextStyle(
             fontSize: 10,
             fontWeight: FontWeight.w600,
-            color: active ? ArsirPalette.onAccent : _fillSlate300,
+            color: active ? ArsiranPalette.onAccent : _fillSlate300,
             fontFamily: 'Plus Jakarta Sans',
           ),
         ),
@@ -409,8 +409,8 @@ class _FillSliderState extends State<_FillSlider> {
             data: SliderTheme.of(context).copyWith(
               trackHeight: 3,
               activeTrackColor: _fillAccent,
-              inactiveTrackColor: ArsirPalette.adapt(Color(0x33FFFFFF)),
-              thumbColor: ArsirPalette.white,
+              inactiveTrackColor: ArsiranPalette.adapt(Color(0x33FFFFFF)),
+              thumbColor: ArsiranPalette.white,
               thumbShape: RoundSliderThumbShape(enabledThumbRadius: 6),
               overlayShape: RoundSliderOverlayShape(overlayRadius: 12),
             ),

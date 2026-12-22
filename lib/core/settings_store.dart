@@ -172,7 +172,7 @@ class SettingsStore {
     if (Platform.environment['FLUTTER_TEST'] == 'true') return null;
     try {
       final dir = await getApplicationDocumentsDirectory();
-      return File(p.join(dir.path, 'arsir_settings.json'));
+      return File(p.join(dir.path, 'arsiran_settings.json'));
     } catch (_) {
       return null;
     }

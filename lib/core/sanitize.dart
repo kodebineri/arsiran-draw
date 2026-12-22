@@ -1,4 +1,4 @@
-/// Shared sanitizers for values that come from imported `.arsir.json` files
+/// Shared sanitizers for values that come from imported `.arsiran.json` files
 /// or are written into SVG/HTML export output.
 library;
 

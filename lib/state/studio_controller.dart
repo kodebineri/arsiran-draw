@@ -1144,9 +1144,11 @@ class StudioController extends ChangeNotifier {
   Future<void> openExternalFiles(
     List<String> paths, {
     MissingFontResolver? fontResolver,
+    Point? dropPoint,
   }) async {
     final cleanPaths = paths.where((p) => p.trim().isNotEmpty).toList();
     if (cleanPaths.isEmpty) return;
+    var insertCenter = dropPoint;
     if (!hasActiveCanvas) {
       final first = cleanPaths.first;
       final rawName = first
@@ -1161,6 +1163,7 @@ class StudioController extends ChangeNotifier {
         backgroundColor: '#FFFFFF',
         transparentBackground: false,
       );
+      insertCenter = null;
     }
     final assets = <LoadedImportAsset>[];
     for (final path in cleanPaths) {
@@ -1175,23 +1178,40 @@ class StudioController extends ChangeNotifier {
       showToast('Could not open selected file(s)');
       return;
     }
-    await _insertImportAssets(assets, fontResolver: fontResolver);
+    await _insertImportAssets(
+      assets,
+      fontResolver: fontResolver,
+      dropPoint: insertCenter,
+    );
   }
 
   Future<void> _insertImportAssets(
     List<LoadedImportAsset> assets, {
     MissingFontResolver? fontResolver,
+    Point? dropPoint,
   }) async {
     final added = <VectorObject>[];
     var skipped = 0;
-    for (final asset in assets) {
+    for (var assetIndex = 0; assetIndex < assets.length; assetIndex++) {
+      final asset = assets[assetIndex];
+      final targetCenter = dropPoint == null
+          ? null
+          : Point(
+              dropPoint.x + assetIndex * 24,
+              dropPoint.y + assetIndex * 24,
+            );
       if (asset.image != null) {
-        added.add(_createImageObject(asset.image!, index: added.length));
+        added.add(_createImageObject(
+          asset.image!,
+          index: added.length,
+          center: targetCenter,
+        ));
         continue;
       }
       final imported = await _importVectorAsset(
         asset,
         fontResolver: fontResolver,
+        dropCenter: targetCenter,
       );
       if (imported.isEmpty) {
         skipped++;
@@ -1222,6 +1242,7 @@ class StudioController extends ChangeNotifier {
   Future<List<VectorObject>> _importVectorAsset(
     LoadedImportAsset asset, {
     MissingFontResolver? fontResolver,
+    Point? dropCenter,
   }) async {
     VectorImportResult build(Map<String, String> replacements) {
       if (asset.svgSource != null) {
@@ -1276,7 +1297,7 @@ class StudioController extends ChangeNotifier {
           name: asset.name,
         );
         if (raster == null) return const [];
-        return [_createImageObject(raster)];
+        return [_createImageObject(raster, center: dropCenter)];
       }
       final replacement = FontManager.instance.isFontAvailable(
         resolution.replacementFont ?? '',
@@ -1287,12 +1308,13 @@ class StudioController extends ChangeNotifier {
         for (final family in missing) family: replacement,
       });
     }
-    return _placeImportedVectorObjects(result.objects);
+    return _placeImportedVectorObjects(result.objects, center: dropCenter);
   }
 
   List<VectorObject> _placeImportedVectorObjects(
-    List<VectorObject> objects,
-  ) {
+    List<VectorObject> objects, {
+    Point? center,
+  }) {
     if (objects.isEmpty) return const [];
     var minX = double.infinity;
     var minY = double.infinity;
@@ -1317,8 +1339,10 @@ class StudioController extends ChangeNotifier {
     final scale = math.min(maxW / sourceW, maxH / sourceH);
     final targetW = sourceW * scale;
     final targetH = sourceH * scale;
-    final targetX = doc.artboard.width / 2 - targetW / 2;
-    final targetY = doc.artboard.height / 2 - targetH / 2;
+    final anchorX = center?.x ?? doc.artboard.width / 2;
+    final anchorY = center?.y ?? doc.artboard.height / 2;
+    final targetX = anchorX - targetW / 2;
+    final targetY = anchorY - targetH / 2;
     return objects.map((obj) {
       final b = getObjectBounds(obj);
       final mapped = BoundingBox(
@@ -1331,7 +1355,11 @@ class StudioController extends ChangeNotifier {
     }).toList();
   }
 
-  ImageObject _createImageObject(LoadedImageAsset asset, {int index = 0}) {
+  ImageObject _createImageObject(
+    LoadedImageAsset asset, {
+    int index = 0,
+    Point? center,
+  }) {
     final maxW = (doc.artboard.width * 0.56).clamp(120, double.infinity).toDouble();
     final maxH = (doc.artboard.height * 0.56).clamp(120, double.infinity).toDouble();
     final scale = [
@@ -1347,8 +1375,8 @@ class StudioController extends ChangeNotifier {
         .roundToDouble()
         .clamp(24.0, double.infinity)
         .toDouble();
-    final cx = doc.artboard.width / 2 + index * 24;
-    final cy = doc.artboard.height / 2 + index * 24;
+    final cx = center?.x ?? doc.artboard.width / 2 + index * 24;
+    final cy = center?.y ?? doc.artboard.height / 2 + index * 24;
     return ImageObject(
       id: uid('img'),
       name: asset.name,

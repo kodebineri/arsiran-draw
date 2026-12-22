@@ -28,15 +28,20 @@ import 'spiral_icon.dart';
 import 'studio_canvas.dart';
 import 'text_edit_dialog.dart';
 
-Color get _bg => ArsirPalette.adapt(Color(0xFF111317));
-Color get _panel => ArsirPalette.adapt(Color(0xFF191C23));
-Color get _accent => ArsirPalette.adapt(Color(0xFF4F7DF3));
-Color get _accentSoft => ArsirPalette.adapt(Color(0xFF7DA2FF));
-Color get _muted => ArsirPalette.adapt(Color(0xFF94A3B8));
+Color get _bg => ArsiranPalette.adapt(Color(0xFF111317));
+Color get _panel => ArsiranPalette.adapt(Color(0xFF191C23));
+Color get _accent => ArsiranPalette.adapt(Color(0xFF4F7DF3));
+Color get _accentSoft => ArsiranPalette.adapt(Color(0xFF7DA2FF));
+Color get _muted => ArsiranPalette.adapt(Color(0xFF94A3B8));
 class StudioScreen extends StatefulWidget {
-  const StudioScreen({super.key, required this.controller});
+  const StudioScreen({
+    super.key,
+    required this.controller,
+    this.canvasAreaKey,
+  });
 
   final StudioController controller;
+  final GlobalKey? canvasAreaKey;
 
   @override
   State<StudioScreen> createState() => _StudioScreenState();
@@ -151,7 +156,7 @@ class _StudioScreenState extends State<StudioScreen> {
 
   @override
   Widget build(BuildContext context) {
-    ArsirPalette.setBrightness(Theme.of(context).brightness);
+    ArsiranPalette.setBrightness(Theme.of(context).brightness);
     return SliderBatchScope(
       onStart: c.beginHistoryBatch,
       onEnd: c.finishHistoryBatch,
@@ -193,7 +198,7 @@ class _StudioScreenState extends State<StudioScreen> {
                             child: Material(
                               color: Colors.transparent,
                               elevation: 16,
-                              shadowColor: ArsirPalette.adapt(Color(0xCC000000)),
+                              shadowColor: ArsiranPalette.adapt(Color(0xCC000000)),
                               child: panel,
                             ),
                           ),
@@ -244,6 +249,7 @@ class _StudioScreenState extends State<StudioScreen> {
 
   Widget _buildCanvasArea() {
     return Stack(
+      key: widget.canvasAreaKey,
       children: [
         Positioned.fill(child: StudioCanvas(controller: c)),
         Positioned(
@@ -279,7 +285,7 @@ class _StudioScreenState extends State<StudioScreen> {
         color: _panel,
         borderRadius: BorderRadius.zero,
         border: Border(
-          bottom: BorderSide(color: ArsirPalette.adapt(Color(0x1AFFFFFF))),
+          bottom: BorderSide(color: ArsiranPalette.adapt(Color(0x1AFFFFFF))),
         ),
         blurSigma: 18,
         child: LayoutBuilder(
@@ -300,11 +306,11 @@ class _StudioScreenState extends State<StudioScreen> {
                       if (showBrand) ...[
                         SizedBox(width: 8),
                         Text(
-                          'Arsir Draw',
+                          'Arsiran Draw',
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
-                            color: ArsirPalette.white,
+                            color: ArsiranPalette.white,
                             letterSpacing: -0.3,
                             height: 1,
                           ),
@@ -314,7 +320,7 @@ class _StudioScreenState extends State<StudioScreen> {
                           '/',
                           style: TextStyle(
                             fontSize: 14,
-                            color: ArsirPalette.adapt(Color(0xFF475569)),
+                            color: ArsiranPalette.adapt(Color(0xFF475569)),
                             height: 1,
                           ),
                         ),
@@ -368,7 +374,7 @@ class _StudioScreenState extends State<StudioScreen> {
                       Container(
                         width: 1,
                         height: 24,
-                        color: ArsirPalette.adapt(Color(0x1AFFFFFF)),
+                        color: ArsiranPalette.adapt(Color(0x1AFFFFFF)),
                         margin: EdgeInsets.only(right: 6),
                       ),
                       _HeaderIconButton(
@@ -419,7 +425,7 @@ class _StudioScreenState extends State<StudioScreen> {
                               '${(c.viewport.zoom * 100).round()}%',
                               style: TextStyle(
                                 fontSize: 12,
-                                color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
+                                color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
                                 fontFamily: 'JetBrains Mono',
                               ),
                             ),
@@ -619,7 +625,7 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
           style: TextStyle(
             fontSize: 11.5,
             fontWeight: FontWeight.w600,
-            color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
+            color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
             fontFamily: 'Plus Jakarta Sans',
           ),
         ),
@@ -631,19 +637,19 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
           onChanged: (_) => setState(() {}),
           style: TextStyle(
             fontSize: 13,
-            color: ArsirPalette.white,
+            color: ArsiranPalette.white,
             fontFamily: mono ? 'JetBrains Mono' : 'Plus Jakarta Sans',
           ),
           decoration: InputDecoration(
             filled: true,
-            fillColor: ArsirPalette.adapt(Color(0x4D000000)),
+            fillColor: ArsiranPalette.adapt(Color(0x4D000000)),
             contentPadding: EdgeInsets.symmetric(
               horizontal: 12,
               vertical: 11,
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide(color: ArsirPalette.adapt(Color(0x1FFFFFFF))),
+              borderSide: BorderSide(color: ArsiranPalette.adapt(Color(0x1FFFFFFF))),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
@@ -710,16 +716,16 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
         : '≈ ${pxW.round().clamp(1, 99999)} × ${pxH.round().clamp(1, 99999)} px at ${dpi.round()} DPI';
 
     return AlertDialog(
-      backgroundColor: ArsirPalette.dialogSurface,
+      backgroundColor: ArsiranPalette.dialogSurface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: ArsirPalette.adapt(Color(0x1FFFFFFF))),
+        side: BorderSide(color: ArsiranPalette.adapt(Color(0x1FFFFFFF))),
       ),
       title: Text(
         'Document Settings',
         style: TextStyle(
-          color: ArsirPalette.white,
+          color: ArsiranPalette.white,
           fontSize: 16,
           fontWeight: FontWeight.w600,
           fontFamily: 'Plus Jakarta Sans',
@@ -770,7 +776,7 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
                           style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w600,
-                            color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
+                            color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
                             fontFamily: 'Plus Jakarta Sans',
                           ),
                         ),
@@ -812,7 +818,7 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
                 summary,
                 style: TextStyle(
                   fontSize: 11,
-                  color: ArsirPalette.adapt(Color(0xFF94A3B8)),
+                  color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
                   fontFamily: 'JetBrains Mono',
                 ),
               ),
@@ -822,7 +828,7 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
                 key: ValueKey('document-max-size-hint'),
                 style: TextStyle(
                   fontSize: 10.5,
-                  color: ArsirPalette.adapt(Color(0xFF94A3B8)),
+                  color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
@@ -835,7 +841,7 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
                     style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w600,
-                      color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
+                      color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
                       fontFamily: 'Plus Jakarta Sans',
                     ),
                   ),
@@ -869,17 +875,17 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
                       'Transparent Artboard',
                       style: TextStyle(
                         fontSize: 12.5,
-                        color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
+                        color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
                         fontFamily: 'Plus Jakarta Sans',
                       ),
                     ),
                   ),
                   Switch(
                     value: _transparent,
-                    activeThumbColor: ArsirPalette.onAccent,
+                    activeThumbColor: ArsiranPalette.onAccent,
                     activeTrackColor: _accent,
-                    inactiveThumbColor: ArsirPalette.adapt(Color(0xFFCBD5E1)),
-                    inactiveTrackColor: ArsirPalette.adapt(Color(0x33FFFFFF)),
+                    inactiveThumbColor: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+                    inactiveTrackColor: ArsiranPalette.adapt(Color(0x33FFFFFF)),
                     trackOutlineColor: WidgetStatePropertyAll(
                       Colors.transparent,
                     ),
@@ -907,7 +913,7 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
           onPressed: _apply,
           style: FilledButton.styleFrom(
             backgroundColor: _accent,
-            foregroundColor: ArsirPalette.onAccent,
+            foregroundColor: ArsiranPalette.onAccent,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
@@ -940,10 +946,10 @@ class _DocumentUnitButton extends StatelessWidget {
         height: 44,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? ArsirPalette.adapt(Color(0xFF4F7DF3)) : ArsirPalette.adapt(Color(0x40000000)),
+          color: selected ? ArsiranPalette.adapt(Color(0xFF4F7DF3)) : ArsiranPalette.adapt(Color(0x40000000)),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: selected ? _accent : ArsirPalette.adapt(Color(0x1FFFFFFF)),
+            color: selected ? _accent : ArsiranPalette.adapt(Color(0x1FFFFFFF)),
           ),
         ),
         child: Text(
@@ -951,7 +957,7 @@ class _DocumentUnitButton extends StatelessWidget {
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
-            color: selected ? ArsirPalette.onAccent : ArsirPalette.adapt(Color(0xFFCBD5E1)),
+            color: selected ? ArsiranPalette.onAccent : ArsiranPalette.adapt(Color(0xFFCBD5E1)),
             fontFamily: 'JetBrains Mono',
           ),
         ),
@@ -988,7 +994,7 @@ class _HeaderTextButton extends StatelessWidget {
             height: 40,
             padding: EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
-              color: ArsirPalette.adapt(Color(0x12FFFFFF)),
+              color: ArsiranPalette.adapt(Color(0x12FFFFFF)),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
@@ -1005,7 +1011,7 @@ class _HeaderTextButton extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
-                        color: ArsirPalette.adapt(Color(0xFFE2E8F0)),
+                        color: ArsiranPalette.adapt(Color(0xFFE2E8F0)),
                         fontFamily: 'Plus Jakarta Sans',
                       ),
                     ),
@@ -1050,7 +1056,7 @@ class _HeaderIconButton extends StatelessWidget {
           width: size,
           height: size,
           decoration: BoxDecoration(
-            color: active ? ArsirPalette.adapt(Color(0x334F7DF3)) : Colors.transparent,
+            color: active ? ArsiranPalette.adapt(Color(0x334F7DF3)) : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
           ),
           child: Icon(
@@ -1058,7 +1064,7 @@ class _HeaderIconButton extends StatelessWidget {
             size: compact ? 17 : 20,
             color: active
                 ? _accentSoft
-                : (enabled ? ArsirPalette.adapt(Color(0xFFCBD5E1)) : ArsirPalette.adapt(Color(0xFF475569))),
+                : (enabled ? ArsiranPalette.adapt(Color(0xFFCBD5E1)) : ArsiranPalette.adapt(Color(0xFF475569))),
           ),
         ),
       ),
@@ -1090,12 +1096,12 @@ class _PanelToggle extends StatelessWidget {
         height: 40,
         padding: EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
-          color: active ? _accent : ArsirPalette.adapt(Color(0x14FFFFFF)),
+          color: active ? _accent : ArsiranPalette.adapt(Color(0x14FFFFFF)),
           borderRadius: BorderRadius.circular(12),
           boxShadow: active
               ? [
                   BoxShadow(
-                    color: ArsirPalette.adapt(Color(0x4D4F7DF3)),
+                    color: ArsiranPalette.adapt(Color(0x4D4F7DF3)),
                     blurRadius: 10,
                     offset: Offset(0, 4),
                   ),
@@ -1108,7 +1114,7 @@ class _PanelToggle extends StatelessWidget {
             Icon(
               icon,
               size: 16,
-              color: active ? ArsirPalette.onAccent : ArsirPalette.adapt(Color(0xFFE2E8F0)),
+              color: active ? ArsiranPalette.onAccent : ArsiranPalette.adapt(Color(0xFFE2E8F0)),
             ),
             if (label != null) ...[
               SizedBox(width: 6),
@@ -1117,7 +1123,7 @@ class _PanelToggle extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: active ? ArsirPalette.onAccent : ArsirPalette.adapt(Color(0xFFE2E8F0)),
+                  color: active ? ArsiranPalette.onAccent : ArsiranPalette.adapt(Color(0xFFE2E8F0)),
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
@@ -1157,18 +1163,18 @@ class _FillFloatingPanel extends StatelessWidget {
       key: ValueKey('fill-floating-panel'),
       width: panelWidth,
       padding: EdgeInsets.all(14),
-      color: ArsirPalette.adapt(Color(0xF2191C23)),
+      color: ArsiranPalette.adapt(Color(0xF2191C23)),
       borderRadius: BorderRadius.circular(16),
       border: Border.all(
-        color: ArsirPalette.adapt(
-          ArsirPalette.isLiquid
+        color: ArsiranPalette.adapt(
+          ArsiranPalette.isLiquid
               ? Color(0x66FFFFFF)
               : Color(0x1FFFFFFF),
         ),
       ),
       boxShadow: [
         BoxShadow(
-          color: ArsirPalette.adapt(Color(0x73000000)),
+          color: ArsiranPalette.adapt(Color(0x73000000)),
           blurRadius: 24,
           offset: Offset(0, 10),
         ),
@@ -1188,7 +1194,7 @@ class _FillFloatingPanel extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: ArsirPalette.white,
+                    color: ArsiranPalette.white,
                     fontFamily: 'Plus Jakarta Sans',
                   ),
                 ),
@@ -1254,7 +1260,7 @@ class _FillFloatingPanel extends StatelessWidget {
                     color: parseColor(style.fillColor)
                         .withValues(alpha: style.fillOpacity.clamp(0.0, 1.0)),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: ArsirPalette.adapt(Color(0x33FFFFFF))),
+                    border: Border.all(color: ArsiranPalette.adapt(Color(0x33FFFFFF))),
                   ),
                 ),
               ),
@@ -1265,7 +1271,7 @@ class _FillFloatingPanel extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
-                    color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
+                    color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
                     fontFamily: 'JetBrains Mono',
                   ),
                 ),
@@ -1385,7 +1391,7 @@ class _FillTransparencyControlState
               displayKey: const ValueKey('slider-value-Fill Transparency'),
               textStyle: TextStyle(
                 fontSize: 12,
-                color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
+                color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
                 fontFamily: 'JetBrains Mono',
               ),
               onSubmitted: (raw) {
@@ -1407,8 +1413,8 @@ class _FillTransparencyControlState
             data: SliderTheme.of(context).copyWith(
               trackHeight: 3,
               activeTrackColor: _accent,
-              inactiveTrackColor: ArsirPalette.adapt(Color(0x33FFFFFF)),
-              thumbColor: ArsirPalette.white,
+              inactiveTrackColor: ArsiranPalette.adapt(Color(0x33FFFFFF)),
+              thumbColor: ArsiranPalette.white,
               thumbShape: RoundSliderThumbShape(enabledThumbRadius: 7),
               overlayShape: RoundSliderOverlayShape(overlayRadius: 14),
             ),
@@ -1449,9 +1455,9 @@ class _FillStyleChip extends StatelessWidget {
         height: 32,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: active ? _accent : ArsirPalette.adapt(Color(0x14FFFFFF)),
+          color: active ? _accent : ArsiranPalette.adapt(Color(0x14FFFFFF)),
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: active ? _accent : ArsirPalette.adapt(Color(0x1FFFFFFF))),
+          border: Border.all(color: active ? _accent : ArsiranPalette.adapt(Color(0x1FFFFFFF))),
         ),
         child: Text(
           label,
@@ -1460,7 +1466,7 @@ class _FillStyleChip extends StatelessWidget {
           style: TextStyle(
             fontSize: 10.5,
             fontWeight: FontWeight.w600,
-            color: active ? ArsirPalette.onAccent : ArsirPalette.adapt(Color(0xFFCBD5E1)),
+            color: active ? ArsiranPalette.onAccent : ArsiranPalette.adapt(Color(0xFFCBD5E1)),
             fontFamily: 'Plus Jakarta Sans',
           ),
         ),
@@ -1518,7 +1524,7 @@ class _ToolRail extends StatelessWidget {
               boxShadow: active
                   ? [
                       BoxShadow(
-                        color: ArsirPalette.adapt(Color(0x4D4F7DF3)),
+                        color: ArsiranPalette.adapt(Color(0x4D4F7DF3)),
                         blurRadius: 10,
                         offset: Offset(0, 4),
                       ),
@@ -1528,12 +1534,12 @@ class _ToolRail extends StatelessWidget {
             child: tool == ToolId.spiral
                 ? SpiralIcon(
                     size: 20,
-                    color: active ? ArsirPalette.onAccent : ArsirPalette.adapt(Color(0xFFCBD5E1)),
+                    color: active ? ArsiranPalette.onAccent : ArsiranPalette.adapt(Color(0xFFCBD5E1)),
                   )
                 : Icon(
                     icon,
                     size: 20,
-                    color: active ? ArsirPalette.onAccent : ArsirPalette.adapt(Color(0xFFCBD5E1)),
+                    color: active ? ArsiranPalette.onAccent : ArsiranPalette.adapt(Color(0xFFCBD5E1)),
                   ),
           ),
         ),
@@ -1548,12 +1554,12 @@ class _ToolRail extends StatelessWidget {
     final showStylusPen = visible.contains('stylusPen');
     return GlassSurface(
       width: 60,
-      color: ArsirPalette.adapt(Color(0xF2191C23)),
+      color: ArsiranPalette.adapt(Color(0xF2191C23)),
       borderRadius: BorderRadius.zero,
       border: Border(
         right: BorderSide(
-          color: ArsirPalette.adapt(
-            ArsirPalette.isLiquid
+          color: ArsiranPalette.adapt(
+            ArsiranPalette.isLiquid
                 ? Color(0x66FFFFFF)
                 : Color(0x1AFFFFFF),
           ),
@@ -1614,7 +1620,7 @@ class _ToolRail extends StatelessWidget {
             Container(
               padding: EdgeInsets.fromLTRB(8, 8, 8, 8),
               decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: ArsirPalette.adapt(Color(0x1AFFFFFF)))),
+                border: Border(top: BorderSide(color: ArsiranPalette.adapt(Color(0x1AFFFFFF)))),
               ),
               child: Column(
                 children: [
@@ -1623,9 +1629,9 @@ class _ToolRail extends StatelessWidget {
                       icon: LucideIcons.lock,
                       label: '1:1',
                       active: controller.constrainMode,
-                      activeColor: ArsirPalette.adapt(Color(0xFFFCD34D)),
-                      activeBackground: ArsirPalette.adapt(Color(0x33F59E0B)),
-                      activeBorder: ArsirPalette.adapt(Color(0x80F59E0B)),
+                      activeColor: ArsiranPalette.adapt(Color(0xFFFCD34D)),
+                      activeBackground: ArsiranPalette.adapt(Color(0x33F59E0B)),
+                      activeBorder: ArsiranPalette.adapt(Color(0x80F59E0B)),
                       tooltip: 'Lock 1:1 Aspect & 45° Angles',
                       onTap: () {
                         final next = !controller.constrainMode;
@@ -1641,9 +1647,9 @@ class _ToolRail extends StatelessWidget {
                       icon: LucideIcons.tablet,
                       label: 'Pen',
                       active: controller.stylusOnlyDraw,
-                      activeColor: ArsirPalette.adapt(Color(0xFF6EE7B7)),
-                      activeBackground: ArsirPalette.adapt(Color(0x3310B981)),
-                      activeBorder: ArsirPalette.adapt(Color(0x806EE7B7)),
+                      activeColor: ArsiranPalette.adapt(Color(0xFF6EE7B7)),
+                      activeBackground: ArsiranPalette.adapt(Color(0x3310B981)),
+                      activeBorder: ArsiranPalette.adapt(Color(0x806EE7B7)),
                       tooltip: controller.stylusOnlyDraw
                           ? 'Stylus-Only Draw Active (Touch pans canvas)'
                           : 'Finger + Stylus Draw Active',
@@ -1709,8 +1715,8 @@ class _ToolListScrollerState extends State<_ToolListScroller> {
 
   Widget _hint({required bool top}) {
     final colors = top
-        ? [ArsirPalette.adapt(Color(0xF2191C23)), ArsirPalette.adapt(Color(0x00191C23))]
-        : [ArsirPalette.adapt(Color(0x00191C23)), ArsirPalette.adapt(Color(0xF2191C23))];
+        ? [ArsiranPalette.adapt(Color(0xF2191C23)), ArsiranPalette.adapt(Color(0x00191C23))]
+        : [ArsiranPalette.adapt(Color(0x00191C23)), ArsiranPalette.adapt(Color(0xF2191C23))];
     return Container(
       key: ValueKey(top ? 'tool-rail-scroll-up' : 'tool-rail-scroll-down'),
       height: 40,
@@ -1731,7 +1737,7 @@ class _ToolListScrollerState extends State<_ToolListScroller> {
           shape: BoxShape.circle,
           boxShadow: [
             BoxShadow(
-              color: ArsirPalette.adapt(Color(0x664F7DF3)),
+              color: ArsiranPalette.adapt(Color(0x664F7DF3)),
               blurRadius: 8,
               offset: Offset(0, 2),
             ),
@@ -1740,7 +1746,7 @@ class _ToolListScrollerState extends State<_ToolListScroller> {
         child: Icon(
           top ? LucideIcons.chevronUp : LucideIcons.chevronDown,
           size: 14,
-          color: ArsirPalette.onAccent,
+          color: ArsiranPalette.onAccent,
         ),
       ),
     );
@@ -1860,22 +1866,22 @@ class _FloatingPill extends StatelessWidget {
     return GlassSurface(
       constraints: BoxConstraints(maxWidth: 1000),
       padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      color: ArsirPalette.adapt(Color(0xF2191C23)),
+      color: ArsiranPalette.adapt(Color(0xF2191C23)),
       borderRadius: BorderRadius.circular(16),
       border: Border.all(
         color: accentBorder
-            ? ArsirPalette.adapt(Color(0x994F7DF3))
+            ? ArsiranPalette.adapt(Color(0x994F7DF3))
             : groupBorder
-            ? ArsirPalette.adapt(Color(0x80A78BFA))
-            : ArsirPalette.adapt(
-                ArsirPalette.isLiquid
+            ? ArsiranPalette.adapt(Color(0x80A78BFA))
+            : ArsiranPalette.adapt(
+                ArsiranPalette.isLiquid
                     ? Color(0x66FFFFFF)
                     : Color(0x1FFFFFFF),
               ),
       ),
       boxShadow: [
         BoxShadow(
-          color: ArsirPalette.adapt(Color(0x73000000)),
+          color: ArsiranPalette.adapt(Color(0x73000000)),
           blurRadius: 20,
           offset: Offset(0, 8),
         ),
@@ -1914,21 +1920,21 @@ class _BarButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Color background = ArsirPalette.adapt(Color(0x14FFFFFF));
-    Color foreground = ArsirPalette.adapt(Color(0xFFE2E8F0));
+    Color background = ArsiranPalette.adapt(Color(0x14FFFFFF));
+    Color foreground = ArsiranPalette.adapt(Color(0xFFE2E8F0));
     Color iconColor = _accentSoft;
     if (primary || active) {
       background = _accent;
-      foreground = ArsirPalette.onAccent;
-      iconColor = ArsirPalette.onAccent;
+      foreground = ArsiranPalette.onAccent;
+      iconColor = ArsiranPalette.onAccent;
     } else if (danger) {
-      background = ArsirPalette.adapt(Color(0x26F43F5E));
-      foreground = ArsirPalette.adapt(Color(0xFFFDA4AF));
-      iconColor = ArsirPalette.adapt(Color(0xFFFDA4AF));
+      background = ArsiranPalette.adapt(Color(0x26F43F5E));
+      foreground = ArsiranPalette.adapt(Color(0xFFFDA4AF));
+      iconColor = ArsiranPalette.adapt(Color(0xFFFDA4AF));
     } else if (violet) {
-      background = ArsirPalette.adapt(Color(0x33A78BFA));
-      foreground = ArsirPalette.adapt(Color(0xFFE9D5FF));
-      iconColor = ArsirPalette.adapt(Color(0xFFC4B5FD));
+      background = ArsiranPalette.adapt(Color(0x33A78BFA));
+      foreground = ArsiranPalette.adapt(Color(0xFFE9D5FF));
+      iconColor = ArsiranPalette.adapt(Color(0xFFC4B5FD));
     }
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: 3),
@@ -2076,7 +2082,7 @@ class _ContextBar extends StatelessWidget {
               padding: EdgeInsets.symmetric(horizontal: 8),
               child: Text(
                 'Text element',
-                style: TextStyle(fontSize: 12, color: ArsirPalette.adapt(Color(0xFFCBD5E1))),
+                style: TextStyle(fontSize: 12, color: ArsiranPalette.adapt(Color(0xFFCBD5E1))),
               ),
             ),
             _BarButton(
@@ -2095,7 +2101,7 @@ class _ContextBar extends StatelessWidget {
               padding: EdgeInsets.symmetric(horizontal: 8),
               child: Text(
                 'Use Select tool to resize, rotate, or clip image',
-                style: TextStyle(fontSize: 12, color: ArsirPalette.adapt(Color(0xFFCBD5E1))),
+                style: TextStyle(fontSize: 12, color: ArsiranPalette.adapt(Color(0xFFCBD5E1))),
               ),
             ),
           ],
@@ -2108,7 +2114,7 @@ class _ContextBar extends StatelessWidget {
               padding: EdgeInsets.symmetric(horizontal: 8),
               child: Text(
                 'Group container',
-                style: TextStyle(fontSize: 12, color: ArsirPalette.adapt(Color(0xFFCBD5E1))),
+                style: TextStyle(fontSize: 12, color: ArsiranPalette.adapt(Color(0xFFCBD5E1))),
               ),
             ),
             _BarButton(
@@ -2127,7 +2133,7 @@ class _ContextBar extends StatelessWidget {
               padding: EdgeInsets.symmetric(horizontal: 8),
               child: Text(
                 'Convert shape to Bezier nodes to edit curves',
-                style: TextStyle(fontSize: 12, color: ArsirPalette.adapt(Color(0xFFCBD5E1))),
+                style: TextStyle(fontSize: 12, color: ArsiranPalette.adapt(Color(0xFFCBD5E1))),
               ),
             ),
             _BarButton(
@@ -2176,7 +2182,7 @@ class _ContextBar extends StatelessWidget {
               padding: EdgeInsets.symmetric(horizontal: 8),
               child: Text(
                 'Tap node or handle to edit · Tap curve to add node',
-                style: TextStyle(fontSize: 12, color: ArsirPalette.adapt(Color(0xFFCBD5E1))),
+                style: TextStyle(fontSize: 12, color: ArsiranPalette.adapt(Color(0xFFCBD5E1))),
               ),
             ),
           _BarButton(
@@ -2275,7 +2281,7 @@ class _ContextBar extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: ArsirPalette.white,
+                    color: ArsiranPalette.white,
                   ),
                 ),
               ),
@@ -2283,7 +2289,7 @@ class _ContextBar extends StatelessWidget {
             Container(
               padding: EdgeInsets.all(4),
               decoration: BoxDecoration(
-                color: ArsirPalette.adapt(Color(0x4D000000)),
+                color: ArsiranPalette.adapt(Color(0x4D000000)),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Row(
@@ -2361,7 +2367,7 @@ class _ContextBar extends StatelessWidget {
         text,
         style: TextStyle(
           fontSize: 12,
-          color: ArsirPalette.adapt(Color(0xFFCBD5E1)),
+          color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
           fontFamily: 'JetBrains Mono',
         ),
       ),
@@ -2391,7 +2397,7 @@ class _MultiSelectBar extends StatelessWidget {
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: ArsirPalette.white,
+              color: ArsiranPalette.white,
             ),
           ),
         ),

@@ -5,10 +5,10 @@ import '../core/units.dart';
 import '../models/vector.dart';
 import '../state/studio_controller.dart';
 
-Color get _transformAccent => ArsirPalette.adapt(Color(0xFF4F7DF3));
-Color get _transformAccentSoft => ArsirPalette.adapt(Color(0xFF7DA2FF));
-Color get _transformMuted => ArsirPalette.adapt(Color(0xFF94A3B8));
-Color get _transformSlate300 => ArsirPalette.adapt(Color(0xFFCBD5E1));
+Color get _transformAccent => ArsiranPalette.adapt(Color(0xFF4F7DF3));
+Color get _transformAccentSoft => ArsiranPalette.adapt(Color(0xFF7DA2FF));
+Color get _transformMuted => ArsiranPalette.adapt(Color(0xFF94A3B8));
+Color get _transformSlate300 => ArsiranPalette.adapt(Color(0xFFCBD5E1));
 class PreciseTransformPanel extends StatelessWidget {
   const PreciseTransformPanel({super.key, required this.controller});
 
@@ -85,7 +85,7 @@ class PreciseTransformPanel extends StatelessWidget {
               decoration: InputDecoration(
                 isDense: true,
                 filled: true,
-                fillColor: ArsirPalette.adapt(Color(0x14FFFFFF)),
+                fillColor: ArsiranPalette.adapt(Color(0x14FFFFFF)),
                 contentPadding:
                     EdgeInsets.symmetric(horizontal: 8, vertical: 9),
                 suffixText: suffix.isEmpty ? null : suffix,
@@ -96,7 +96,7 @@ class PreciseTransformPanel extends StatelessWidget {
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide(color: ArsirPalette.adapt(Color(0x1FFFFFFF))),
+                  borderSide: BorderSide(color: ArsiranPalette.adapt(Color(0x1FFFFFFF))),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
@@ -135,13 +135,13 @@ class PreciseTransformPanel extends StatelessWidget {
               height: 32,
               decoration: BoxDecoration(
                 color: active
-                    ? ArsirPalette.adapt(Color(0x334F7DF3))
-                    : ArsirPalette.adapt(Color(0x0DFFFFFF)),
+                    ? ArsiranPalette.adapt(Color(0x334F7DF3))
+                    : ArsiranPalette.adapt(Color(0x0DFFFFFF)),
                 borderRadius: BorderRadius.circular(7),
                 border: Border.all(
                   color: active
                       ? _transformAccentSoft
-                      : ArsirPalette.adapt(Color(0x1AFFFFFF)),
+                      : ArsiranPalette.adapt(Color(0x1AFFFFFF)),
                 ),
               ),
               child: Center(
@@ -153,7 +153,7 @@ class PreciseTransformPanel extends StatelessWidget {
                     border: Border.all(
                       color: active
                           ? _transformAccentSoft
-                          : ArsirPalette.adapt(Color(0x66FFFFFF)),
+                          : ArsiranPalette.adapt(Color(0x66FFFFFF)),
                     ),
                   ),
                   child: Align(
@@ -162,7 +162,7 @@ class PreciseTransformPanel extends StatelessWidget {
                       width: 5,
                       height: 5,
                       decoration: BoxDecoration(
-                        color: active ? _transformAccentSoft : ArsirPalette.white,
+                        color: active ? _transformAccentSoft : ArsiranPalette.white,
                         shape: BoxShape.circle,
                       ),
                     ),
@@ -179,9 +179,9 @@ class PreciseTransformPanel extends StatelessWidget {
       key: ValueKey('precise-transform-panel'),
       padding: EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: ArsirPalette.adapt(Color(0x33000000)),
+        color: ArsiranPalette.adapt(Color(0x33000000)),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: ArsirPalette.adapt(Color(0x14FFFFFF))),
+        border: Border.all(color: ArsiranPalette.adapt(Color(0x14FFFFFF))),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

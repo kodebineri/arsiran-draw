@@ -6,8 +6,8 @@ import '../core/settings_store.dart';
 /// Maps the original dark-editor color literals onto the active theme palette.
 /// Unknown colors (such as color-picker/gradient swatches) are returned
 /// unchanged so artwork-specific colors stay accurate.
-class ArsirPalette {
-  ArsirPalette._();
+class ArsiranPalette {
+  ArsiranPalette._();
 
   static const Color defaultAccent = Color(0xFF4F7DF3);
   static const Color _defaultAccentSoftDark = Color(0xFF7DA2FF);
@@ -111,7 +111,7 @@ class ArsirPalette {
     return opaque;
   }
 
-  /// Accent color for the given theme context. Kept explicit so `ArsirApp`
+  /// Accent color for the given theme context. Kept explicit so `ArsiranApp`
   /// can build both light and dark ThemeData before the active brightness is
   /// installed on the static palette.
   static Color accentForTheme({required bool dark, required bool liquid}) {

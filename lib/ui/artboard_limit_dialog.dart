@@ -13,25 +13,25 @@ Future<void> showArtboardSizeLimitDialog(
   return showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
-      backgroundColor: ArsirPalette.dialogSurface,
+      backgroundColor: ArsiranPalette.dialogSurface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: ArsirPalette.adapt(Color(0x1FFFFFFF))),
+        side: BorderSide(color: ArsiranPalette.adapt(Color(0x1FFFFFFF))),
       ),
       title: Row(
         children: [
           Icon(
             Icons.warning_amber_rounded,
             size: 20,
-            color: ArsirPalette.adapt(Color(0xFFFCD34D)),
+            color: ArsiranPalette.adapt(Color(0xFFFCD34D)),
           ),
           SizedBox(width: 8),
           Expanded(
             child: Text(
               'Canvas Size Limit',
               style: TextStyle(
-                color: ArsirPalette.white,
+                color: ArsiranPalette.white,
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
                 fontFamily: 'Plus Jakarta Sans',
@@ -51,7 +51,7 @@ Future<void> showArtboardSizeLimitDialog(
                 detail,
                 style: TextStyle(
                   fontSize: 12.5,
-                  color: ArsirPalette.adapt(Color(0xFFE2E8F0)),
+                  color: ArsiranPalette.adapt(Color(0xFFE2E8F0)),
                   height: 1.4,
                   fontFamily: 'Plus Jakarta Sans',
                 ),
@@ -62,16 +62,16 @@ Future<void> showArtboardSizeLimitDialog(
               width: double.infinity,
               padding: EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: ArsirPalette.adapt(Color(0x1AF59E0B)),
+                color: ArsiranPalette.adapt(Color(0x1AF59E0B)),
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: ArsirPalette.adapt(Color(0x33F59E0B))),
+                border: Border.all(color: ArsiranPalette.adapt(Color(0x33F59E0B))),
               ),
               child: Text(
                 artboardSizeLimitSummary(unit: unit, dpi: dpi),
                 key: ValueKey('artboard-size-limit-details'),
                 style: TextStyle(
                   fontSize: 12,
-                  color: ArsirPalette.adapt(Color(0xFFFDE68A)),
+                  color: ArsiranPalette.adapt(Color(0xFFFDE68A)),
                   height: 1.4,
                   fontFamily: 'Plus Jakarta Sans',
                 ),
@@ -85,8 +85,8 @@ Future<void> showArtboardSizeLimitDialog(
           key: ValueKey('artboard-size-limit-ok'),
           onPressed: () => Navigator.of(context).pop(),
           style: FilledButton.styleFrom(
-            backgroundColor: ArsirPalette.adapt(Color(0xFF4F7DF3)),
-            foregroundColor: ArsirPalette.onAccent,
+            backgroundColor: ArsiranPalette.adapt(Color(0xFF4F7DF3)),
+            foregroundColor: ArsiranPalette.onAccent,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),

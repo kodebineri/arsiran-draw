@@ -60,16 +60,16 @@ class _MissingFontsDialogState extends State<_MissingFontsDialog> {
         : missing.join(', ');
     return AlertDialog(
       key: const ValueKey('missing-fonts-dialog'),
-      backgroundColor: ArsirPalette.dialogSurface,
+      backgroundColor: ArsiranPalette.dialogSurface,
       title: Row(
         children: [
-          Icon(LucideIcons.type, size: 18, color: ArsirPalette.accentSoft),
+          Icon(LucideIcons.type, size: 18, color: ArsiranPalette.accentSoft),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               'Missing fonts found',
               style: TextStyle(
-                color: ArsirPalette.primaryText,
+                color: ArsiranPalette.primaryText,
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
                 fontFamily: 'Plus Jakarta Sans',
@@ -87,7 +87,7 @@ class _MissingFontsDialogState extends State<_MissingFontsDialog> {
             Text(
               'This imported file uses fonts that are not available on this device:',
               style: TextStyle(
-                color: ArsirPalette.secondaryText,
+                color: ArsiranPalette.secondaryText,
                 fontSize: 12.5,
                 height: 1.4,
                 fontFamily: 'Plus Jakarta Sans',
@@ -97,17 +97,17 @@ class _MissingFontsDialogState extends State<_MissingFontsDialog> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               decoration: BoxDecoration(
-                color: ArsirPalette.accent.withValues(alpha: 0.14),
+                color: ArsiranPalette.accent.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(
-                  color: ArsirPalette.accent.withValues(alpha: 0.45),
+                  color: ArsiranPalette.accent.withValues(alpha: 0.45),
                 ),
               ),
               child: Text(
                 preview,
                 key: const ValueKey('missing-fonts-list'),
                 style: TextStyle(
-                  color: ArsirPalette.primaryText,
+                  color: ArsiranPalette.primaryText,
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                   fontFamily: 'JetBrains Mono',
@@ -118,7 +118,7 @@ class _MissingFontsDialogState extends State<_MissingFontsDialog> {
             Text(
               'Replace missing fonts with an available font:',
               style: TextStyle(
-                color: ArsirPalette.secondaryText,
+                color: ArsiranPalette.secondaryText,
                 fontSize: 12,
                 fontFamily: 'Plus Jakarta Sans',
               ),
@@ -128,23 +128,23 @@ class _MissingFontsDialogState extends State<_MissingFontsDialog> {
               key: const ValueKey('missing-fonts-font-picker'),
               initialValue: _selectedFont,
               isExpanded: true,
-              dropdownColor: ArsirPalette.dialogSurface,
+              dropdownColor: ArsiranPalette.dialogSurface,
               style: TextStyle(
-                color: ArsirPalette.primaryText,
+                color: ArsiranPalette.primaryText,
                 fontSize: 12.5,
                 fontFamily: 'Plus Jakarta Sans',
               ),
               decoration: InputDecoration(
                 isDense: true,
                 filled: true,
-                fillColor: ArsirPalette.adapt(const Color(0x14FFFFFF)),
+                fillColor: ArsiranPalette.adapt(const Color(0x14FFFFFF)),
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 10,
                   vertical: 10,
                 ),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide(color: ArsirPalette.border),
+                  borderSide: BorderSide(color: ArsiranPalette.border),
                 ),
               ),
               items: [
@@ -166,7 +166,7 @@ class _MissingFontsDialogState extends State<_MissingFontsDialog> {
             Text(
               'Rasterize flattens the import into an image; Replace keeps shapes editable and substitutes the chosen font for all missing fonts.',
               style: TextStyle(
-                color: ArsirPalette.mutedText,
+                color: ArsiranPalette.mutedText,
                 fontSize: 10.5,
                 height: 1.35,
                 fontFamily: 'Plus Jakarta Sans',

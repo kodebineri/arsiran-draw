@@ -41,8 +41,8 @@ class GlassSurface extends StatelessWidget {
   LinearGradient _glassGradient(Color fill, {required bool dark}) {
     final opaque = fill.withValues(alpha: 1);
     final a = ((fill.toARGB32() >> 24) & 0xFF) / 255.0;
-    final customAccent = ArsirPalette.hasCustomAccent
-        ? ArsirPalette.accentForTheme(dark: dark, liquid: true)
+    final customAccent = ArsiranPalette.hasCustomAccent
+        ? ArsiranPalette.accentForTheme(dark: dark, liquid: true)
         : null;
     if (dark) {
       final topTint = customAccent == null
@@ -75,10 +75,10 @@ class GlassSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final liquid = ArsirPalette.isLiquid;
-    final dark = ArsirPalette.isDark;
-    final gpuEffects = ArsirVisualEffects.enabled;
-    final rawFill = color ?? ArsirPalette.panel;
+    final liquid = ArsiranPalette.isLiquid;
+    final dark = ArsiranPalette.isDark;
+    final gpuEffects = ArsiranVisualEffects.enabled;
+    final rawFill = color ?? ArsiranPalette.panel;
     final fillAlpha = ((rawFill.toARGB32() >> 24) & 0xFF) / 255.0;
     final fill = liquid && !gpuEffects
         ? rawFill.withValues(
@@ -96,7 +96,7 @@ class GlassSurface extends StatelessWidget {
               ? (dark
                     ? const Color(0x4DC4ECFF)
                     : const Color(0x99FFFFFF))
-              : ArsirPalette.border,
+              : ArsiranPalette.border,
         );
 
     Widget body = DecoratedBox(

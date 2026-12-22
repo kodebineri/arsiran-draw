@@ -3,34 +3,35 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
-import 'package:arsir_draw/core/color_palette.dart';
-import 'package:arsir_draw/core/image_trace.dart';
-import 'package:arsir_draw/core/brush_engine.dart';
-import 'package:arsir_draw/core/eps_import.dart';
-import 'package:arsir_draw/core/file_service.dart';
-import 'package:arsir_draw/core/geometry.dart';
-import 'package:arsir_draw/core/group_mask.dart';
-import 'package:arsir_draw/core/html_export.dart';
-import 'package:arsir_draw/core/import_types.dart';
-import 'package:arsir_draw/core/ids.dart';
-import 'package:arsir_draw/core/path_break_apart.dart';
-import 'package:arsir_draw/core/project_store.dart';
-import 'package:arsir_draw/core/sample_document.dart';
-import 'package:arsir_draw/core/settings_store.dart';
-import 'package:arsir_draw/core/snapping.dart';
-import 'package:arsir_draw/core/svg_export.dart';
-import 'package:arsir_draw/core/svg_import.dart';
-import 'package:arsir_draw/core/text_layout.dart';
-import 'package:arsir_draw/core/toolbar_items.dart';
-import 'package:arsir_draw/core/units.dart';
-import 'package:arsir_draw/models/vector.dart';
-import 'package:arsir_draw/state/studio_controller.dart';
-import 'package:arsir_draw/ui/app_palette.dart';
-import 'package:arsir_draw/ui/privacy_dialog.dart';
-import 'package:arsir_draw/ui/spiral_icon.dart';
-import 'package:arsir_draw/ui/studio_canvas.dart';
-import 'package:arsir_draw/ui/transform_panel.dart';
-import 'package:arsir_draw/ui/studio_screen.dart';
+import 'package:arsiran_draw/core/color_palette.dart';
+import 'package:arsiran_draw/core/image_trace.dart';
+import 'package:arsiran_draw/core/brush_engine.dart';
+import 'package:arsiran_draw/core/eps_import.dart';
+import 'package:arsiran_draw/core/file_service.dart';
+import 'package:arsiran_draw/core/geometry.dart';
+import 'package:arsiran_draw/core/group_mask.dart';
+import 'package:arsiran_draw/core/html_export.dart';
+import 'package:arsiran_draw/core/import_types.dart';
+import 'package:arsiran_draw/core/ids.dart';
+import 'package:arsiran_draw/core/path_break_apart.dart';
+import 'package:arsiran_draw/core/project_store.dart';
+import 'package:arsiran_draw/core/sample_document.dart';
+import 'package:arsiran_draw/core/settings_store.dart';
+import 'package:arsiran_draw/core/snapping.dart';
+import 'package:arsiran_draw/core/svg_export.dart';
+import 'package:arsiran_draw/core/svg_import.dart';
+import 'package:arsiran_draw/core/text_layout.dart';
+import 'package:arsiran_draw/core/toolbar_items.dart';
+import 'package:arsiran_draw/core/units.dart';
+import 'package:arsiran_draw/models/vector.dart';
+import 'package:arsiran_draw/state/studio_controller.dart';
+import 'package:arsiran_draw/ui/app_palette.dart';
+import 'package:arsiran_draw/ui/privacy_dialog.dart';
+import 'package:arsiran_draw/ui/spiral_icon.dart';
+import 'package:arsiran_draw/ui/studio_canvas.dart';
+import 'package:arsiran_draw/ui/trace_image_dialog.dart';
+import 'package:arsiran_draw/ui/transform_panel.dart';
+import 'package:arsiran_draw/ui/studio_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _MemoryProjectStore extends ProjectStore {
@@ -716,7 +717,7 @@ void main() {
     expect(html, contains('<style>'));
     expect(html, contains('--artboard-w: 800px;'));
     expect(html, contains('--artboard-h: 400px;'));
-    expect(html, contains('.arsir-artboard'));
+    expect(html, contains('.arsiran-artboard'));
     expect(html, contains('.k-o-html-rect {'));
     expect(html, contains('fill: #f97316;'));
     expect(html, contains('stroke: #0f172a;'));
@@ -726,7 +727,7 @@ void main() {
     expect(html, contains('font-family:'));
     expect(html, contains('Hello HTML'));
     expect(html, contains('<g class="k-l-'));
-    expect(html, contains('<main class="arsir-artboard"'));
+    expect(html, contains('<main class="arsiran-artboard"'));
     expect(html, isNot(contains('fill="#F97316"')));
   });
 
@@ -1014,7 +1015,7 @@ void main() {
     expect(find.text('Privacy & Network'), findsOneWidget);
     expect(find.byKey(const ValueKey('privacy-local-storage')), findsOneWidget);
     expect(find.byKey(const ValueKey('privacy-network-disclosure')), findsOneWidget);
-    expect(find.textContaining('arsir_projects.json'), findsWidgets);
+    expect(find.textContaining('arsiran_projects.json'), findsWidgets);
     expect(find.textContaining('Iconify'), findsWidgets);
     expect(find.textContaining('Openverse'), findsWidgets);
     expect(find.textContaining('Picsum'), findsWidgets);
@@ -1575,53 +1576,53 @@ binary-private-data''';
 
   test('custom accent recolors legacy accent literals and adapts per theme', () {
     addTearDown(() {
-      ArsirPalette.setThemePreference(AppThemePreference.system);
-      ArsirPalette.setBrightness(Brightness.dark);
-      ArsirPalette.setAccentHex(null);
+      ArsiranPalette.setThemePreference(AppThemePreference.system);
+      ArsiranPalette.setBrightness(Brightness.dark);
+      ArsiranPalette.setAccentHex(null);
     });
-    ArsirPalette.setThemePreference(AppThemePreference.dark);
-    ArsirPalette.setBrightness(Brightness.dark);
-    ArsirPalette.setAccentHex('#F97316');
-    expect(ArsirPalette.hasCustomAccent, isTrue);
+    ArsiranPalette.setThemePreference(AppThemePreference.dark);
+    ArsiranPalette.setBrightness(Brightness.dark);
+    ArsiranPalette.setAccentHex('#F97316');
+    expect(ArsiranPalette.hasCustomAccent, isTrue);
     expect(
-      ArsirPalette.accent.toARGB32(),
+      ArsiranPalette.accent.toARGB32(),
       const Color(0xFFF97316).toARGB32(),
     );
     expect(
-      ArsirPalette.adapt(const Color(0xFF4F7DF3)).toARGB32(),
+      ArsiranPalette.adapt(const Color(0xFF4F7DF3)).toARGB32(),
       const Color(0xFFF97316).toARGB32(),
     );
     expect(
-      ArsirPalette.adapt(const Color(0x334F7DF3)).toARGB32(),
+      ArsiranPalette.adapt(const Color(0x334F7DF3)).toARGB32(),
       const Color(0x33F97316).toARGB32(),
     );
     expect(
-      ArsirPalette.accentSoft.toARGB32(),
+      ArsiranPalette.accentSoft.toARGB32(),
       isNot(const Color(0xFF7DA2FF).toARGB32()),
     );
     expect(
-      ArsirPalette.adapt(const Color(0xFF7DA2FF)).toARGB32(),
-      ArsirPalette.accentSoft.toARGB32(),
+      ArsiranPalette.adapt(const Color(0xFF7DA2FF)).toARGB32(),
+      ArsiranPalette.accentSoft.toARGB32(),
     );
     expect(
-      ArsirPalette.onAccent.toARGB32(),
+      ArsiranPalette.onAccent.toARGB32(),
       const Color(0xFF061425).toARGB32(),
     );
 
-    ArsirPalette.setThemePreference(AppThemePreference.light);
-    ArsirPalette.setBrightness(Brightness.light);
+    ArsiranPalette.setThemePreference(AppThemePreference.light);
+    ArsiranPalette.setBrightness(Brightness.light);
     expect(
-      ArsirPalette.accent.toARGB32(),
+      ArsiranPalette.accent.toARGB32(),
       const Color(0xFFF97316).toARGB32(),
     );
     expect(
-      ArsirPalette.adapt(const Color(0x334F7DF3)).toARGB32(),
+      ArsiranPalette.adapt(const Color(0x334F7DF3)).toARGB32(),
       const Color(0x33F97316).toARGB32(),
     );
 
-    ArsirPalette.setThemePreference(AppThemePreference.liquidDark);
-    ArsirPalette.setBrightness(Brightness.dark);
-    final liquidDarkAccent = ArsirPalette.accent;
+    ArsiranPalette.setThemePreference(AppThemePreference.liquidDark);
+    ArsiranPalette.setBrightness(Brightness.dark);
+    final liquidDarkAccent = ArsiranPalette.accent;
     expect(
       liquidDarkAccent.toARGB32(),
       isNot(const Color(0xFFF97316).toARGB32()),
@@ -1629,51 +1630,51 @@ binary-private-data''';
     expect(liquidDarkAccent.computeLuminance(), greaterThan(0.3));
 
     // The built-in default hex resets to theme-native accent mapping.
-    ArsirPalette.setAccentHex('#4F7DF3');
-    expect(ArsirPalette.hasCustomAccent, isFalse);
+    ArsiranPalette.setAccentHex('#4F7DF3');
+    expect(ArsiranPalette.hasCustomAccent, isFalse);
     expect(
-      ArsirPalette.accent.toARGB32(),
+      ArsiranPalette.accent.toARGB32(),
       const Color(0xFF5CC8FF).toARGB32(),
     );
   });
 
   test('liquid glass palettes use frosted translucent surfaces and accents', () {
     addTearDown(() {
-      ArsirPalette.setThemePreference(AppThemePreference.system);
-      ArsirPalette.setBrightness(Brightness.dark);
+      ArsiranPalette.setThemePreference(AppThemePreference.system);
+      ArsiranPalette.setBrightness(Brightness.dark);
     });
-    ArsirPalette.setThemePreference(AppThemePreference.liquidDark);
-    ArsirPalette.setBrightness(Brightness.dark);
-    final darkPanel = ArsirPalette.adapt(const Color(0xFF191C23));
-    final darkPage = ArsirPalette.adapt(const Color(0xFF111317));
+    ArsiranPalette.setThemePreference(AppThemePreference.liquidDark);
+    ArsiranPalette.setBrightness(Brightness.dark);
+    final darkPanel = ArsiranPalette.adapt(const Color(0xFF191C23));
+    final darkPage = ArsiranPalette.adapt(const Color(0xFF111317));
     expect((darkPanel.toARGB32() >> 24) & 0xFF, lessThan(255));
     expect((darkPage.toARGB32() >> 24) & 0xFF, lessThan(255));
     expect(
-      ArsirPalette.adapt(const Color(0xFF4F7DF3)).toARGB32(),
+      ArsiranPalette.adapt(const Color(0xFF4F7DF3)).toARGB32(),
       isNot(const Color(0xFF4F7DF3).toARGB32()),
     );
-    expect(ArsirPalette.isLiquid, isTrue);
-    expect(ArsirPalette.isDark, isTrue);
-    final darkDialog = ArsirPalette.dialogSurface;
+    expect(ArsiranPalette.isLiquid, isTrue);
+    expect(ArsiranPalette.isDark, isTrue);
+    final darkDialog = ArsiranPalette.dialogSurface;
     expect((darkDialog.toARGB32() >> 24) & 0xFF, greaterThanOrEqualTo(0xF0));
-    expect(ArsirPalette.onAccent, const Color(0xFF061425));
+    expect(ArsiranPalette.onAccent, const Color(0xFF061425));
 
-    ArsirPalette.setThemePreference(AppThemePreference.liquidLight);
-    ArsirPalette.setBrightness(Brightness.light);
-    final lightPanel = ArsirPalette.adapt(const Color(0xFF191C23));
-    final lightPage = ArsirPalette.adapt(const Color(0xFF111317));
+    ArsiranPalette.setThemePreference(AppThemePreference.liquidLight);
+    ArsiranPalette.setBrightness(Brightness.light);
+    final lightPanel = ArsiranPalette.adapt(const Color(0xFF191C23));
+    final lightPage = ArsiranPalette.adapt(const Color(0xFF111317));
     expect((lightPanel.toARGB32() >> 24) & 0xFF, lessThan(255));
     expect((lightPage.toARGB32() >> 24) & 0xFF, lessThan(255));
     // Light glass panes must stay translucent enough to pick up aurora color.
     expect((lightPanel.toARGB32() >> 24) & 0xFF, lessThanOrEqualTo(0xB0));
     expect((lightPage.toARGB32() >> 24) & 0xFF, lessThanOrEqualTo(0x30));
-    final lightFloating = ArsirPalette.adapt(const Color(0xF2191C23));
+    final lightFloating = ArsiranPalette.adapt(const Color(0xF2191C23));
     expect((lightFloating.toARGB32() >> 24) & 0xFF, lessThanOrEqualTo(0xC0));
-    final lightDialog = ArsirPalette.dialogSurface;
+    final lightDialog = ArsiranPalette.dialogSurface;
     expect((lightDialog.toARGB32() >> 24) & 0xFF, greaterThanOrEqualTo(0xF0));
-    expect(ArsirPalette.onAccent, const Color(0xFFFFFFFF));
-    expect(ArsirPalette.isLiquid, isTrue);
-    expect(ArsirPalette.isDark, isFalse);
+    expect(ArsiranPalette.onAccent, const Color(0xFFFFFFFF));
+    expect(ArsiranPalette.isLiquid, isTrue);
+    expect(ArsiranPalette.isDark, isFalse);
   });
 
   test('image tracer converts a black square on white into vector paths', () {
@@ -1755,6 +1756,105 @@ binary-private-data''';
       isNotEmpty,
     );
     expect(controller.toast, contains('Traced image'));
+  });
+
+  testWidgets('trace image dialog shows and updates a live preview',
+      (tester) async {
+    final source = img.Image(width: 32, height: 32);
+    img.fill(source, color: img.ColorRgb8(255, 255, 255));
+    for (var y = 8; y < 24; y++) {
+      for (var x = 8; x < 24; x++) {
+        source.setPixelRgb(x, y, 220, 40, 40);
+      }
+    }
+    final png = Uint8List.fromList(img.encodePng(source));
+    final image = ImageObject(
+      id: 'preview-image',
+      name: 'Preview Image',
+      layerId: 'layer',
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(fillEnabled: false, strokeEnabled: false),
+      src: 'data:image/png;base64,${base64Encode(png)}',
+      naturalWidth: 32,
+      naturalHeight: 32,
+      x: 0,
+      y: 0,
+      width: 320,
+      height: 320,
+      fitMode: ImageFitMode.fill,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () {
+                  showTraceImageDialog(context, image: image);
+                },
+                child: const Text('Open Trace'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open Trace'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    Future<void> waitForPreview() async {
+      for (var i = 0; i < 80; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
+        if (find.byKey(const ValueKey('trace-preview-loading')).evaluate().isEmpty &&
+            find.byKey(const ValueKey('trace-preview-count')).evaluate().isNotEmpty) {
+          return;
+        }
+      }
+      fail('Trace preview did not finish loading');
+    }
+
+    await waitForPreview();
+    expect(find.text('Live Preview'), findsOneWidget);
+    expect(find.byKey(const ValueKey('trace-preview-original')), findsOneWidget);
+    expect(find.byKey(const ValueKey('trace-preview-vector')), findsOneWidget);
+    final beforePainter = tester
+        .widget<CustomPaint>(
+          find.byKey(const ValueKey('trace-preview-canvas')),
+        )
+        .painter;
+    final beforeCount = tester
+        .widget<Text>(find.byKey(const ValueKey('trace-preview-count')))
+        .data;
+    expect(beforeCount, isNot('1 vector path'));
+
+    final colorsSlider = tester.widget<Slider>(
+      find.byKey(const ValueKey('trace-colors')),
+    );
+    colorsSlider.onChanged!(1);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    await waitForPreview();
+    final afterCount = tester
+        .widget<Text>(find.byKey(const ValueKey('trace-preview-count')))
+        .data;
+    expect(afterCount, '1 vector path');
+    final afterPainter = tester
+        .widget<CustomPaint>(
+          find.byKey(const ValueKey('trace-preview-canvas')),
+        )
+        .painter;
+    expect(identical(beforePainter, afterPainter), isFalse);
+
+    await tester.tap(find.byKey(const ValueKey('trace-close')));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
   });
 
   testWidgets('custom image fill round-trips, renders, and exports to SVG',
@@ -2123,7 +2223,7 @@ binary-private-data''';
       textMode: TextMode.point,
       x: 220,
       y: 180,
-      content: 'Hello Arsir',
+      content: 'Hello Arsiran',
       fillColor: '#111827',
       fillOpacity: 1,
       opacity: 1,
@@ -2174,7 +2274,7 @@ binary-private-data''';
 
     final svg = serializeDocumentToSvg(controller.doc);
     expect(svg, contains('<textPath href="#textfollow_path-text"'));
-    expect(svg, contains('Hello Arsir'));
+    expect(svg, contains('Hello Arsiran'));
 
     await tester.pump();
     expect(tester.takeException(), isNull);
@@ -2417,7 +2517,7 @@ binary-private-data''';
       textMode: TextMode.point,
       x: 120,
       y: 120,
-      content: 'Arsir',
+      content: 'Arsiran',
       fillColor: '#111827',
       fillOpacity: 1,
       opacity: 1,

@@ -12,7 +12,7 @@ class ProjectStore {
   Future<File?> _storageFile() async {
     try {
       final dir = await getApplicationDocumentsDirectory();
-      return File(p.join(dir.path, 'arsir_projects.json'));
+      return File(p.join(dir.path, 'arsiran_projects.json'));
     } catch (_) {
       return null;
     }

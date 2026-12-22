@@ -55,8 +55,8 @@ class LiquidGlassBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final gpuEffects = ArsirVisualEffects.enabled;
-    final customAccent = ArsirPalette.customAccent;
+    final gpuEffects = ArsiranVisualEffects.enabled;
+    final customAccent = ArsiranPalette.customAccent;
     final baseColors = customAccent == null
         ? (dark
               ? const [

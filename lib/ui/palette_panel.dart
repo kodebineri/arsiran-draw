@@ -11,10 +11,10 @@ import '../models/vector.dart';
 import '../state/studio_controller.dart';
 import 'rename_dialog.dart';
 
-Color get _accent => ArsirPalette.adapt(Color(0xFF4F7DF3));
-Color get _accentSoft => ArsirPalette.adapt(Color(0xFF7DA2FF));
-Color get _muted => ArsirPalette.adapt(Color(0xFF94A3B8));
-Color get _slate300 => ArsirPalette.adapt(Color(0xFFCBD5E1));
+Color get _accent => ArsiranPalette.adapt(Color(0xFF4F7DF3));
+Color get _accentSoft => ArsiranPalette.adapt(Color(0xFF7DA2FF));
+Color get _muted => ArsiranPalette.adapt(Color(0xFF94A3B8));
+Color get _slate300 => ArsiranPalette.adapt(Color(0xFFCBD5E1));
 List<PalettePreset> _creatorPresets = [
   PalettePreset.custom,
   PalettePreset.analogous,
@@ -135,7 +135,7 @@ class PaletteManagerPanel extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
-                      color: ArsirPalette.white,
+                      color: ArsiranPalette.white,
                       fontFamily: 'Plus Jakarta Sans',
                     ),
                   ),
@@ -167,9 +167,9 @@ class PaletteManagerPanel extends StatelessWidget {
             key: ValueKey('palette-empty-state'),
             padding: EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: ArsirPalette.adapt(Color(0x40000000)),
+              color: ArsiranPalette.adapt(Color(0x40000000)),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: ArsirPalette.adapt(Color(0x14FFFFFF))),
+              border: Border.all(color: ArsiranPalette.adapt(Color(0x14FFFFFF))),
             ),
             child: Column(
               children: [
@@ -248,9 +248,9 @@ class _PaletteCard extends StatelessWidget {
     return Container(
       padding: EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: ArsirPalette.adapt(Color(0x40000000)),
+        color: ArsiranPalette.adapt(Color(0x40000000)),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: ArsirPalette.adapt(Color(0x14FFFFFF))),
+        border: Border.all(color: ArsiranPalette.adapt(Color(0x14FFFFFF))),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -263,7 +263,7 @@ class _PaletteCard extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: parseColor(palette.baseColor),
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: ArsirPalette.adapt(Color(0x33FFFFFF))),
+                  border: Border.all(color: ArsiranPalette.adapt(Color(0x33FFFFFF))),
                 ),
               ),
               SizedBox(width: 9),
@@ -337,7 +337,7 @@ class _PaletteCard extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: parseColor(hex),
                         borderRadius: BorderRadius.circular(7),
-                        border: Border.all(color: ArsirPalette.adapt(Color(0x33FFFFFF))),
+                        border: Border.all(color: ArsiranPalette.adapt(Color(0x33FFFFFF))),
                       ),
                     ),
                   ),
@@ -385,13 +385,13 @@ class _PaletteIconButton extends StatelessWidget {
           height: 28,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: danger ? ArsirPalette.adapt(Color(0x26F43F5E)) : ArsirPalette.adapt(Color(0x14FFFFFF)),
+            color: danger ? ArsiranPalette.adapt(Color(0x26F43F5E)) : ArsiranPalette.adapt(Color(0x14FFFFFF)),
             borderRadius: BorderRadius.circular(7),
           ),
           child: Icon(
             icon,
             size: 13,
-            color: danger ? ArsirPalette.adapt(Color(0xFFFDA4AF)) : _slate300,
+            color: danger ? ArsiranPalette.adapt(Color(0xFFFDA4AF)) : _slate300,
           ),
         ),
       ),
@@ -422,9 +422,9 @@ class _PaletteActionButton extends StatelessWidget {
     final foreground = disabled
         ? _muted.withValues(alpha: 0.5)
         : emphasized
-            ? ArsirPalette.onAccent
+            ? ArsiranPalette.onAccent
             : danger
-                ? ArsirPalette.adapt(Color(0xFFFDA4AF))
+                ? ArsiranPalette.adapt(Color(0xFFFDA4AF))
                 : _slate300;
     return Opacity(
       opacity: disabled ? 0.5 : 1,
@@ -438,8 +438,8 @@ class _PaletteActionButton extends StatelessWidget {
             color: emphasized
                 ? _accent
                 : danger
-                    ? ArsirPalette.adapt(Color(0x26F43F5E))
-                    : ArsirPalette.adapt(Color(0x14FFFFFF)),
+                    ? ArsiranPalette.adapt(Color(0x26F43F5E))
+                    : ArsiranPalette.adapt(Color(0x14FFFFFF)),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Row(
@@ -571,16 +571,16 @@ class _PaletteEditorDialogState extends State<_PaletteEditorDialog> {
     final colors = _colors;
     final isCustom = _preset == PalettePreset.custom;
     return AlertDialog(
-      backgroundColor: ArsirPalette.dialogSurface,
+      backgroundColor: ArsiranPalette.dialogSurface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: ArsirPalette.adapt(Color(0x1FFFFFFF))),
+        side: BorderSide(color: ArsiranPalette.adapt(Color(0x1FFFFFFF))),
       ),
       title: Text(
         widget.initial == null ? 'New Palette' : 'Edit Palette',
         style: TextStyle(
-          color: ArsirPalette.white,
+          color: ArsiranPalette.white,
           fontSize: 16,
           fontWeight: FontWeight.w600,
           fontFamily: 'Plus Jakarta Sans',
@@ -607,20 +607,20 @@ class _PaletteEditorDialogState extends State<_PaletteEditorDialog> {
                 key: ValueKey('palette-name-field'),
                 controller: _nameController,
                 style: TextStyle(
-                  color: ArsirPalette.white,
+                  color: ArsiranPalette.white,
                   fontSize: 13,
                   fontFamily: 'Plus Jakarta Sans',
                 ),
                 decoration: InputDecoration(
                   filled: true,
-                  fillColor: ArsirPalette.adapt(Color(0x4D000000)),
+                  fillColor: ArsiranPalette.adapt(Color(0x4D000000)),
                   contentPadding: EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 11,
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(color: ArsirPalette.adapt(Color(0x1FFFFFFF))),
+                    borderSide: BorderSide(color: ArsiranPalette.adapt(Color(0x1FFFFFFF))),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
@@ -655,13 +655,13 @@ class _PaletteEditorDialogState extends State<_PaletteEditorDialog> {
                         ),
                         decoration: BoxDecoration(
                           color: _preset == preset
-                              ? ArsirPalette.adapt(Color(0x334F7DF3))
-                              : ArsirPalette.adapt(Color(0x14FFFFFF)),
+                              ? ArsiranPalette.adapt(Color(0x334F7DF3))
+                              : ArsiranPalette.adapt(Color(0x14FFFFFF)),
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
                             color: _preset == preset
                                 ? _accentSoft
-                                : ArsirPalette.adapt(Color(0x1FFFFFFF)),
+                                : ArsiranPalette.adapt(Color(0x1FFFFFFF)),
                           ),
                         ),
                         child: Text(
@@ -671,7 +671,7 @@ class _PaletteEditorDialogState extends State<_PaletteEditorDialog> {
                             fontWeight: _preset == preset
                                 ? FontWeight.w600
                                 : FontWeight.w500,
-                            color: _preset == preset ? ArsirPalette.white : _slate300,
+                            color: _preset == preset ? ArsiranPalette.white : _slate300,
                             fontFamily: 'Plus Jakarta Sans',
                           ),
                         ),
@@ -770,8 +770,8 @@ class _PaletteEditorDialogState extends State<_PaletteEditorDialog> {
                     _baseHsv.saturation,
                     1,
                   ).toColor(),
-                  inactiveTrackColor: ArsirPalette.adapt(Color(0x40000000)),
-                  thumbColor: ArsirPalette.white,
+                  inactiveTrackColor: ArsiranPalette.adapt(Color(0x40000000)),
+                  thumbColor: ArsiranPalette.white,
                   thumbShape: RoundSliderThumbShape(enabledThumbRadius: 7),
                   overlayShape: RoundSliderOverlayShape(overlayRadius: 14),
                 ),
@@ -833,7 +833,7 @@ class _PaletteEditorDialogState extends State<_PaletteEditorDialog> {
                         decoration: BoxDecoration(
                           color: parseColor(hex),
                           borderRadius: BorderRadius.circular(7),
-                          border: Border.all(color: ArsirPalette.adapt(Color(0x33FFFFFF))),
+                          border: Border.all(color: ArsiranPalette.adapt(Color(0x33FFFFFF))),
                         ),
                       ),
                   ],
@@ -883,7 +883,7 @@ class _PaletteEditorDialogState extends State<_PaletteEditorDialog> {
           onPressed: _save,
           style: FilledButton.styleFrom(
             backgroundColor: _accent,
-            foregroundColor: ArsirPalette.onAccent,
+            foregroundColor: ArsiranPalette.onAccent,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
@@ -913,9 +913,9 @@ class _CustomPaletteColorChip extends StatelessWidget {
       height: 30,
       padding: EdgeInsets.only(left: 5, right: 3),
       decoration: BoxDecoration(
-        color: ArsirPalette.adapt(Color(0x40000000)),
+        color: ArsiranPalette.adapt(Color(0x40000000)),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: ArsirPalette.adapt(Color(0x1FFFFFFF))),
+        border: Border.all(color: ArsiranPalette.adapt(Color(0x1FFFFFFF))),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -929,7 +929,7 @@ class _CustomPaletteColorChip extends StatelessWidget {
               decoration: BoxDecoration(
                 color: parseColor(hex),
                 borderRadius: BorderRadius.circular(5),
-                border: Border.all(color: ArsirPalette.adapt(Color(0x33FFFFFF))),
+                border: Border.all(color: ArsiranPalette.adapt(Color(0x33FFFFFF))),
               ),
             ),
           ),
@@ -982,13 +982,13 @@ class _PaletteWheelPainter extends CustomPainter {
       Paint()
         ..shader = SweepGradient(
           colors: [
-            ArsirPalette.adapt(Color(0xFFFF0000)),
-            ArsirPalette.adapt(Color(0xFFFFFF00)),
-            ArsirPalette.adapt(Color(0xFF00FF00)),
-            ArsirPalette.adapt(Color(0xFF00FFFF)),
-            ArsirPalette.adapt(Color(0xFF0000FF)),
-            ArsirPalette.adapt(Color(0xFFFF00FF)),
-            ArsirPalette.adapt(Color(0xFFFF0000)),
+            ArsiranPalette.adapt(Color(0xFFFF0000)),
+            ArsiranPalette.adapt(Color(0xFFFFFF00)),
+            ArsiranPalette.adapt(Color(0xFF00FF00)),
+            ArsiranPalette.adapt(Color(0xFF00FFFF)),
+            ArsiranPalette.adapt(Color(0xFF0000FF)),
+            ArsiranPalette.adapt(Color(0xFFFF00FF)),
+            ArsiranPalette.adapt(Color(0xFFFF0000)),
           ],
           stops: [0.0, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6, 1.0],
         ).createShader(rect),
@@ -1015,7 +1015,7 @@ class _PaletteWheelPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2
-        ..color = ArsirPalette.adapt(Color(0x33FFFFFF)),
+        ..color = ArsiranPalette.adapt(Color(0x33FFFFFF)),
     );
 
     // Map markers by their hue/saturation position on the wheel. Shades and
@@ -1044,7 +1044,7 @@ class _PaletteWheelPainter extends CustomPainter {
         canvas.drawCircle(
           group.pos,
           8.5,
-          Paint()..color = ArsirPalette.adapt(Color(0x80000000)),
+          Paint()..color = ArsiranPalette.adapt(Color(0x80000000)),
         );
         canvas.drawCircle(group.pos, 7.5, Paint()..color = Colors.white);
         canvas.drawCircle(group.pos, 5.8, Paint()..color = color);
@@ -1058,7 +1058,7 @@ class _PaletteWheelPainter extends CustomPainter {
             Paint()
               ..style = PaintingStyle.stroke
               ..strokeWidth = 4.2
-              ..color = ArsirPalette.adapt(Color(0x80000000)),
+              ..color = ArsiranPalette.adapt(Color(0x80000000)),
           );
           canvas.drawCircle(
             group.pos,

@@ -32,7 +32,7 @@ class _BreakAnalysis {
 }
 
 final Expando<_BreakAnalysis> _analysisCache =
-    Expando<_BreakAnalysis>('arsir.pathBreakApart');
+    Expando<_BreakAnalysis>('arsiran.pathBreakApart');
 
 _BreakContour? _buildBreakContour(List<AnchorNode> nodes, bool closed) {
   if (nodes.isEmpty) return null;

@@ -347,7 +347,7 @@ List<dynamic> _tokenizePs(String source, {int maxTokens = 300000}) {
   return tokens;
 }
 
-/// Parses common EPS/PostScript drawing operators into editable Arsir
+/// Parses common EPS/PostScript drawing operators into editable Arsiran
 /// objects. Supports a practical subset: paths, fills/strokes, colors, line
 /// styles, transforms, save/restore, and simple text/font operators.
 VectorImportResult epsToImportVector(

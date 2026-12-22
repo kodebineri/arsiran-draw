@@ -509,7 +509,7 @@ body {
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   overflow: auto;
 }
-.arsir-artboard {
+.arsiran-artboard {
   position: relative;
   flex: 0 0 auto;
   width: var(--artboard-w);
@@ -522,23 +522,23 @@ body {
     0 26px 70px rgba(0, 0, 0, 0.55),
     0 2px 0 rgba(255, 255, 255, 0.06) inset;
 }
-.arsir-artboard.is-transparent {
+.arsiran-artboard.is-transparent {
   background-color: transparent;
   background-image:
     repeating-conic-gradient(#1E222A 0% 25%, #272C36 0% 50%);
   background-size: 24px 24px;
   background-position: 0 0;
 }
-.arsir-artboard svg {
+.arsiran-artboard svg {
   display: block;
   width: 100%;
   height: 100%;
   overflow: visible;
 }
-.arsir-artboard text { text-rendering: geometricPrecision; }
+.arsiran-artboard text { text-rendering: geometricPrecision; }
 @media (max-width: 720px) {
   body { padding: 12px; align-items: flex-start; }
-  .arsir-artboard { max-width: 100%; }
+  .arsiran-artboard { max-width: 100%; }
 }
 ''';
 
@@ -556,7 +556,7 @@ body {
     ..writeln('</head>')
     ..writeln('<body>')
     ..writeln(
-      '  <main class="arsir-artboard$checkerClass" role="img" '
+      '  <main class="arsiran-artboard$checkerClass" role="img" '
       'aria-label="${escapeXml(doc.name)}">',
     )
     ..writeln(
