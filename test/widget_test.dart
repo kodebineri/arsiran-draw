@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:arsiran_draw/core/billing_service.dart';
+import 'package:arsiran_draw/pro/core/billing_service.dart';
 import 'package:arsiran_draw/core/boolean_ops.dart';
 import 'package:arsiran_draw/core/drag_drop_service.dart';
 import 'package:arsiran_draw/core/file_service.dart';
@@ -13,7 +13,7 @@ import 'package:arsiran_draw/core/open_with_service.dart';
 import 'package:arsiran_draw/core/geometry.dart';
 import 'package:arsiran_draw/core/project_store.dart';
 import 'package:arsiran_draw/core/renderer.dart';
-import 'package:arsiran_draw/core/revenuecat_config.dart';
+import 'package:arsiran_draw/pro/core/revenuecat_config.dart';
 import 'package:arsiran_draw/core/settings_store.dart';
 import 'package:arsiran_draw/core/sample_document.dart';
 import 'package:arsiran_draw/core/text_layout.dart';
@@ -32,7 +32,7 @@ import 'package:arsiran_draw/ui/glass_surface.dart';
 import 'package:arsiran_draw/ui/liquid_glass_background.dart';
 import 'package:arsiran_draw/ui/visual_effects.dart';
 import 'package:arsiran_draw/ui/inspector_panel.dart' show showColorPickerDialog;
-import 'package:arsiran_draw/ui/pro_upgrade_sheet.dart';
+import 'package:arsiran_draw/pro/ui/pro_upgrade_sheet.dart';
 import 'package:arsiran_draw/ui/slider_batch_scope.dart';
 import 'package:arsiran_draw/ui/studio_canvas.dart';
 import 'package:arsiran_draw/ui/studio_screen.dart';
@@ -177,6 +177,7 @@ class _FakeBillingService extends BillingService {
   int restoreCalls = 0;
   int paywallCalls = 0;
   int customerCenterCalls = 0;
+  final List<String> flowCalls = [];
 
   BillingActionResult purchaseResult = const BillingActionResult(
     BillingActionStatus.success,
@@ -239,6 +240,15 @@ class _FakeBillingService extends BillingService {
   Future<BillingActionResult> presentCustomerCenter() async {
     customerCenterCalls++;
     return customerCenterResult;
+  }
+
+  @override
+  Future<BillingActionResult> presentFlowCheckpoint(String checkpointId) async {
+    flowCalls.add(checkpointId);
+    return const BillingActionResult(
+      BillingActionStatus.success,
+      message: 'Opening RevenueCat Flow.',
+    );
   }
 }
 
@@ -4963,6 +4973,65 @@ void main() {
     await tester.tap(close);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('pro-upgrade-sheet')), findsNothing);
+  });
+
+  testWidgets('debug Pro sheet presents a RevenueCat Flow by checkpoint id', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final fake = _FakeBillingService(
+      offer: const BrushBundleOffer(
+        productIdentifier: 'lifetime',
+        title: 'Lifetime',
+        priceString: '\$9.99',
+      ),
+    );
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      billingService: fake,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                key: const ValueKey('open-pro-sheet-flow'),
+                onPressed: () {
+                  showProUpgradeSheet(context, controller);
+                },
+                child: const Text('Open Pro'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('open-pro-sheet-flow')));
+    await tester.pumpAndSettle();
+    final testFlowButton = find.byKey(
+      const ValueKey('pro-sheet-test-flow'),
+    );
+    expect(testFlowButton, findsOneWidget);
+    await tester.ensureVisible(testFlowButton);
+    await tester.pumpAndSettle();
+    await tester.tap(testFlowButton);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(fake.flowCalls, ['unlock_pro_tool']);
+    expect(
+      find.byKey(const ValueKey('pro-upgrade-sheet')),
+      findsNothing,
+    );
+    await tester.pump(const Duration(seconds: 2));
   });
 
   test('billing is unavailable on unsupported platforms and defaults safely', () async {

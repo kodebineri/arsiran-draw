@@ -6,12 +6,12 @@ import 'dart:ui' show Offset, Size;
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 
-import '../core/billing_service.dart';
+import '../pro/core/billing_service.dart';
 import '../core/boolean_ops.dart';
-import '../core/brush_presets.dart';
+import '../pro/core/brush_presets.dart';
 import '../core/connector.dart';
 import '../core/eps_import.dart';
-import '../core/export_options.dart';
+import '../pro/core/export_options.dart';
 import '../core/file_service.dart';
 import '../core/font_manager.dart';
 import '../core/free_assets.dart';
@@ -22,8 +22,8 @@ import '../core/import_types.dart';
 import '../core/image_trace.dart';
 import '../core/object_trace.dart';
 import '../core/path_break_apart.dart';
-import '../core/pattern_fills.dart';
-import '../core/pro_assets.dart';
+import '../pro/core/pattern_fills.dart';
+import '../pro/core/pro_assets.dart';
 import '../core/project_store.dart';
 import '../core/renderer.dart' show cloneGradient;
 import '../core/sample_document.dart';
@@ -498,6 +498,14 @@ class StudioController extends ChangeNotifier {
 
   Future<BillingActionResult> openBrushBundleCustomerCenter() =>
       _runBillingAction(_billing.presentCustomerCenter);
+
+  /// Presents a RevenueCat Flow by checkpoint identifier. Used by the
+  /// debug-only Flow test action; pass settlement is handled by the billing
+  /// service's customer-info listener.
+  Future<BillingActionResult> presentRevenueCatFlow(String checkpointId) =>
+      _runBillingAction(
+        () => _billing.presentFlowCheckpoint(checkpointId),
+      );
 
   /// Returns true when the Arsiran Pro entitlement is active. When locked,
   /// presents the branded Pro sheet and reports the resulting access state.

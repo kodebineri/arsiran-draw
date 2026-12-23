@@ -3,10 +3,10 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_palette.dart';
 
-import '../core/export_options.dart';
-import '../core/pro_assets.dart';
-import '../core/pro_license.dart';
-import '../core/pro_templates.dart';
+import '../pro/core/export_options.dart';
+import '../pro/core/pro_assets.dart';
+import '../pro/core/pro_license.dart';
+import '../pro/core/pro_templates.dart';
 import '../core/project_store.dart';
 import '../core/renderer.dart';
 import '../core/settings_store.dart';
@@ -18,7 +18,7 @@ import 'artboard_limit_dialog.dart';
 import 'brand_mark.dart';
 import 'glass_surface.dart';
 import 'inspector_panel.dart' show showColorPickerDialog;
-import 'pro_license_dialog.dart';
+import '../pro/ui/pro_license_dialog.dart';
 import 'rename_dialog.dart';
 import 'settings_page.dart';
 

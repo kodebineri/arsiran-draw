@@ -12,9 +12,9 @@ import 'glass_surface.dart';
 import 'inspector_panel.dart' show showColorPickerDialog;
 import 'liquid_glass_background.dart';
 import 'privacy_dialog.dart';
-import 'pro_license_dialog.dart';
-import 'pro_terms_dialog.dart';
-import 'pro_upgrade_sheet.dart';
+import '../pro/ui/pro_license_dialog.dart';
+import '../pro/ui/pro_terms_dialog.dart';
+import '../pro/ui/pro_upgrade_sheet.dart';
 import 'spiral_icon.dart';
 
 const List<(String key, String label, String hex)> _accentPresets = [

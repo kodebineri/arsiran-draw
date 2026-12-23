@@ -36,3 +36,7 @@ ios/Runner/GeneratedPluginRegistrant.*
 # Misc
 coverage/
 *.log
+
+# Private Pro overlay (see tool/setup_pro.ps1 / tool/setup_pro.sh)
+/lib/pro/
+/test/pro/

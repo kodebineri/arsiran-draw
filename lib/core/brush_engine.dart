@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import '../models/vector.dart';
-import 'brush_presets.dart';
+import '../pro/core/brush_presets.dart';
 import 'geometry.dart';
 import 'ids.dart';
 

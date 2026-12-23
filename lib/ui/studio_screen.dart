@@ -22,7 +22,7 @@ import 'glass_surface.dart';
 import 'image_fill_controls.dart';
 import 'inspector_panel.dart';
 import 'missing_fonts_dialog.dart';
-import 'pattern_fill_controls.dart';
+import '../pro/ui/pattern_fill_controls.dart';
 import 'page_controls.dart';
 import 'rename_dialog.dart';
 import 'settings_page.dart';

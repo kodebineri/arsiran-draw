@@ -14,6 +14,28 @@ Tablet-first vector illustration studio built with Flutter for Android tablets a
 - Layers, groups, boolean operations, clipping masks, gradients, stroke controls, and blend modes
 - Undo/redo history and automatic local project persistence
 
+## Private Pro overlay
+
+Pro modules (Pro brush presets, pattern fills, Pro templates/packs, Pro upgrade sheet and licensing/terms dialogs, RevenueCat billing, Pro export/print prepress, and Pro tests) live in a separate private repository checked out as a sibling folder:
+
+```text
+../arsiran-draw-pro
+```
+
+After cloning both repositories, link the private Pro overlay into this repo once:
+
+```powershell
+# Windows (PowerShell)
+pwsh -File tool/setup_pro.ps1
+```
+
+```bash
+# macOS / Linux
+bash tool/setup_pro.sh
+```
+
+This links `../arsiran-draw-pro/lib` to `lib/pro` (gitignored) and copies `../arsiran-draw-pro/test/*.dart` into `test/pro` (gitignored, plain directory so `flutter test` discovers them). Build and test the app from this repository with the overlay in place. Use `../pro/...` for relative imports from `lib/` files and `package:arsiran_draw/pro/...` in tests. Re-run the setup script after pulling new private Pro tests (the `lib/pro` link stays live automatically).
+
 ## Run
 
 ```bash

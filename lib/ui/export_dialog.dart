@@ -2,8 +2,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'app_palette.dart';
 
-import '../core/export_options.dart';
-import '../core/print_export.dart';
+import '../pro/core/export_options.dart';
+import '../pro/core/print_export.dart';
 import '../core/units.dart';
 import '../models/vector.dart';
 import '../state/studio_controller.dart';
