@@ -68,6 +68,15 @@ flutter analyze
 flutter test
 ```
 
+## Legal
+
+- [Privacy & Network Policy](PRIVACY.md)
+- [Arsiran Pro Terms of Service](PRO_TERMS_OF_SERVICE.md)
+- [Pro Asset License](PRO_ASSET_LICENSE.md)
+- [App license](LICENSE)
+
+Public GitHub copies for store listings: [Privacy](https://github.com/kodebineri/arsiran-draw/blob/main/PRIVACY.md) · [Pro Terms of Service](https://github.com/kodebineri/arsiran-draw/blob/main/PRO_TERMS_OF_SERVICE.md) · [Pro Asset License](https://github.com/kodebineri/arsiran-draw/blob/main/PRO_ASSET_LICENSE.md)
+
 ## Project structure
 
 - `lib/models/vector.dart` - document, layer, object, style, and tool models with `.arsiran.json` serialization

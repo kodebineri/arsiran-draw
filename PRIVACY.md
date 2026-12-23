@@ -27,6 +27,10 @@ Free images and vectors whose licenses require credit (for example CC BY) automa
 
 Title, creator, license, license URL, and source URL are saved in the project file under `attributions`, including for assets where credit is optional (such as CC0 or Unsplash). Full source and license metadata is included in JSON export; framed credit captions remain visible in exported artwork. Check each asset license before publishing your artwork.
 
+## Pro terms and asset license
+
+Arsiran Pro purchases are governed by the [Pro Terms of Service](PRO_TERMS_OF_SERVICE.md), and Pro-only templates, vector packs, pattern fills, and color palettes by the [Pro Asset License](PRO_ASSET_LICENSE.md). Both are available in the public repository and linked in the [README](README.md#legal).
+
 ## In-app policy
 
 The same policy is available in the app under **Privacy & Network** on the welcome and studio screens, the Free Assets dialog, and the Font Library dialog.
