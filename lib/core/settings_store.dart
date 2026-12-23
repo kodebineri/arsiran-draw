@@ -5,7 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../models/vector.dart';
-import '../pro/core/export_options.dart';
+import '../pro_bridge/pro_api.dart';
 import 'sanitize.dart';
 import 'toolbar_items.dart';
 

@@ -10,7 +10,7 @@ import 'connector.dart';
 import 'geometry.dart';
 import 'group_mask.dart';
 import 'ids.dart';
-import '../pro/core/pattern_fills.dart';
+import '../pro_bridge/pro_api.dart';
 import 'perspective.dart';
 import 'text_layout.dart';
 

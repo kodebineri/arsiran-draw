@@ -7,7 +7,7 @@ import 'app_palette.dart';
 
 import '../core/boolean_ops.dart';
 import '../core/brush_engine.dart';
-import '../pro/core/brush_presets.dart';
+import '../pro_bridge/pro_api.dart';
 import '../core/font_manager.dart';
 import '../core/group_mask.dart';
 import '../core/renderer.dart' show resolvedGradient, parseColor;
@@ -16,12 +16,10 @@ import '../core/units.dart';
 import '../models/vector.dart';
 import '../state/studio_controller.dart';
 import 'boolean_icon.dart';
-import '../pro/ui/brush_preview.dart';
 import 'font_catalog_dialog.dart';
 import 'image_fill_controls.dart';
 import 'glass_surface.dart';
 import 'palette_panel.dart';
-import '../pro/ui/pattern_fill_controls.dart';
 import 'rename_dialog.dart';
 import 'slider_batch_scope.dart';
 import 'spiral_icon.dart';
@@ -952,13 +950,14 @@ class _InspectorPanelState extends State<InspectorPanel> {
                           clearGradient: true,
                         ),
                       ),
-                      (
-                        'Pattern',
-                        fillType == FillType.pattern,
-                        () {
-                          c.selectPatternFill(c.activeStyle.fillPatternId);
-                        },
-                      ),
+                      if (vectorPatternPresets.isNotEmpty)
+                        (
+                          'Pattern',
+                          fillType == FillType.pattern,
+                          () {
+                            c.selectPatternFill(c.activeStyle.fillPatternId);
+                          },
+                        ),
                     ],
                   ),
                   SizedBox(height: 12),
@@ -2218,6 +2217,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 ),
             ],
           ),
+          if (proBrushPresets.isNotEmpty) ...[
           SizedBox(height: 12),
           Row(
             children: [
@@ -2289,6 +2289,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               );
             },
           ),
+          ],
           SizedBox(height: 10),
           Row(
             children: [

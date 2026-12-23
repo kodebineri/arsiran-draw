@@ -15,7 +15,7 @@ import 'state/studio_controller.dart';
 import 'ui/app_palette.dart';
 import 'ui/liquid_glass_background.dart';
 import 'ui/missing_fonts_dialog.dart';
-import 'pro/ui/pro_upgrade_sheet.dart';
+import 'pro_bridge/pro_api.dart';
 import 'ui/splash_screen.dart';
 import 'ui/studio_screen.dart';
 import 'ui/visual_effects.dart';

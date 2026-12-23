@@ -2,8 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'app_palette.dart';
 
-import '../pro/core/export_options.dart';
-import '../pro/core/print_export.dart';
+import '../pro_bridge/pro_api.dart';
 import '../core/units.dart';
 import '../models/vector.dart';
 import '../state/studio_controller.dart';
@@ -638,39 +637,45 @@ class _ExportDialogState extends State<_ExportDialog> {
                       ),
                     ),
                   ),
-                SizedBox(height: 10),
-                _outputSizeSection(),
-                if (_format == ExportFormat.pdf ||
-                    _format == ExportFormat.png ||
-                    _format == ExportFormat.jpg)
-                  Padding(
-                    padding: EdgeInsets.only(top: 6),
-                    child: Text(
-                      'Output dimensions are capped at 8192 px on each side.',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        color: ArsiranPalette.adapt(Color(0xFF64748B)),
-                        fontFamily: 'Plus Jakarta Sans',
+                if (arsiranProPackage) ...[
+                  SizedBox(height: 10),
+                  _outputSizeSection(),
+                  if (_format == ExportFormat.pdf ||
+                      _format == ExportFormat.png ||
+                      _format == ExportFormat.jpg)
+                    Padding(
+                      padding: EdgeInsets.only(top: 6),
+                      child: Text(
+                        'Output dimensions are capped at 8192 px on each side.',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          color: ArsiranPalette.adapt(Color(0xFF64748B)),
+                          fontFamily: 'Plus Jakarta Sans',
+                        ),
                       ),
                     ),
-                  ),
+                ],
                 SizedBox(height: 12),
                 _summaryBox(summary),
-                SizedBox(height: 10),
-                _batchToggle(locked),
-                if (_format == ExportFormat.pdf) ...[
+                if (arsiranProPackage) ...[
                   SizedBox(height: 10),
-                  _pdfProductionSection(locked),
-                ],
-                if (_format == ExportFormat.svg) ...[
-                  SizedBox(height: 10),
-                  _svgOutputSection(locked),
+                  _batchToggle(locked),
+                  if (_format == ExportFormat.pdf) ...[
+                    SizedBox(height: 10),
+                    _pdfProductionSection(locked),
+                  ],
+                  if (_format == ExportFormat.svg) ...[
+                    SizedBox(height: 10),
+                    _svgOutputSection(locked),
+                  ],
                 ],
               ] else ...[
                 _summaryBox(summary, sansMono: true),
               ],
-              SizedBox(height: 14),
-              _presetSection(locked),
+              if (arsiranProPackage) ...[
+                SizedBox(height: 14),
+                _presetSection(locked),
+              ],
               if (widget.doc.attributions.isNotEmpty) ...[
                 SizedBox(height: 12),
                 Container(

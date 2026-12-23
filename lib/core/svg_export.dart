@@ -6,7 +6,7 @@ import 'connector.dart';
 import 'fill_svg.dart';
 import 'geometry.dart';
 import 'group_mask.dart';
-import '../pro/core/pattern_fills.dart';
+import '../pro_bridge/pro_api.dart';
 import 'renderer.dart' show resolvedGradient;
 import 'sanitize.dart';
 import 'text_layout.dart';

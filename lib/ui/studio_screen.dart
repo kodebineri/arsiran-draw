@@ -22,7 +22,7 @@ import 'glass_surface.dart';
 import 'image_fill_controls.dart';
 import 'inspector_panel.dart';
 import 'missing_fonts_dialog.dart';
-import '../pro/ui/pattern_fill_controls.dart';
+import '../pro_bridge/pro_api.dart';
 import 'page_controls.dart';
 import 'rename_dialog.dart';
 import 'settings_page.dart';
@@ -1157,7 +1157,7 @@ class _FillFloatingPanel extends StatelessWidget {
     (FillType.radial, 'Radial'),
     (FillType.reflect, 'Reflect'),
     (FillType.image, 'Image'),
-    (FillType.pattern, 'Pattern'),
+    if (vectorPatternPresets.isNotEmpty) (FillType.pattern, 'Pattern'),
   ];
 
   @override

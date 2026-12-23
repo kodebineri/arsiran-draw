@@ -3,10 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_palette.dart';
 
-import '../pro/core/export_options.dart';
-import '../pro/core/pro_assets.dart';
-import '../pro/core/pro_license.dart';
-import '../pro/core/pro_templates.dart';
+import '../pro_bridge/pro_api.dart';
 import '../core/project_store.dart';
 import '../core/renderer.dart';
 import '../core/settings_store.dart';
@@ -18,7 +15,6 @@ import 'artboard_limit_dialog.dart';
 import 'brand_mark.dart';
 import 'glass_surface.dart';
 import 'inspector_panel.dart' show showColorPickerDialog;
-import '../pro/ui/pro_license_dialog.dart';
 import 'rename_dialog.dart';
 import 'settings_page.dart';
 
@@ -869,9 +865,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       (TemplateCategory.ui, 'UI & Slides'),
     ];
     bool proLocked = !c.brushBundleUnlocked;
+    final hasProTemplates = proProjectTemplates.isNotEmpty;
+    final showProTemplates = _showProTemplates && hasProTemplates;
     return Column(
       key: ValueKey(
-        _showProTemplates ? 'pro-template-library' : 'starter-template-library',
+        showProTemplates ? 'pro-template-library' : 'starter-template-library',
       ),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -882,21 +880,23 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               _CategoryChip(
                 key: const ValueKey('template-library-starter'),
                 label: 'Starter Templates',
-                selected: !_showProTemplates,
+                selected: !showProTemplates,
                 onTap: () => setState(() => _showProTemplates = false),
               ),
+              if (hasProTemplates) ...[
               SizedBox(width: 8),
               _CategoryChip(
                 key: const ValueKey('template-library-pro'),
                 label: 'Pro Templates · ${proProjectTemplates.length}',
-                selected: _showProTemplates,
+                selected: showProTemplates,
                 onTap: () => setState(() => _showProTemplates = true),
               ),
+              ],
             ],
           ),
         ),
         SizedBox(height: 12),
-        if (!_showProTemplates) ...[
+        if (!showProTemplates) ...[
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(

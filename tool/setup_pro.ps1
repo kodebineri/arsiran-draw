@@ -56,6 +56,27 @@ if (Test-Path $testLink) {
 New-Item -ItemType Directory -Path $testLink -Force | Out-Null
 Copy-Item -Path (Join-Path $testTarget "*.dart") -Destination $testLink -Force
 
+# Switch the public bridge from lib/pro_stub to the private overlay and hide
+# the local edit from Git so the committed default stays false.
+$bridge = Join-Path $repoRoot "lib\pro_bridge\pro_api.dart"
+if (-not (Test-Path $bridge)) {
+    throw "Missing Pro bridge file: $bridge"
+}
+$bridgeText = [IO.File]::ReadAllText($bridge)
+$bridgeText = $bridgeText.Replace("export '../pro_stub/", "export '../pro/")
+$bridgeText = $bridgeText.Replace('const bool arsiranProPackage = false;', 'const bool arsiranProPackage = true;')
+if ($bridgeText -notmatch 'const bool arsiranProPackage = true;' -or $bridgeText -notmatch "export '../pro/") {
+    throw "Could not enable the Pro bridge in $bridge"
+}
+[IO.File]::WriteAllText($bridge, $bridgeText)
+if (Get-Command git -ErrorAction SilentlyContinue) {
+    $inside = & git -C $repoRoot rev-parse --is-inside-work-tree 2>$null
+    if ($LASTEXITCODE -eq 0 -and "$inside".Trim() -eq "true") {
+        & git -C $repoRoot update-index --skip-worktree -- lib/pro_bridge/pro_api.dart | Out-Null
+    }
+}
+
 Write-Host "Pro overlay ready from $ProRepo"
 Write-Host "  lib/pro  -> $RepoRoot\lib\pro (junction to $ProRepo\lib)"
 Write-Host "  test/pro <- $ProRepo\test (copied)"
+Write-Host "  lib/pro_bridge/pro_api.dart -> private Pro modules (local, skip-worktree)"

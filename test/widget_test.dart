@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:arsiran_draw/pro/core/billing_service.dart';
+import 'package:arsiran_draw/pro_bridge/pro_api.dart';
 import 'package:arsiran_draw/core/boolean_ops.dart';
 import 'package:arsiran_draw/core/drag_drop_service.dart';
 import 'package:arsiran_draw/core/file_service.dart';
@@ -13,7 +13,6 @@ import 'package:arsiran_draw/core/open_with_service.dart';
 import 'package:arsiran_draw/core/geometry.dart';
 import 'package:arsiran_draw/core/project_store.dart';
 import 'package:arsiran_draw/core/renderer.dart';
-import 'package:arsiran_draw/pro/core/revenuecat_config.dart';
 import 'package:arsiran_draw/core/settings_store.dart';
 import 'package:arsiran_draw/core/sample_document.dart';
 import 'package:arsiran_draw/core/text_layout.dart';
@@ -32,7 +31,6 @@ import 'package:arsiran_draw/ui/glass_surface.dart';
 import 'package:arsiran_draw/ui/liquid_glass_background.dart';
 import 'package:arsiran_draw/ui/visual_effects.dart';
 import 'package:arsiran_draw/ui/inspector_panel.dart' show showColorPickerDialog;
-import 'package:arsiran_draw/pro/ui/pro_upgrade_sheet.dart';
 import 'package:arsiran_draw/ui/slider_batch_scope.dart';
 import 'package:arsiran_draw/ui/studio_canvas.dart';
 import 'package:arsiran_draw/ui/studio_screen.dart';
@@ -4833,7 +4831,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-back')));
     await tester.pumpAndSettle();
-  });
+  }, skip: !arsiranProPackage);
 
   testWidgets('brush library has no permanent banner and opens the Pro sheet', (
     tester,
@@ -4898,7 +4896,7 @@ void main() {
     expect(find.byKey(const ValueKey('pro-upgrade-sheet')), findsNothing);
     expect(controller.activeProBrush?.id, 'watercolor-wet');
     await tester.pump(const Duration(seconds: 2));
-  });
+  }, skip: !arsiranProPackage);
 
   testWidgets('branded Pro sheet fits narrow phones and opens the asset license', (
     tester,
@@ -4973,7 +4971,7 @@ void main() {
     await tester.tap(close);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('pro-upgrade-sheet')), findsNothing);
-  });
+  }, skip: !arsiranProPackage);
 
   testWidgets('debug Pro sheet presents a RevenueCat Flow by checkpoint id', (
     tester,
@@ -5032,7 +5030,7 @@ void main() {
       findsNothing,
     );
     await tester.pump(const Duration(seconds: 2));
-  });
+  }, skip: !arsiranProPackage);
 
   test('billing is unavailable on unsupported platforms and defaults safely', () async {
     final disabled = DisabledBillingService();

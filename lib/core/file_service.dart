@@ -18,15 +18,14 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
 
 import '../models/vector.dart';
-import '../pro/core/export_options.dart';
+import '../pro_bridge/pro_api.dart';
 import 'geometry.dart';
 import 'html_export.dart';
-import '../pro/core/print_export.dart';
 import 'renderer.dart';
 import 'svg_export.dart';
 import 'units.dart';
 
-export '../pro/core/export_options.dart' show ExportFormat, ExportAction, ExportOptions;
+export '../pro_bridge/pro_api.dart' show ExportFormat, ExportAction, ExportOptions;
 
 class ExportPayload {
   const ExportPayload({
