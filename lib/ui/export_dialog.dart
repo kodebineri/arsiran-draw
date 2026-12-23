@@ -2,58 +2,94 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'app_palette.dart';
 
-import '../core/file_service.dart';
+import '../core/export_options.dart';
+import '../core/print_export.dart';
 import '../core/units.dart';
 import '../models/vector.dart';
+import '../state/studio_controller.dart';
+import 'rename_dialog.dart';
 
 class ExportRequest {
   ExportRequest({
     required this.format,
     required this.dpi,
     this.action = ExportAction.save,
+    this.options = const ExportOptions(),
   });
 
   final ExportFormat format;
   final double dpi;
   final ExportAction action;
+  final ExportOptions options;
 }
 
 Future<ExportRequest?> showExportDialog(
   BuildContext context, {
   required VectorDocument doc,
+  StudioController? controller,
 }) {
   return showDialog<ExportRequest>(
     context: context,
-    builder: (_) => _ExportDialog(doc: doc),
+    builder: (_) => _ExportDialog(doc: doc, controller: controller),
   );
 }
 
 class _ExportDialog extends StatefulWidget {
-  const _ExportDialog({required this.doc});
+  const _ExportDialog({required this.doc, this.controller});
 
   final VectorDocument doc;
+  final StudioController? controller;
 
   @override
   State<_ExportDialog> createState() => _ExportDialogState();
 }
 
 class _ExportDialogState extends State<_ExportDialog> {
-  static final List<double> _dpiPresets = [72, 96, 150, 300, 600, 1200];
+  static const List<({double dpi, String hint})> _dpiPresets = [
+    (dpi: 72, hint: 'Screen'),
+    (dpi: 96, hint: 'Web'),
+    (dpi: 150, hint: 'Draft print'),
+    (dpi: 300, hint: 'Print'),
+    (dpi: 600, hint: 'High detail'),
+    (dpi: 1200, hint: 'Maximum'),
+  ];
 
   late final TextEditingController _dpiController;
+  late final TextEditingController _widthController;
+  late final TextEditingController _heightController;
+  late final TextEditingController _bleedController;
   ExportFormat _format = ExportFormat.png;
+  bool _batchAllPages = false;
+  bool _aspectLocked = true;
+  bool _customOutputSize = false;
+  bool _printReadyPdf = false;
+  bool _pdfCropMarks = true;
+  bool _svgClean = false;
+  bool _svgMinify = false;
+  String? _selectedPresetId;
+
+  StudioController? get _controller => widget.controller;
+  bool get _proUnlocked => _controller?.brushBundleUnlocked ?? false;
 
   @override
   void initState() {
     super.initState();
+    final initialDpi = sanitizeDpi(widget.doc.artboard.dpi);
+    final initialDims = exportPixelDimensions(widget.doc.artboard, initialDpi);
     _dpiController = TextEditingController(
-      text: formatDimensionValue(sanitizeDpi(widget.doc.artboard.dpi)),
+      text: formatDimensionValue(initialDpi),
     );
+    _widthController = TextEditingController(text: '${initialDims.width}');
+    _heightController = TextEditingController(text: '${initialDims.height}');
+    _bleedController = TextEditingController(text: '3');
   }
 
   @override
   void dispose() {
     _dpiController.dispose();
+    _widthController.dispose();
+    _heightController.dispose();
+    _bleedController.dispose();
     super.dispose();
   }
 
@@ -65,21 +101,326 @@ class _ExportDialogState extends State<_ExportDialog> {
     return value;
   }
 
+  int? _parseOutputDimension(String raw) {
+    final value = int.tryParse(raw.trim());
+    if (value == null || value < 1 || value > 8192) return null;
+    return value;
+  }
+
+  ({int width, int height})? get _parsedOutputSize {
+    final width = _parseOutputDimension(_widthController.text);
+    final height = _parseOutputDimension(_heightController.text);
+    if (width == null || height == null) return null;
+    return (width: width, height: height);
+  }
+
+  bool get _widthValid => _parseOutputDimension(_widthController.text) != null;
+  bool get _heightValid =>
+      _parseOutputDimension(_heightController.text) != null;
+
+  double? get _parsedBleedMm {
+    final value = double.tryParse(_bleedController.text.trim());
+    if (value == null || !value.isFinite || value < 0 || value > 20) {
+      return null;
+    }
+    return value;
+  }
+
+  void _syncOutputSizeFromDpi(double dpi) {
+    final dims = exportPixelDimensions(widget.doc.artboard, dpi);
+    _widthController.text = '${dims.width}';
+    _heightController.text = '${dims.height}';
+  }
+
+  void _syncDpiFromOutput({
+    int? width,
+    int? height,
+  }) {
+    final artboard = widget.doc.artboard;
+    double? derived;
+    if (width != null && width > 0) {
+      derived = sanitizeDpi(artboard.dpi) * width / artboard.width;
+    } else if (height != null && height > 0) {
+      derived = sanitizeDpi(artboard.dpi) * height / artboard.height;
+    }
+    if (derived == null) return;
+    _dpiController.text = formatDimensionValue(sanitizeDpi(derived));
+    _dpiController.selection = TextSelection.collapsed(
+      offset: _dpiController.text.length,
+    );
+  }
+
   void _setDpi(double value) {
     setState(() {
       _dpiController.text = formatDimensionValue(value);
       _dpiController.selection = TextSelection.collapsed(
         offset: _dpiController.text.length,
       );
+      _customOutputSize = false;
+      _syncOutputSizeFromDpi(value);
     });
+  }
+
+  void _onDpiChanged(String _) {
+    setState(() {
+      _customOutputSize = false;
+      final parsed = _parsedDpi;
+      if (parsed != null) _syncOutputSizeFromDpi(parsed);
+    });
+  }
+
+  void _onOutputWidthChanged(String raw) {
+    final width = _parseOutputDimension(raw);
+    setState(() {
+      _customOutputSize = true;
+      if (width != null) {
+        if (_aspectLocked) {
+          final height = (width * widget.doc.artboard.height /
+                  widget.doc.artboard.width)
+              .round()
+              .clamp(1, 8192);
+          _heightController.text = '$height';
+        }
+        _syncDpiFromOutput(width: width);
+      }
+    });
+  }
+
+  void _onOutputHeightChanged(String raw) {
+    final height = _parseOutputDimension(raw);
+    setState(() {
+      _customOutputSize = true;
+      if (height != null) {
+        if (_aspectLocked) {
+          final width = (height * widget.doc.artboard.width /
+                  widget.doc.artboard.height)
+              .round()
+              .clamp(1, 8192);
+          _widthController.text = '$width';
+        }
+        _syncDpiFromOutput(height: height);
+      }
+    });
+  }
+
+  void _toggleAspectLock() {
+    setState(() {
+      _aspectLocked = !_aspectLocked;
+      if (_aspectLocked) {
+        final width = _parseOutputDimension(_widthController.text);
+        if (width != null) {
+          final height = (width * widget.doc.artboard.height /
+                  widget.doc.artboard.width)
+              .round()
+              .clamp(1, 8192);
+          _heightController.text = '$height';
+          _customOutputSize = true;
+          _syncDpiFromOutput(width: width);
+        }
+      }
+    });
+  }
+
+  void _setBleed(double value) {
+    setState(() {
+      _bleedController.text = formatDimensionValue(value);
+      _bleedController.selection = TextSelection.collapsed(
+        offset: _bleedController.text.length,
+      );
+    });
+  }
+
+  Future<bool> _ensurePro([String? reason]) async {
+    final controller = _controller;
+    if (controller == null) return false;
+    var unlocked = controller.brushBundleUnlocked;
+    if (!unlocked) {
+      unlocked = await controller.ensureBrushBundleUnlocked(reason: reason);
+    }
+    if (!mounted) return false;
+    setState(() {});
+    return unlocked;
+  }
+
+  Future<void> _toggleBatchAllPages() async {
+    final next = !_batchAllPages;
+    if (next &&
+        !await _ensurePro(
+          'Unlock batch export for all pages with Arsiran Pro.',
+        )) {
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _batchAllPages = next);
+  }
+
+  Future<void> _togglePrintReadyPdf() async {
+    final next = !_printReadyPdf;
+    if (next &&
+        !await _ensurePro(
+          'Unlock print-ready PDF with bleed and crop marks.',
+        )) {
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _printReadyPdf = next);
+  }
+
+  Future<void> _toggleSvgClean() async {
+    final next = !_svgClean;
+    if (next && !await _ensurePro('Unlock Pro SVG cleanup options.')) return;
+    if (!mounted) return;
+    setState(() => _svgClean = next);
+  }
+
+  Future<void> _toggleSvgMinify() async {
+    final next = !_svgMinify;
+    if (next && !await _ensurePro('Unlock Pro SVG minify options.')) return;
+    if (!mounted) return;
+    setState(() => _svgMinify = next);
+  }
+
+  ExportOptions _effectiveOptions([ExportFormat? format]) {
+    final target = format ?? _format;
+    final customSize = target != ExportFormat.json && _customOutputSize
+        ? _parsedOutputSize
+        : null;
+    return ExportOptions(
+      batchAllPages: target != ExportFormat.json && _batchAllPages,
+      printReadyPdf: target == ExportFormat.pdf && _printReadyPdf,
+      pdfBleedMm: _parsedBleedMm ?? 3,
+      pdfCropMarks: _pdfCropMarks,
+      svgClean: target == ExportFormat.svg && _svgClean,
+      svgMinify: target == ExportFormat.svg && _svgMinify,
+      outputWidth: customSize?.width,
+      outputHeight: customSize?.height,
+    );
+  }
+
+  bool get _usesTrimGuides {
+    final artboard = widget.doc.artboard;
+    return detectTrimGuideInsets(
+          artboard.width,
+          artboard.height,
+          widget.doc.guides,
+        ) !=
+        null;
+  }
+
+  bool get _canSubmit {
+    if (_format == ExportFormat.json) return true;
+    if (_parsedDpi == null) return false;
+    if (_parsedOutputSize == null) return false;
+    if (_format == ExportFormat.pdf && _printReadyPdf) {
+      if (!_usesTrimGuides && _parsedBleedMm == null) return false;
+    }
+    return true;
+  }
+
+  String _formatLabel(ExportFormat format) => switch (format) {
+        ExportFormat.svg => 'SVG',
+        ExportFormat.pdf => 'PDF',
+        ExportFormat.png => 'PNG',
+        ExportFormat.jpg => 'JPG',
+        ExportFormat.html => 'HTML',
+        ExportFormat.json => 'JSON',
+      };
+
+  Future<void> _saveExportPreset() async {
+    final controller = _controller;
+    if (controller == null) return;
+    if (!await _ensurePro('Save export presets and unlock Pro production tools.')) return;
+    if (!mounted) return;
+    final currentDpi = _parsedDpi ?? sanitizeDpi(widget.doc.artboard.dpi);
+    final initialName = '${_formatLabel(_format)} ${currentDpi.round()} DPI';
+    final name = await showRenameDialog(
+      context,
+      title: 'Save Export Preset',
+      initialValue: initialName,
+      confirmLabel: 'Save Preset',
+    );
+    if (name == null || !mounted) return;
+    final saved = await controller.saveExportPreset(
+      name: name,
+      format: _format,
+      dpi: currentDpi,
+      options: _effectiveOptions(),
+    );
+    if (!mounted) return;
+    if (saved) {
+      final normalized = normalizePresetName(name, fallback: 'Export Preset');
+      final presets = controller.settings.exportPresets;
+      final matched = presets
+          .where((preset) => preset.name.toLowerCase() == normalized.toLowerCase())
+          .firstOrNull;
+      setState(() => _selectedPresetId = matched?.id);
+    }
+  }
+
+  Future<void> _applyPreset(ExportPreset preset) async {
+    if (preset.options.usesProFeatures &&
+        !await _ensurePro('Unlock Pro export options with Arsiran Pro.')) {
+      return;
+    }
+    if (!mounted) return;
+    final presetDpi = sanitizeDpi(preset.dpi);
+    final presetDims = resolveExportPixelDimensions(
+      widget.doc.artboard,
+      presetDpi,
+      outputWidth: preset.options.outputWidth,
+      outputHeight: preset.options.outputHeight,
+    );
+    setState(() {
+      _format = preset.format;
+      _dpiController.text = formatDimensionValue(presetDpi);
+      _dpiController.selection = TextSelection.collapsed(
+        offset: _dpiController.text.length,
+      );
+      _widthController.text = '${presetDims.width}';
+      _heightController.text = '${presetDims.height}';
+      _customOutputSize = preset.options.hasExplicitOutputSize;
+      _batchAllPages = preset.options.batchAllPages;
+      _printReadyPdf = preset.options.printReadyPdf;
+      _bleedController.text = formatDimensionValue(preset.options.safeBleedMm);
+      _pdfCropMarks = preset.options.pdfCropMarks;
+      _svgClean = preset.options.svgClean;
+      _svgMinify = preset.options.svgMinify;
+      _selectedPresetId = preset.id;
+    });
+  }
+
+  Future<void> _deletePreset(ExportPreset preset) async {
+    final controller = _controller;
+    if (controller == null) return;
+    await controller.deleteExportPreset(preset.id);
+    if (!mounted) return;
+    setState(() {
+      if (_selectedPresetId == preset.id) _selectedPresetId = null;
+    });
+  }
+
+  void _submit(ExportAction action) {
+    Navigator.of(context).pop(
+      ExportRequest(
+        format: _format,
+        dpi: _parsedDpi ?? sanitizeDpi(widget.doc.artboard.dpi),
+        action: action,
+        options: _effectiveOptions(),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final artboard = widget.doc.artboard;
     final dpi = _parsedDpi ?? sanitizeDpi(artboard.dpi);
-    final dims = exportPixelDimensions(artboard, dpi);
+    final parsedOutput = _parsedOutputSize;
+    final dims = parsedOutput == null
+        ? exportPixelDimensions(artboard, dpi)
+        : (width: parsedOutput.width, height: parsedOutput.height);
     final physical = formatPhysicalDimensions(artboard);
+    final canSubmit = _canSubmit;
+    final locked = !_proUnlocked;
 
     String summary;
     if (_format == ExportFormat.json) {
@@ -94,6 +435,11 @@ class _ExportDialogState extends State<_ExportDialog> {
           '${dims.width} × ${dims.height} px viewport · HTML + CSS styled vector output';
     } else {
       summary = '${dims.width} × ${dims.height} px · $physical · ${dpi.round()} DPI';
+    }
+    if (_format != ExportFormat.json && _batchAllPages) {
+      summary = _format == ExportFormat.pdf
+          ? 'All pages · one multi-page PDF · ${dims.width} × ${dims.height} px per page'
+          : 'All pages · one ZIP archive · ${_formatLabel(_format)} files · ${dims.width} × ${dims.height} px';
     }
 
     return AlertDialog(
@@ -113,7 +459,7 @@ class _ExportDialogState extends State<_ExportDialog> {
         ),
       ),
       content: SizedBox(
-        width: 480,
+        width: 500,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -156,15 +502,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                 ),
               ),
               SizedBox(height: 16),
-              Text(
-                'Format',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
-                  fontFamily: 'Plus Jakarta Sans',
-                ),
-              ),
+              _sectionLabel('Format'),
               SizedBox(height: 8),
               LayoutBuilder(
                 builder: (context, constraints) {
@@ -223,17 +561,7 @@ class _ExportDialogState extends State<_ExportDialog> {
               if (_format != ExportFormat.json) ...[
                 Row(
                   children: [
-                    Expanded(
-                      child: Text(
-                        'Export DPI',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
-                          fontFamily: 'Plus Jakarta Sans',
-                        ),
-                      ),
-                    ),
+                    Expanded(child: _sectionLabel('Export DPI')),
                     SizedBox(
                       width: 108,
                       height: 38,
@@ -242,7 +570,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                         controller: _dpiController,
                         keyboardType: TextInputType.number,
                         textAlign: TextAlign.right,
-                        onChanged: (_) => setState(() {}),
+                        onChanged: _onDpiChanged,
                         style: TextStyle(
                           fontSize: 12.5,
                           color: _parsedDpi == null
@@ -285,13 +613,18 @@ class _ExportDialogState extends State<_ExportDialog> {
                   ],
                 ),
                 SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final preset in _dpiPresets)
-                      _dpiChip(preset),
-                  ],
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final cardWidth = (constraints.maxWidth - 16) / 3;
+                    return Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final preset in _dpiPresets)
+                          _dpiCard(cardWidth, preset.dpi, preset.hint),
+                      ],
+                    );
+                  },
                 ),
                 if (_parsedDpi == null)
                   Padding(
@@ -305,13 +638,15 @@ class _ExportDialogState extends State<_ExportDialog> {
                       ),
                     ),
                   ),
+                SizedBox(height: 10),
+                _outputSizeSection(),
                 if (_format == ExportFormat.pdf ||
                     _format == ExportFormat.png ||
                     _format == ExportFormat.jpg)
                   Padding(
                     padding: EdgeInsets.only(top: 6),
                     child: Text(
-                      'Raster dimensions are capped at 8192 px on the longest side.',
+                      'Output dimensions are capped at 8192 px on each side.',
                       style: TextStyle(
                         fontSize: 10.5,
                         color: ArsiranPalette.adapt(Color(0xFF64748B)),
@@ -320,48 +655,22 @@ class _ExportDialogState extends State<_ExportDialog> {
                     ),
                   ),
                 SizedBox(height: 12),
-                Container(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 9,
-                  ),
-                  decoration: BoxDecoration(
-                    color: ArsiranPalette.adapt(Color(0x334F7DF3)),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: ArsiranPalette.adapt(Color(0x404F7DF3))),
-                  ),
-                  child: Text(
-                    summary,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w500,
-                      color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
-                      fontFamily: 'JetBrains Mono',
-                    ),
-                  ),
-                ),
+                _summaryBox(summary),
+                SizedBox(height: 10),
+                _batchToggle(locked),
+                if (_format == ExportFormat.pdf) ...[
+                  SizedBox(height: 10),
+                  _pdfProductionSection(locked),
+                ],
+                if (_format == ExportFormat.svg) ...[
+                  SizedBox(height: 10),
+                  _svgOutputSection(locked),
+                ],
               ] else ...[
-                Container(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 9,
-                  ),
-                  decoration: BoxDecoration(
-                    color: ArsiranPalette.adapt(Color(0x334F7DF3)),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: ArsiranPalette.adapt(Color(0x404F7DF3))),
-                  ),
-                  child: Text(
-                    summary,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w500,
-                      color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
-                      fontFamily: 'Plus Jakarta Sans',
-                    ),
-                  ),
-                ),
+                _summaryBox(summary, sansMono: true),
               ],
+              SizedBox(height: 14),
+              _presetSection(locked),
               if (widget.doc.attributions.isNotEmpty) ...[
                 SizedBox(height: 12),
                 Container(
@@ -443,14 +752,8 @@ class _ExportDialogState extends State<_ExportDialog> {
         ),
         OutlinedButton.icon(
           key: ValueKey('export-share'),
-          onPressed: _format == ExportFormat.json || _parsedDpi != null
-              ? () => Navigator.of(context).pop(
-                    ExportRequest(
-                      format: _format,
-                      dpi: dpi,
-                      action: ExportAction.share,
-                    ),
-                  )
+          onPressed: canSubmit
+              ? () => _submit(ExportAction.share)
               : null,
           style: OutlinedButton.styleFrom(
             foregroundColor: ArsiranPalette.accent,
@@ -465,14 +768,8 @@ class _ExportDialogState extends State<_ExportDialog> {
         ),
         FilledButton.icon(
           key: ValueKey('export-confirm'),
-          onPressed: _format == ExportFormat.json || _parsedDpi != null
-              ? () => Navigator.of(context).pop(
-                    ExportRequest(
-                      format: _format,
-                      dpi: dpi,
-                      action: ExportAction.save,
-                    ),
-                  )
+          onPressed: canSubmit
+              ? () => _submit(ExportAction.save)
               : null,
           style: FilledButton.styleFrom(
             backgroundColor: ArsiranPalette.accent,
@@ -487,6 +784,651 @@ class _ExportDialogState extends State<_ExportDialog> {
           label: Text('Export'),
         ),
       ],
+    );
+  }
+
+  Widget _sectionLabel(String text) => Text(
+        text,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+          fontFamily: 'Plus Jakarta Sans',
+        ),
+      );
+
+  Widget _summaryBox(String summary, {bool sansMono = false}) {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: ArsiranPalette.adapt(Color(0x334F7DF3)),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: ArsiranPalette.adapt(Color(0x404F7DF3))),
+      ),
+      child: Text(
+        summary,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w500,
+          color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+          fontFamily: sansMono ? 'Plus Jakarta Sans' : 'JetBrains Mono',
+        ),
+      ),
+    );
+  }
+
+  Widget _proPill({required bool locked}) {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: ArsiranPalette.adapt(Color(0x334F7DF3)),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: ArsiranPalette.adapt(Color(0x664F7DF3))),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (locked) ...[
+            Icon(
+              LucideIcons.lock,
+              size: 9,
+              color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
+            ),
+            SizedBox(width: 3),
+          ],
+          Text(
+            'PRO',
+            style: TextStyle(
+              fontSize: 8.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.5,
+              color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
+              fontFamily: 'Plus Jakarta Sans',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _toggleSwitch({required bool value}) {
+    return Container(
+      width: 36,
+      height: 20,
+      padding: EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: value
+            ? ArsiranPalette.accent
+            : ArsiranPalette.adapt(Color(0x33FFFFFF)),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Align(
+        alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+        child: Container(
+          width: 16,
+          height: 16,
+          decoration: BoxDecoration(
+            color: value
+                ? ArsiranPalette.onAccent
+                : ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+            shape: BoxShape.circle,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _toggleRow({
+    required Key key,
+    required String title,
+    required String subtitle,
+    required bool value,
+    required VoidCallback onTap,
+    bool pro = false,
+    bool locked = false,
+  }) {
+    return InkWell(
+      key: key,
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: ArsiranPalette.adapt(Color(0xFFE2E8F0)),
+                            fontFamily: 'Plus Jakarta Sans',
+                          ),
+                        ),
+                      ),
+                      if (pro) ...[
+                        SizedBox(width: 6),
+                        _proPill(locked: locked),
+                      ],
+                    ],
+                  ),
+                  SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      height: 1.3,
+                      color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
+                      fontFamily: 'Plus Jakarta Sans',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(width: 10),
+            _toggleSwitch(value: value),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _productionCard({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required bool locked,
+    required List<Widget> children,
+  }) {
+    return Container(
+      padding: EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: ArsiranPalette.adapt(Color(0x40000000)),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: ArsiranPalette.adapt(Color(0x14FFFFFF))),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: ArsiranPalette.adapt(Color(0x334F7DF3)),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(
+                  icon,
+                  size: 14,
+                  color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
+                ),
+              ),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: ArsiranPalette.white,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ),
+              _proPill(locked: locked),
+            ],
+          ),
+          SizedBox(height: 4),
+          Text(
+            subtitle,
+            style: TextStyle(
+              fontSize: 10.5,
+              height: 1.3,
+              color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
+              fontFamily: 'Plus Jakarta Sans',
+            ),
+          ),
+          SizedBox(height: 6),
+          ...children,
+        ],
+      ),
+    );
+  }
+
+  Widget _batchToggle(bool locked) {
+    final count = widget.doc.pages.length;
+    final pageLabel = '$count ${count == 1 ? 'page' : 'pages'}';
+    final isPdf = _format == ExportFormat.pdf;
+    return _productionCard(
+      icon: LucideIcons.layers,
+      title: 'Batch Export All Pages',
+      subtitle: isPdf
+          ? '$pageLabel · one multi-page PDF'
+          : '$pageLabel · one file per page in a ZIP archive',
+      locked: locked,
+      children: [
+        _toggleRow(
+          key: ValueKey('export-batch-all'),
+          title: isPdf ? 'Combine all pages' : 'Batch all pages',
+          subtitle: isPdf
+              ? 'Combines every page into one multi-page PDF.'
+              : 'Exports every page as a ${_formatLabel(_format)} file inside one ZIP archive.',
+          value: _batchAllPages,
+          pro: true,
+          locked: locked,
+          onTap: _toggleBatchAllPages,
+        ),
+      ],
+    );
+  }
+
+  Widget _pdfProductionSection(bool locked) {
+    final artboard = widget.doc.artboard;
+    final bleedValue = _parsedBleedMm ?? 3;
+    final layout = computePdfPrintLayout(
+      artboard,
+      widget.doc.guides,
+      bleedMm: bleedValue,
+      cropMarks: _pdfCropMarks,
+    );
+    final useGuides = layout.usesTrimGuides;
+    final bleedValid = useGuides || _parsedBleedMm != null;
+    return _productionCard(
+      icon: LucideIcons.scissors,
+      title: 'Print-Ready PDF',
+      subtitle:
+          'Adds PDF Trim/Bleed boxes, bleed artwork, and crop marks for print shops.',
+      locked: locked,
+      children: [
+        _toggleRow(
+          key: ValueKey('export-pdf-print-ready'),
+          title: 'Bleed & crop marks',
+          subtitle: 'TrimBox and BleedBox are embedded in the PDF page.',
+          value: _printReadyPdf,
+          pro: true,
+          locked: locked,
+          onTap: _togglePrintReadyPdf,
+        ),
+        if (_printReadyPdf) ...[
+          SizedBox(height: 6),
+          if (useGuides)
+            Container(
+              key: ValueKey('export-pdf-guides-bleed'),
+              padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: ArsiranPalette.adapt(Color(0x264F7DF3)),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: ArsiranPalette.adapt(Color(0x554F7DF3))),
+              ),
+              child: Text(
+                'Trim guides detected · ${layout.bleedMm.toStringAsFixed(2)} mm bleed from document guides',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+            )
+          else ...[
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Bleed per edge',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+                      fontFamily: 'Plus Jakarta Sans',
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: 106,
+                  height: 36,
+                  child: TextField(
+                    key: ValueKey('export-pdf-bleed'),
+                    controller: _bleedController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    textAlign: TextAlign.right,
+                    onChanged: (_) => setState(() {}),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: _parsedBleedMm == null
+                          ? ArsiranPalette.adapt(Color(0xFFFDA4AF))
+                          : ArsiranPalette.white,
+                      fontFamily: 'JetBrains Mono',
+                    ),
+                    decoration: InputDecoration(
+                      suffixText: 'mm',
+                      suffixStyle: TextStyle(
+                        fontSize: 10.5,
+                        color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
+                        fontFamily: 'JetBrains Mono',
+                      ),
+                      filled: true,
+                      fillColor: ArsiranPalette.adapt(Color(0x4D000000)),
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 7,
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(9),
+                        borderSide: BorderSide(
+                          color: _parsedBleedMm == null
+                              ? ArsiranPalette.adapt(Color(0xAAFB7185))
+                              : ArsiranPalette.adapt(Color(0x1FFFFFFF)),
+                        ),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(9),
+                        borderSide: BorderSide(
+                          color: _parsedBleedMm == null
+                              ? ArsiranPalette.adapt(Color(0xFFFB7185))
+                              : ArsiranPalette.adapt(Color(0xFF4F7DF3)),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (!bleedValid)
+              Padding(
+                padding: EdgeInsets.only(top: 5),
+                child: Text(
+                  'Enter a bleed between 0 and 20 mm.',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    color: ArsiranPalette.adapt(Color(0xFFFDA4AF)),
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ),
+            SizedBox(height: 4),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final value in const [0.0, 3.0, 5.0, 10.0])
+                  _bleedChip(value),
+              ],
+            ),
+          ],
+          SizedBox(height: 4),
+          _toggleRow(
+            key: ValueKey('export-pdf-crop-marks'),
+            title: 'Crop marks',
+            subtitle: 'Marks sit outside the bleed area in a white slug margin.',
+            value: _pdfCropMarks,
+            onTap: () => setState(() => _pdfCropMarks = !_pdfCropMarks),
+          ),
+          SizedBox(height: 4),
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: ArsiranPalette.adapt(Color(0x334F7DF3)),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              'Trim ${formatDimensionValue(layout.finalWidthMm)} × ${formatDimensionValue(layout.finalHeightMm)} mm'
+              ' · bleed ${layout.bleedMm.toStringAsFixed(1)} mm'
+              ' · media ${formatDimensionValue(layout.mediaWidthMm)} × ${formatDimensionValue(layout.mediaHeightMm)} mm',
+              style: TextStyle(
+                fontSize: 10.5,
+                height: 1.35,
+                color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+                fontFamily: 'JetBrains Mono',
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _svgOutputSection(bool locked) {
+    return _productionCard(
+      icon: LucideIcons.fileCode,
+      title: 'SVG Output Options',
+      subtitle: 'Optimize vector markup for handoff or the web.',
+      locked: locked,
+      children: [
+        _toggleRow(
+          key: ValueKey('export-svg-clean'),
+          title: 'Clean SVG',
+          subtitle: 'Removes default presentation attributes and empty groups.',
+          value: _svgClean,
+          pro: true,
+          locked: locked,
+          onTap: _toggleSvgClean,
+        ),
+        _toggleRow(
+          key: ValueKey('export-svg-minify'),
+          title: 'Minify SVG',
+          subtitle: 'Drops the XML declaration and inter-tag whitespace.',
+          value: _svgMinify,
+          pro: true,
+          locked: locked,
+          onTap: _toggleSvgMinify,
+        ),
+      ],
+    );
+  }
+
+  Widget _presetSection(bool locked) {
+    final controller = _controller;
+    final presets =
+        controller?.settings.exportPresets ?? const <ExportPreset>[];
+    final dpiValid = _format == ExportFormat.json || _parsedDpi != null;
+    return Container(
+      padding: EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: ArsiranPalette.adapt(Color(0x40000000)),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: ArsiranPalette.adapt(Color(0x14FFFFFF))),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                LucideIcons.bookmark,
+                size: 14,
+                color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
+              ),
+              SizedBox(width: 6),
+              Expanded(child: _sectionLabel('Saved Export Presets')),
+              _proPill(locked: locked),
+            ],
+          ),
+          SizedBox(height: 5),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  controller == null
+                      ? 'Open this dialog from the editor to reuse saved formats, DPI, print and SVG settings.'
+                      : 'Reuse your format, DPI, batch, print and SVG settings.',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    height: 1.3,
+                    color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ),
+              SizedBox(width: 8),
+              TextButton.icon(
+                key: ValueKey('export-preset-save'),
+                onPressed: controller != null && dpiValid
+                    ? _saveExportPreset
+                    : null,
+                style: TextButton.styleFrom(
+                  foregroundColor: ArsiranPalette.accentSoft,
+                  disabledForegroundColor: ArsiranPalette.mutedText,
+                  padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  minimumSize: Size(0, 32),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                icon: Icon(
+                  controller != null && !locked
+                      ? LucideIcons.bookmarkPlus
+                      : LucideIcons.lock,
+                  size: 13,
+                ),
+                label: Text(
+                  'Save As...',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (presets.isNotEmpty) ...[
+            SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final preset in presets) _presetChip(preset),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _presetChip(ExportPreset preset) {
+    final selected = _selectedPresetId == preset.id;
+    final options = <String>[];
+    if (preset.options.batchAllPages) options.add('Batch');
+    if (preset.options.printReadyPdf) options.add('Print');
+    if (preset.options.svgClean) options.add('Clean');
+    if (preset.options.svgMinify) options.add('Minify');
+    final detail = [
+      _formatLabel(preset.format),
+      '${preset.dpi.round()} DPI',
+      if (options.isNotEmpty) options.join(' + '),
+    ].join(' · ');
+    return Container(
+      key: ValueKey('export-preset-${preset.id}'),
+      constraints: BoxConstraints(maxWidth: 230),
+      decoration: BoxDecoration(
+        color: selected
+            ? ArsiranPalette.adapt(Color(0x2E4F7DF3))
+            : ArsiranPalette.adapt(Color(0x33000000)),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: selected
+              ? ArsiranPalette.accent
+              : ArsiranPalette.adapt(Color(0x1FFFFFFF)),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: InkWell(
+              key: ValueKey('export-preset-apply-${preset.id}'),
+              onTap: () => _applyPreset(preset),
+              borderRadius: BorderRadius.circular(10),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(10, 7, 6, 7),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      preset.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: selected
+                            ? ArsiranPalette.white
+                            : ArsiranPalette.adapt(Color(0xFFE2E8F0)),
+                        fontFamily: 'Plus Jakarta Sans',
+                      ),
+                    ),
+                    Text(
+                      detail,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
+                        fontFamily: 'JetBrains Mono',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          InkWell(
+            key: ValueKey('export-preset-delete-${preset.id}'),
+            onTap: () => _deletePreset(preset),
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: EdgeInsets.all(7),
+              child: Icon(
+                LucideIcons.x,
+                size: 13,
+                color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _bleedChip(double value) {
+    final selected = _parsedBleedMm == value;
+    return InkWell(
+      key: ValueKey('export-pdf-bleed-${value.round()}'),
+      onTap: () => _setBleed(value),
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        height: 28,
+        padding: EdgeInsets.symmetric(horizontal: 10),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected
+              ? ArsiranPalette.adapt(Color(0xFF4F7DF3))
+              : ArsiranPalette.adapt(Color(0x14FFFFFF)),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          '${value.round()} mm',
+          style: TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w600,
+            color: selected
+                ? ArsiranPalette.onAccent
+                : ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+            fontFamily: 'JetBrains Mono',
+          ),
+        ),
+      ),
     );
   }
 
@@ -582,26 +1524,282 @@ class _ExportDialogState extends State<_ExportDialog> {
     );
   }
 
-  Widget _dpiChip(double value) {
-    final selected = _parsedDpi == value;
-    return InkWell(
-      onTap: () => _setDpi(value),
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        height: 32,
-        padding: EdgeInsets.symmetric(horizontal: 11),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: selected ? ArsiranPalette.adapt(Color(0xFF4F7DF3)) : ArsiranPalette.adapt(Color(0x14FFFFFF)),
-          borderRadius: BorderRadius.circular(8),
+  Widget _outputSizeSection() {
+    final parsed = _parsedOutputSize;
+    final invalid = parsed == null;
+    final labelStyle = TextStyle(
+      fontSize: 10.5,
+      fontWeight: FontWeight.w600,
+      color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+      fontFamily: 'Plus Jakarta Sans',
+    );
+    return Container(
+      key: const ValueKey('export-output-size-section'),
+      padding: EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: ArsiranPalette.adapt(Color(0x40000000)),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: ArsiranPalette.adapt(Color(0x14FFFFFF))),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(child: _sectionLabel('Output Size')),
+              if (_customOutputSize)
+                TextButton(
+                  key: const ValueKey('export-size-follow-dpi'),
+                  onPressed: () =>
+                      _setDpi(_parsedDpi ?? sanitizeDpi(widget.doc.artboard.dpi)),
+                  style: TextButton.styleFrom(
+                    foregroundColor: ArsiranPalette.accentSoft,
+                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                    minimumSize: const Size(0, 28),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  child: const Text(
+                    'Follow DPI',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      fontFamily: 'Plus Jakarta Sans',
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Width (px)', style: labelStyle),
+                    SizedBox(height: 5),
+                    _outputSizeField(
+                      key: const ValueKey('export-width-field'),
+                      controller: _widthController,
+                      invalid: !_widthValid,
+                      onChanged: _onOutputWidthChanged,
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(width: 8),
+              Tooltip(
+                message: _aspectLocked
+                    ? 'Unlock aspect ratio'
+                    : 'Lock aspect ratio',
+                child: InkWell(
+                  key: const ValueKey('export-aspect-lock'),
+                  onTap: _toggleAspectLock,
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: _aspectLocked
+                          ? ArsiranPalette.adapt(Color(0x334F7DF3))
+                          : ArsiranPalette.adapt(Color(0x14FFFFFF)),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: _aspectLocked
+                            ? ArsiranPalette.adapt(Color(0x884F7DF3))
+                            : ArsiranPalette.adapt(Color(0x1FFFFFFF)),
+                      ),
+                    ),
+                    child: Icon(
+                      _aspectLocked ? LucideIcons.lock : LucideIcons.lockOpen,
+                      size: 16,
+                      color: _aspectLocked
+                          ? ArsiranPalette.adapt(Color(0xFF7DA2FF))
+                          : ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+                    ),
+                  ),
+                ),
+              ),
+              SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Height (px)', style: labelStyle),
+                    SizedBox(height: 5),
+                    _outputSizeField(
+                      key: const ValueKey('export-height-field'),
+                      controller: _heightController,
+                      invalid: !_heightValid,
+                      onChanged: _onOutputHeightChanged,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (invalid)
+            Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text(
+                'Enter width and height between 1 and 8192 px.',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: ArsiranPalette.adapt(Color(0xFFFDA4AF)),
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+            )
+          else
+            Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text(
+                '${parsed.width} × ${parsed.height} px output · editing size updates DPI; selecting a DPI resets size.',
+                style: TextStyle(
+                  fontSize: 10,
+                  height: 1.35,
+                  color: ArsiranPalette.adapt(Color(0xFF64748B)),
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _outputSizeField({
+    required Key key,
+    required TextEditingController controller,
+    required bool invalid,
+    required ValueChanged<String> onChanged,
+  }) {
+    return SizedBox(
+      height: 38,
+      child: TextField(
+        key: key,
+        controller: controller,
+        keyboardType: TextInputType.number,
+        textAlign: TextAlign.right,
+        onChanged: onChanged,
+        style: TextStyle(
+          fontSize: 12.5,
+          color: invalid
+              ? ArsiranPalette.adapt(Color(0xFFFDA4AF))
+              : ArsiranPalette.white,
+          fontFamily: 'JetBrains Mono',
         ),
-        child: Text(
-          '${value.round()}',
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w600,
-            color: selected ? ArsiranPalette.onAccent : ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+        decoration: InputDecoration(
+          suffixText: 'px',
+          suffixStyle: TextStyle(
+            fontSize: 10.5,
+            color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
             fontFamily: 'JetBrains Mono',
+          ),
+          filled: true,
+          fillColor: ArsiranPalette.adapt(Color(0x4D000000)),
+          contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(
+              color: invalid
+                  ? ArsiranPalette.adapt(Color(0xAAFB7185))
+                  : ArsiranPalette.adapt(Color(0x1FFFFFFF)),
+            ),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(
+              color: invalid
+                  ? ArsiranPalette.adapt(Color(0xFFFB7185))
+                  : ArsiranPalette.adapt(Color(0xFF4F7DF3)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _dpiCard(double width, double value, String hint) {
+    final selected = _parsedDpi == value;
+    final dims = exportPixelDimensions(widget.doc.artboard, value);
+    return SizedBox(
+      width: width,
+      child: InkWell(
+        key: ValueKey('export-dpi-card-${value.round()}'),
+        onTap: () => _setDpi(value),
+        borderRadius: BorderRadius.circular(11),
+        child: Container(
+          height: 68,
+          padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected
+                ? ArsiranPalette.adapt(Color(0x264F7DF3))
+                : ArsiranPalette.adapt(Color(0x40000000)),
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(
+              color: selected
+                  ? ArsiranPalette.adapt(Color(0xAA4F7DF3))
+                  : ArsiranPalette.adapt(Color(0x1FFFFFFF)),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${value.round()} DPI',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: selected
+                            ? ArsiranPalette.white
+                            : ArsiranPalette.adapt(Color(0xFFE2E8F0)),
+                        fontFamily: 'JetBrains Mono',
+                      ),
+                    ),
+                  ),
+                  if (selected)
+                    Icon(
+                      LucideIcons.check,
+                      size: 13,
+                      color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
+                    ),
+                ],
+              ),
+              SizedBox(height: 2),
+              Text(
+                hint,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 9.5,
+                  color: selected
+                      ? ArsiranPalette.adapt(Color(0xFFE2E8F0))
+                      : ArsiranPalette.adapt(Color(0xFF94A3B8)),
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+              Text(
+                '${dims.width} × ${dims.height} px',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 8.5,
+                  color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
+                  fontFamily: 'JetBrains Mono',
+                ),
+              ),
+            ],
           ),
         ),
       ),

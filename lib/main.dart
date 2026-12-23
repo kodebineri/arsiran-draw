@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +15,8 @@ import 'state/studio_controller.dart';
 import 'ui/app_palette.dart';
 import 'ui/liquid_glass_background.dart';
 import 'ui/missing_fonts_dialog.dart';
+import 'ui/pro_upgrade_sheet.dart';
+import 'ui/splash_screen.dart';
 import 'ui/studio_screen.dart';
 import 'ui/visual_effects.dart';
 import 'ui/welcome_screen.dart';
@@ -46,11 +49,18 @@ class ArsiranApp extends StatefulWidget {
     required this.controller,
     this.openWithService,
     this.dragDropService,
+    this.enableSplash,
+    this.splashDuration = const Duration(milliseconds: 2200),
   });
 
   final StudioController controller;
   final OpenWithService? openWithService;
   final DragDropService? dragDropService;
+
+  /// Overrides the launch splash. When null it is enabled in normal app runs
+  /// and skipped in the Flutter test harness.
+  final bool? enableSplash;
+  final Duration splashDuration;
 
   @override
   State<ArsiranApp> createState() => _ArsiranAppState();
@@ -65,12 +75,17 @@ class _ArsiranAppState extends State<ArsiranApp> {
       widget.dragDropService ?? const DragDropService();
   bool _dragHovering = false;
   Offset? _dragHoverPosition;
+  bool _showSplash = false;
 
   StudioController get controller => widget.controller;
+  static bool get _isTestEnvironment =>
+      Platform.environment['FLUTTER_TEST'] == 'true';
 
   @override
   void initState() {
     super.initState();
+    _showSplash = widget.enableSplash ?? !_isTestEnvironment;
+    controller.setProUpgradePresenter(_presentProSheet);
     _openWith.setFileHandler(_handleOpenFiles);
     _dragDrop.setHandler(_handleDragDropEvent);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -79,10 +94,29 @@ class _ArsiranAppState extends State<ArsiranApp> {
   }
 
   @override
+  void didUpdateWidget(covariant ArsiranApp oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.setProUpgradePresenter(null);
+      controller.setProUpgradePresenter(_presentProSheet);
+    }
+  }
+
+  @override
   void dispose() {
+    controller.setProUpgradePresenter(null);
     _openWith.setFileHandler(null);
     _dragDrop.setHandler(null);
     super.dispose();
+  }
+
+  Future<bool> _presentProSheet({String? reason}) async {
+    final context = _navigatorKey.currentContext;
+    if (context == null) {
+      await controller.presentBrushBundlePaywall();
+      return controller.brushBundleUnlocked;
+    }
+    return showProUpgradeSheet(context, controller, reason: reason);
   }
 
   Future<void> _loadInitialFiles() async {
@@ -120,8 +154,7 @@ class _ArsiranAppState extends State<ArsiranApp> {
 
   Point? _dropWorldPoint(Offset logicalPosition) {
     if (controller.showWelcome || !controller.hasActiveCanvas) return null;
-    final renderObject =
-        _canvasAreaKey.currentContext?.findRenderObject();
+    final renderObject = _canvasAreaKey.currentContext?.findRenderObject();
     if (renderObject is! RenderBox || !renderObject.hasSize) return null;
     final local = renderObject.globalToLocal(logicalPosition);
     if (local.dx < 0 ||
@@ -138,22 +171,15 @@ class _ArsiranAppState extends State<ArsiranApp> {
   }
 
   Future<void> _handleDrop(List<String> paths, Offset position) async {
-    final cleanPaths =
-        paths.where((path) => path.trim().isNotEmpty).toList();
+    final cleanPaths = paths.where((path) => path.trim().isNotEmpty).toList();
     if (cleanPaths.isEmpty) {
       controller.showToast('No supported files to import');
       return;
     }
-    await _handleOpenFiles(
-      cleanPaths,
-      dropPoint: _dropWorldPoint(position),
-    );
+    await _handleOpenFiles(cleanPaths, dropPoint: _dropWorldPoint(position));
   }
 
-  Future<void> _handleOpenFiles(
-    List<String> paths, {
-    Point? dropPoint,
-  }) async {
+  Future<void> _handleOpenFiles(List<String> paths, {Point? dropPoint}) async {
     if (!mounted || paths.isEmpty) return;
     await controller.openExternalFiles(
       paths,
@@ -222,44 +248,36 @@ class _ArsiranAppState extends State<ArsiranApp> {
           (states) => states.contains(WidgetState.selected)
               ? onAccent
               : (liquid
-                  ? (dark
-                      ? const Color(0xFFD6E3F8)
-                      : const Color(0xFF7B8FAB))
-                  : const Color(0xFFCBD5E1)),
+                    ? (dark ? const Color(0xFFD6E3F8) : const Color(0xFF7B8FAB))
+                    : const Color(0xFFCBD5E1)),
         ),
         trackColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
               ? accent
-              : (dark
-                  ? const Color(0x33FFFFFF)
-                  : const Color(0x33000000)),
+              : (dark ? const Color(0x33FFFFFF) : const Color(0x33000000)),
         ),
-        trackOutlineColor:
-            const WidgetStatePropertyAll<Color>(Colors.transparent),
+        trackOutlineColor: const WidgetStatePropertyAll<Color>(
+          Colors.transparent,
+        ),
       ),
       sliderTheme: SliderThemeData(
         activeTrackColor: accent,
-        inactiveTrackColor:
-            dark ? const Color(0x26FFFFFF) : const Color(0x26000000),
+        inactiveTrackColor: dark
+            ? const Color(0x26FFFFFF)
+            : const Color(0x26000000),
         thumbColor: dark ? Colors.white : accent,
         trackHeight: 3,
       ),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
           color: liquid
-              ? (dark
-                  ? const Color(0xE614223B)
-                  : const Color(0xE6FFFFFF))
+              ? (dark ? const Color(0xE614223B) : const Color(0xE6FFFFFF))
               : (dark ? const Color(0xFF0D0F14) : Colors.white),
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
             color: liquid
-                ? (dark
-                    ? const Color(0x4DC4ECFF)
-                    : const Color(0x262F5A94))
-                : (dark
-                    ? const Color(0x26FFFFFF)
-                    : const Color(0x1F0F172A)),
+                ? (dark ? const Color(0x4DC4ECFF) : const Color(0x262F5A94))
+                : (dark ? const Color(0x26FFFFFF) : const Color(0x1F0F172A)),
           ),
         ),
         textStyle: TextStyle(
@@ -271,10 +289,23 @@ class _ArsiranAppState extends State<ArsiranApp> {
     );
   }
 
+  void _finishSplash() {
+    if (!mounted || !_showSplash) return;
+    setState(() => _showSplash = false);
+  }
+
   Widget _buildHome(BuildContext context) {
+    if (_showSplash) {
+      return SplashScreen(
+        duration: widget.splashDuration,
+        onFinish: _finishSplash,
+      );
+    }
     final liquid = ArsiranPalette.isLiquid;
-    return Stack(
-      children: [
+    return Material(
+      type: MaterialType.transparency,
+      child: Stack(
+        children: [
         if (liquid)
           Positioned.fill(
             child: LiquidGlassBackground(dark: ArsiranPalette.isDark),
@@ -287,10 +318,7 @@ class _ArsiranAppState extends State<ArsiranApp> {
         else if (controller.showWelcome)
           WelcomeScreen(controller: controller)
         else
-          StudioScreen(
-            controller: controller,
-            canvasAreaKey: _canvasAreaKey,
-          ),
+          StudioScreen(controller: controller, canvasAreaKey: _canvasAreaKey),
         if (_dragHovering)
           Positioned.fill(
             child: IgnorePointer(
@@ -333,7 +361,8 @@ class _ArsiranAppState extends State<ArsiranApp> {
               ),
             ),
           ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -346,7 +375,8 @@ class _ArsiranAppState extends State<ArsiranApp> {
         ArsiranPalette.setThemePreference(preference);
         ArsiranPalette.setAccentHex(settings.accentColor);
         ArsiranVisualEffects.setEnabled(settings.visualEffects);
-        final liquid = preference == AppThemePreference.liquidDark ||
+        final liquid =
+            preference == AppThemePreference.liquidDark ||
             preference == AppThemePreference.liquidLight;
         return MaterialApp(
           navigatorKey: _navigatorKey,
@@ -362,13 +392,14 @@ class _ArsiranAppState extends State<ArsiranApp> {
             SystemChrome.setSystemUIOverlayStyle(
               SystemUiOverlayStyle(
                 statusBarColor: Colors.transparent,
-                statusBarIconBrightness:
-                    dark ? Brightness.light : Brightness.dark,
-                statusBarBrightness:
-                    dark ? Brightness.dark : Brightness.light,
+                statusBarIconBrightness: dark
+                    ? Brightness.light
+                    : Brightness.dark,
+                statusBarBrightness: dark ? Brightness.dark : Brightness.light,
                 systemNavigationBarColor: Colors.transparent,
-                systemNavigationBarIconBrightness:
-                    dark ? Brightness.light : Brightness.dark,
+                systemNavigationBarIconBrightness: dark
+                    ? Brightness.light
+                    : Brightness.dark,
                 systemNavigationBarDividerColor: Colors.transparent,
                 systemStatusBarContrastEnforced: false,
                 systemNavigationBarContrastEnforced: false,

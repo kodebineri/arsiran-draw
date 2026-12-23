@@ -5,6 +5,29 @@ import 'sample_document.dart';
 
 enum TemplateCategory { illustration, social, ui }
 
+/// Job-specific libraries that require the Pro entitlement.
+enum ProTemplateCategory {
+  stickerSheets,
+  artPrints,
+  social,
+  logoBrand,
+  labelsPackaging,
+  presentation,
+  uiKits,
+}
+
+extension ProTemplateCategoryLabel on ProTemplateCategory {
+  String get label => switch (this) {
+        ProTemplateCategory.stickerSheets => 'Sticker Sheets',
+        ProTemplateCategory.artPrints => 'Art Prints',
+        ProTemplateCategory.social => 'Social',
+        ProTemplateCategory.logoBrand => 'Logo & Brand',
+        ProTemplateCategory.labelsPackaging => 'Labels & Packaging',
+        ProTemplateCategory.presentation => 'Presentation',
+        ProTemplateCategory.uiKits => 'UI Kits',
+      };
+}
+
 class ProjectTemplate {
   const ProjectTemplate({
     required this.id,
@@ -15,6 +38,8 @@ class ProjectTemplate {
     required this.width,
     required this.height,
     required this.createDocument,
+    this.proCategory,
+    this.paletteId,
   });
 
   final String id;
@@ -25,6 +50,15 @@ class ProjectTemplate {
   final double width;
   final double height;
   final VectorDocument Function() createDocument;
+
+  /// Non-null for Pro-only job templates. Free starter templates leave this
+  /// null and keep using [TemplateCategory] filters.
+  final ProTemplateCategory? proCategory;
+
+  /// Curated palettes bundled into the template document (Pro templates).
+  final String? paletteId;
+
+  bool get isPro => proCategory != null;
 }
 
 TextObject _text({

@@ -18,11 +18,17 @@
                         <subviews>
                             <imageView opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center" image="LaunchImage" translatesAutoresizingMaskIntoConstraints="NO" id="YRO-k0-Ey4">
                             </imageView>
+                            <imageView opaque="NO" clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchMascot" translatesAutoresizingMaskIntoConstraints="NO" id="M4S-k0-M4s">
+                            </imageView>
                         </subviews>
-                        <color key="backgroundColor" red="1" green="1" blue="1" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                        <color key="backgroundColor" red="0.05490196078" green="0.05098039216" blue="0.1058823529" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
                         <constraints>
                             <constraint firstItem="YRO-k0-Ey4" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="1a2-6s-vTC"/>
                             <constraint firstItem="YRO-k0-Ey4" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" id="4X2-HB-R7a"/>
+                            <constraint firstItem="M4S-k0-M4s" firstAttribute="trailing" secondItem="Ze5-6b-2t3" secondAttribute="trailing" constant="-24" id="m4s-trail-01"/>
+                            <constraint firstItem="M4S-k0-M4s" firstAttribute="bottom" secondItem="Ze5-6b-2t3" secondAttribute="bottom" constant="0" id="m4s-bottom-01"/>
+                            <constraint firstItem="M4S-k0-M4s" firstAttribute="width" constant="128" id="m4s-width-01"/>
+                            <constraint firstItem="M4S-k0-M4s" firstAttribute="height" constant="128" id="m4s-height-01"/>
                         </constraints>
                     </view>
                 </viewController>
@@ -33,5 +39,6 @@
     </scenes>
     <resources>
         <image name="LaunchImage" width="168" height="185"/>
+        <image name="LaunchMascot" width="128" height="128"/>
     </resources>
 </document>

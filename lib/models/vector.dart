@@ -136,7 +136,7 @@ enum StrokeJoinType { miter, round, bevel }
 
 enum StrokeDashType { solid, dashed, dotted }
 
-enum FillType { solid, linear, radial, reflect, image }
+enum FillType { solid, linear, radial, reflect, image, pattern }
 
 enum ImageFillMode { tile, cover, contain, stretch }
 
@@ -438,6 +438,9 @@ class ObjectStyle {
     this.fillImageScale = 1,
     this.fillImageRotation = 0,
     this.fillImageMode = ImageFillMode.tile,
+    this.fillPatternId = 'halftone-dots',
+    this.fillPatternScale = 1,
+    this.fillPatternRotation = 0,
     this.strokeEnabled = true,
     this.strokeColor = '#0F172A',
     this.strokeWidth = 3,
@@ -468,6 +471,9 @@ class ObjectStyle {
   final double fillImageScale;
   final double fillImageRotation;
   final ImageFillMode fillImageMode;
+  final String fillPatternId;
+  final double fillPatternScale;
+  final double fillPatternRotation;
   final bool strokeEnabled;
   final String strokeColor;
   final double strokeWidth;
@@ -504,6 +510,9 @@ class ObjectStyle {
     double? fillImageRotation,
     ImageFillMode? fillImageMode,
     bool clearFillImage = false,
+    String? fillPatternId,
+    double? fillPatternScale,
+    double? fillPatternRotation,
     bool? strokeEnabled,
     String? strokeColor,
     double? strokeWidth,
@@ -539,6 +548,9 @@ class ObjectStyle {
         fillImageScale: fillImageScale ?? this.fillImageScale,
         fillImageRotation: fillImageRotation ?? this.fillImageRotation,
         fillImageMode: fillImageMode ?? this.fillImageMode,
+        fillPatternId: fillPatternId ?? this.fillPatternId,
+        fillPatternScale: fillPatternScale ?? this.fillPatternScale,
+        fillPatternRotation: fillPatternRotation ?? this.fillPatternRotation,
         strokeEnabled: strokeEnabled ?? this.strokeEnabled,
         strokeColor: strokeColor ?? this.strokeColor,
         strokeWidth: strokeWidth ?? this.strokeWidth,
@@ -574,6 +586,9 @@ class ObjectStyle {
           'fillImageRotation': fillImageRotation,
           'fillImageMode': imageFillModeNames[fillImageMode],
         },
+        'fillPatternId': fillPatternId,
+        'fillPatternScale': fillPatternScale,
+        'fillPatternRotation': fillPatternRotation,
         'strokeEnabled': strokeEnabled,
         'strokeColor': strokeColor,
         'strokeWidth': strokeWidth,
@@ -654,6 +669,13 @@ class ObjectStyle {
         fillImageRotation:
             (json['fillImageRotation'] as num?)?.toDouble() ?? 0,
         fillImageMode: parseImageFillMode(json['fillImageMode'] as String?),
+        fillPatternId: sanitizePatternId(json['fillPatternId'] as String?),
+        fillPatternScale:
+            ((json['fillPatternScale'] as num?)?.toDouble() ?? 1)
+                .clamp(0.25, 4.0)
+                .toDouble(),
+        fillPatternRotation:
+            ((json['fillPatternRotation'] as num?)?.toDouble() ?? 0) % 360,
         strokeEnabled: json['strokeEnabled'] as bool? ?? true,
         strokeColor: sanitizeColor(json['strokeColor'] as String?, fallback: '#0F172A'),
         strokeWidth: (json['strokeWidth'] as num?)?.toDouble() ?? 3,
@@ -2840,6 +2862,39 @@ class VectorDocument {
       attributions: attributions,
       pages: basePages,
       activePageIndex: index,
+    );
+  }
+
+  VectorDocument documentForPage(int index) {
+    final synced = syncActivePage();
+    final safeIndex = index.clamp(0, synced.pages.length - 1).toInt();
+    if (safeIndex == synced.activePageIndex) {
+      final active = synced.activePage;
+      return VectorDocument._(
+        id: synced.id,
+        name: synced.name,
+        artboard: active.artboard,
+        layers: active.layers,
+        objects: active.objects,
+        guides: active.guides,
+        palettes: synced.palettes,
+        attributions: synced.attributions,
+        pages: synced.pages,
+        activePageIndex: safeIndex,
+      );
+    }
+    final page = synced.pages[safeIndex];
+    return VectorDocument._(
+      id: synced.id,
+      name: synced.name,
+      artboard: page.artboard,
+      layers: page.layers,
+      objects: page.objects,
+      guides: page.guides,
+      palettes: synced.palettes,
+      attributions: synced.attributions,
+      pages: synced.pages,
+      activePageIndex: safeIndex,
     );
   }
 

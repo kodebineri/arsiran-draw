@@ -12,6 +12,9 @@ import 'glass_surface.dart';
 import 'inspector_panel.dart' show showColorPickerDialog;
 import 'liquid_glass_background.dart';
 import 'privacy_dialog.dart';
+import 'pro_license_dialog.dart';
+import 'pro_terms_dialog.dart';
+import 'pro_upgrade_sheet.dart';
 import 'spiral_icon.dart';
 
 const List<(String key, String label, String hex)> _accentPresets = [
@@ -79,53 +82,11 @@ Future<void> showAboutArsiranDialog(BuildContext context) {
       key: const ValueKey('about-dialog'),
       backgroundColor: ArsiranPalette.dialogSurface,
       surfaceTintColor: Colors.transparent,
+      contentPadding: EdgeInsets.zero,
+      titlePadding: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
         side: BorderSide(color: ArsiranPalette.border),
-      ),
-      title: Row(
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: ArsiranPalette.adapt(const Color(0x264F7DF3)),
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: Icon(
-              LucideIcons.info,
-              size: 20,
-              color: ArsiranPalette.accent,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'About Arsiran Draw',
-                  key: const ValueKey('about-title'),
-                  style: TextStyle(
-                    color: text,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    fontFamily: 'Plus Jakarta Sans',
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Version 1.0.0',
-                  style: TextStyle(
-                    color: muted,
-                    fontSize: 11,
-                    fontFamily: 'Plus Jakarta Sans',
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
       content: SizedBox(
         width: 460,
@@ -133,33 +94,66 @@ Future<void> showAboutArsiranDialog(BuildContext context) {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Arsiran Draw is a tablet-first vector illustration studio for Android and iOS, built with Flutter.',
-              style: TextStyle(
-                color: text,
-                fontSize: 12,
-                height: 1.45,
-                fontFamily: 'Plus Jakarta Sans',
+            ClipRRect(
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(18),
+              ),
+              child: AspectRatio(
+                aspectRatio: 3061 / 1312,
+                child: Image.asset(
+                  'assets/branding/about_banner.jpg',
+                  key: const ValueKey('about-banner'),
+                  fit: BoxFit.cover,
+                  filterQuality: FilterQuality.medium,
+                  semanticLabel: 'Arsiran Draw banner',
+                ),
               ),
             ),
-            const SizedBox(height: 10),
-            Text(
-              'Projects stay on your device. Free Assets and the Font Library contact third-party providers only when you choose to use them, and licensed assets can carry attribution metadata and credit captions.',
-              style: TextStyle(
-                color: muted,
-                fontSize: 11.5,
-                height: 1.45,
-                fontFamily: 'Plus Jakarta Sans',
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Bundled fonts and third-party libraries remain the property of their respective authors and are distributed under their own licenses.',
-              style: TextStyle(
-                color: muted,
-                fontSize: 11,
-                height: 1.4,
-                fontFamily: 'Plus Jakarta Sans',
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Version 1.0.0',
+                    key: const ValueKey('about-version'),
+                    style: TextStyle(
+                      color: muted,
+                      fontSize: 11,
+                      fontFamily: 'Plus Jakarta Sans',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Arsiran Draw is a tablet-first vector illustration studio for Android and iOS, built with Flutter.',
+                    style: TextStyle(
+                      color: text,
+                      fontSize: 12,
+                      height: 1.45,
+                      fontFamily: 'Plus Jakarta Sans',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Projects stay on your device. Free Assets and the Font Library contact third-party providers only when you choose to use them, and licensed assets can carry attribution metadata and credit captions.',
+                    style: TextStyle(
+                      color: muted,
+                      fontSize: 11.5,
+                      height: 1.45,
+                      fontFamily: 'Plus Jakarta Sans',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Bundled fonts and third-party libraries remain the property of their respective authors and are distributed under their own licenses.',
+                    style: TextStyle(
+                      color: muted,
+                      fontSize: 11,
+                      height: 1.4,
+                      fontFamily: 'Plus Jakarta Sans',
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -359,6 +353,16 @@ class SettingsPage extends StatelessWidget {
                                 ],
                               ),
                             ),
+                            if (controller.billingAvailable)
+                              _SettingsSection(
+                                panel: panel,
+                                border: border,
+                                icon: LucideIcons.gem,
+                                title: 'Arsiran Pro',
+                                subtitle:
+                                    'Unlock Arsiran Pro with a one-time purchase. Purchases are handled by Google Play or the App Store and can be restored on any device signed in to the same store account.',
+                                child: _ProSettingsPanel(controller: controller),
+                              ),
                             _SettingsSection(
                               panel: panel,
                               border: border,
@@ -669,6 +673,182 @@ class _SettingsSection extends StatelessWidget {
           child,
         ],
       ),
+    );
+  }
+}
+
+class _ProSettingsPanel extends StatelessWidget {
+  const _ProSettingsPanel({required this.controller});
+
+  final StudioController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final unlocked = controller.brushBundleUnlocked;
+    final offer = controller.brushBundleOffer;
+    final busy = controller.billingBusy;
+    final accent = ArsiranPalette.accent;
+    final accentSoft = ArsiranPalette.accentSoft;
+    final text = ArsiranPalette.primaryText;
+    final muted = ArsiranPalette.mutedText;
+    final border = ArsiranPalette.border;
+    final price = offer?.priceString;
+    final lockedDetail = price == null
+        ? 'One-time purchase · price shown in the store'
+        : 'One-time purchase · $price';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          key: const ValueKey('settings-brush-bundle-status-card'),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: unlocked ? 0.12 : 0.06),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: unlocked ? accent : border),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  unlocked ? LucideIcons.badgeCheck : LucideIcons.lock,
+                  size: 18,
+                  color: unlocked ? accentSoft : muted,
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      unlocked
+                          ? 'Arsiran Pro Owned'
+                          : 'Arsiran Pro Locked',
+                      key: const ValueKey('settings-brush-bundle-status'),
+                      style: TextStyle(
+                        color: text,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        fontFamily: 'Plus Jakarta Sans',
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      unlocked
+                          ? 'Pro is active on this store account.'
+                          : lockedDetail,
+                      key: const ValueKey('settings-brush-bundle-detail'),
+                      style: TextStyle(
+                        color: muted,
+                        fontSize: 10.5,
+                        height: 1.35,
+                        fontFamily: 'Plus Jakarta Sans',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            if (!unlocked)
+              _SettingsToolbarCard(
+                key: const ValueKey('settings-brush-bundle-buy'),
+                icon: LucideIcons.shoppingBag,
+                label: busy
+                    ? 'Opening…'
+                    : (price == null
+                          ? 'Get Arsiran Pro'
+                          : 'Get Arsiran Pro · $price'),
+                selected: true,
+                onTap: busy
+                    ? () {}
+                    : () {
+                        showProUpgradeSheet(context, controller);
+                      },
+              ),
+            _SettingsToolbarCard(
+              key: const ValueKey('settings-brush-bundle-restore'),
+              icon: LucideIcons.refreshCcw,
+              label: busy ? 'Please wait…' : 'Restore Purchases',
+              selected: false,
+              onTap: busy
+                  ? () {}
+                  : () {
+                      controller.restoreBrushBundlePurchases();
+                    },
+            ),
+            if (unlocked)
+              _SettingsToolbarCard(
+                key: const ValueKey('settings-brush-bundle-center'),
+                icon: LucideIcons.lifeBuoy,
+                label: 'Purchase Support',
+                selected: false,
+                onTap: busy
+                    ? () {}
+                    : () {
+                        controller.openBrushBundleCustomerCenter();
+                      },
+              ),
+          ],
+        ),
+        Wrap(
+          spacing: 4,
+          runSpacing: 4,
+          children: [
+            TextButton(
+              key: const ValueKey('settings-pro-terms'),
+              onPressed: () => showProTermsDialog(context),
+              style: TextButton.styleFrom(
+                foregroundColor: accentSoft,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                minimumSize: const Size(0, 34),
+              ),
+              child: const Text(
+                'Terms of Service',
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+              ),
+            ),
+            TextButton(
+              key: const ValueKey('settings-pro-license'),
+              onPressed: () => showProAssetLicenseDialog(context),
+              style: TextButton.styleFrom(
+                foregroundColor: accentSoft,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                minimumSize: const Size(0, 34),
+              ),
+              child: const Text(
+                'Pro Asset License',
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+        if (unlocked) ...[
+          const SizedBox(height: 4),
+          Text(
+            'Use Purchase Support to restore, view purchase history, or request help with this purchase.',
+            style: TextStyle(
+              color: muted,
+              fontSize: 10.5,
+              height: 1.35,
+              fontFamily: 'Plus Jakarta Sans',
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

@@ -130,6 +130,14 @@ String sanitizeImageSrc(String? raw) {
   return 'data:image/${match.group(1)!.toLowerCase()};base64,${match.group(2)!}';
 }
 
+final RegExp _patternIdPattern = RegExp(r'^[a-z0-9][a-z0-9-]{0,39}$');
+
+String sanitizePatternId(String? raw) {
+  final value = raw?.trim().toLowerCase() ?? '';
+  if (_patternIdPattern.hasMatch(value)) return value;
+  return 'halftone-dots';
+}
+
 String? sanitizeOptionalImageSrc(String? raw) {
   if (raw == null) return null;
   final safe = sanitizeImageSrc(raw);

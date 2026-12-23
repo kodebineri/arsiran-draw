@@ -11,7 +11,8 @@ String renderSvgGradientDef(
   final type = style.fillType;
   if (!style.fillEnabled ||
       type == FillType.solid ||
-      type == FillType.image) {
+      type == FillType.image ||
+      type == FillType.pattern) {
     return '';
   }
   final stopsMarkup = sortedGradientStops(resolved.stops)

@@ -300,6 +300,38 @@ double exportScaleForDpi(Artboard artboard, double? exportDpi) {
   );
 }
 
+/// Resolves the export pixel size. Explicit [outputWidth]/[outputHeight]
+/// override the DPI calculation; a missing side follows the artboard aspect
+/// ratio. All dimensions are capped at 8192 px per side.
+({int width, int height}) resolveExportPixelDimensions(
+  Artboard artboard,
+  double? exportDpi, {
+  int? outputWidth,
+  int? outputHeight,
+}) {
+  final fallback = exportPixelDimensions(artboard, exportDpi);
+  final safeW = outputWidth != null && outputWidth > 0
+      ? outputWidth.clamp(1, 8192)
+      : null;
+  final safeH = outputHeight != null && outputHeight > 0
+      ? outputHeight.clamp(1, 8192)
+      : null;
+  if (safeW == null && safeH == null) return fallback;
+  if (safeW != null && safeH != null) {
+    return (width: safeW, height: safeH);
+  }
+  if (safeW != null) {
+    final height = (safeW * artboard.height / artboard.width)
+        .round()
+        .clamp(1, 8192);
+    return (width: safeW, height: height);
+  }
+  final width = (safeH! * artboard.width / artboard.height)
+      .round()
+      .clamp(1, 8192);
+  return (width: width, height: safeH);
+}
+
 /// PDF page size in PostScript points (1/72 inch), derived from physical size.
 ({double width, double height}) pdfPageSizePoints(Artboard artboard) {
   final projectDpi = sanitizeDpi(artboard.dpi);

@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../models/vector.dart';
+import 'export_options.dart';
 import 'sanitize.dart';
 import 'toolbar_items.dart';
 
@@ -39,6 +40,8 @@ class AppSettings {
     this.visualEffects = true,
     this.toolbarItems,
     this.gridSize = defaultGridSize,
+    this.exportPresets = const [],
+    this.customCanvasPresets = const [],
   });
 
   /// `null` means "ask every time" (use the form's own default).
@@ -63,6 +66,12 @@ class AppSettings {
   /// Spacing in pixels for the canvas grid and grid snapping.
   final double gridSize;
 
+  /// Saved Pro export presets (format, DPI, batch/print/SVG options).
+  final List<ExportPreset> exportPresets;
+
+  /// Saved Pro custom canvas dimensions.
+  final List<CustomCanvasPreset> customCanvasPresets;
+
   List<String> get visibleToolbarItems => toolbarItems == null
       ? allToolbarItemIds
       : normalizeToolbarItemIds(toolbarItems!);
@@ -81,6 +90,8 @@ class AppSettings {
     List<String>? toolbarItems,
     bool resetToolbarItems = false,
     double? gridSize,
+    List<ExportPreset>? exportPresets,
+    List<CustomCanvasPreset>? customCanvasPresets,
   }) =>
       AppSettings(
         defaultUnit:
@@ -97,6 +108,12 @@ class AppSettings {
                 ? this.toolbarItems
                 : normalizeToolbarItemIds(toolbarItems)),
         gridSize: gridSize == null ? this.gridSize : normalizeGridSize(gridSize),
+        exportPresets: exportPresets == null
+            ? this.exportPresets
+            : normalizeExportPresets(exportPresets),
+        customCanvasPresets: customCanvasPresets == null
+            ? this.customCanvasPresets
+            : normalizeCustomCanvasPresets(customCanvasPresets),
       );
 
   Map<String, dynamic> toJson() => {
@@ -110,6 +127,11 @@ class AppSettings {
         'visualEffects': visualEffects,
         if (toolbarItems != null) 'toolbarItems': visibleToolbarItems,
         'gridSize': gridSize,
+        if (exportPresets.isNotEmpty)
+          'exportPresets': exportPresets.map((preset) => preset.toJson()).toList(),
+        if (customCanvasPresets.isNotEmpty)
+          'customCanvasPresets':
+              customCanvasPresets.map((preset) => preset.toJson()).toList(),
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -143,6 +165,29 @@ class AppSettings {
     final List<String>? toolbarItems = rawToolbarItems is List
         ? normalizeToolbarItemIds(rawToolbarItems.whereType<String>())
         : null;
+    final rawExportPresets = json['exportPresets'];
+    final exportPresets = rawExportPresets is List
+        ? normalizeExportPresets(
+            rawExportPresets
+                .whereType<Map>()
+                .map(
+                  (entry) =>
+                      ExportPreset.fromJson(Map<String, dynamic>.from(entry)),
+                ),
+          )
+        : const <ExportPreset>[];
+    final rawSizePresets = json['customCanvasPresets'];
+    final customCanvasPresets = rawSizePresets is List
+        ? normalizeCustomCanvasPresets(
+            rawSizePresets
+                .whereType<Map>()
+                .map(
+                  (entry) => CustomCanvasPreset.fromJson(
+                    Map<String, dynamic>.from(entry),
+                  ),
+                ),
+          )
+        : const <CustomCanvasPreset>[];
     return AppSettings(
       defaultUnit: unit,
       defaultDpi: dpi,
@@ -159,6 +204,8 @@ class AppSettings {
       gridSize: normalizeGridSize(
         json['gridSize'] is num ? (json['gridSize'] as num).toDouble() : null,
       ),
+      exportPresets: exportPresets,
+      customCanvasPresets: customCanvasPresets,
     );
   }
 }

@@ -10,7 +10,7 @@ packages:
     source: hosted
     version: "2.4.1"
   archive:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: archive
       sha256: "2fda90592c0afd219c5e285618a98da835cd10df38372666093d25dfe457a2d0"
@@ -137,6 +137,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.8.1"
+  equatable:
+    dependency: transitive
+    description:
+      name: equatable
+      sha256: ea36e500cbf0ec18361deabca755434f73e42fe53c5130021c7e2d6b5ebe1702
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.0.0"
   fake_async:
     dependency: transitive
     description:
@@ -517,6 +525,22 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.2.1"
+  purchases_flutter:
+    dependency: "direct main"
+    description:
+      name: purchases_flutter
+      sha256: cfa614429eff78f78c0d6aeb4b2b23911c81466310ffbf34dc02ba268e8c61be
+      url: "https://pub.dev"
+    source: hosted
+    version: "12.5.0"
+  purchases_ui_flutter:
+    dependency: "direct main"
+    description:
+      name: purchases_ui_flutter
+      sha256: b6a1318524f9f03f343884ba58c32f9ef5d0c848216fbaaf26b49c300576653e
+      url: "https://pub.dev"
+    source: hosted
+    version: "12.5.0"
   qr:
     dependency: transitive
     description:

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+
 import 'app_palette.dart';
 
 import '../core/boolean_ops.dart';
@@ -13,6 +14,7 @@ import '../models/vector.dart';
 import '../state/studio_controller.dart';
 import 'artboard_limit_dialog.dart';
 import 'boolean_icon.dart';
+import 'brand_mark.dart';
 import 'context_menu.dart';
 import 'export_dialog.dart';
 import 'free_assets_dialogs.dart';
@@ -20,6 +22,7 @@ import 'glass_surface.dart';
 import 'image_fill_controls.dart';
 import 'inspector_panel.dart';
 import 'missing_fonts_dialog.dart';
+import 'pattern_fill_controls.dart';
 import 'page_controls.dart';
 import 'rename_dialog.dart';
 import 'settings_page.dart';
@@ -33,12 +36,9 @@ Color get _panel => ArsiranPalette.adapt(Color(0xFF191C23));
 Color get _accent => ArsiranPalette.adapt(Color(0xFF4F7DF3));
 Color get _accentSoft => ArsiranPalette.adapt(Color(0xFF7DA2FF));
 Color get _muted => ArsiranPalette.adapt(Color(0xFF94A3B8));
+
 class StudioScreen extends StatefulWidget {
-  const StudioScreen({
-    super.key,
-    required this.controller,
-    this.canvasAreaKey,
-  });
+  const StudioScreen({super.key, required this.controller, this.canvasAreaKey});
 
   final StudioController controller;
   final GlobalKey? canvasAreaKey;
@@ -90,20 +90,19 @@ class _StudioScreenState extends State<StudioScreen> {
   }
 
   Future<void> _openExportDialog() async {
-    final request = await showExportDialog(context, doc: c.doc);
+    final request = await showExportDialog(context, doc: c.doc, controller: c);
     if (request == null) return;
     await c.exportArtwork(
       request.format,
       dpi: request.dpi,
       action: request.action,
+      options: request.options,
     );
   }
 
   Future<void> _openSettingsPage() {
     return Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => SettingsPage(controller: c),
-      ),
+      MaterialPageRoute<void>(builder: (_) => SettingsPage(controller: c)),
     );
   }
 
@@ -162,85 +161,92 @@ class _StudioScreenState extends State<StudioScreen> {
       onEnd: c.finishHistoryBatch,
       child: Scaffold(
         backgroundColor: _bg,
+        // Dialogs (rename, export, settings, etc.) handle keyboard avoidance
+        // themselves. Resizing the full editor workspace on every IME frame
+        // repaints the canvas and panels behind the dialog and makes the
+        // keyboard animation appear to move in slow motion.
+        resizeToAvoidBottomInset: false,
         body: Stack(
-        children: [
-          SafeArea(
-            child: Column(
-              children: [
-                _buildHeader(context),
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final wide = constraints.maxWidth >= 1024;
-                      final panel = _rightTab == null
-                          ? null
-                          : InspectorPanel(controller: c, tab: _rightTab!);
-                      final workspace = Row(
-                        children: [
-                          _ToolRail(
-                            controller: c,
-                            onInsertFreeAsset: _openFreeAssetDialog,
-                          ),
-                          Expanded(child: _buildCanvasArea()),
-                          if (wide && panel != null)
-                            SizedBox(width: 320, child: panel),
-                        ],
-                      );
-                      if (wide || panel == null) return workspace;
-                      return Stack(
-                        children: [
-                          workspace,
-                          Positioned(
-                            right: 0,
-                            top: 0,
-                            bottom: 0,
-                            width: math.min(320, constraints.maxWidth * 0.86),
-                            child: Material(
-                              color: Colors.transparent,
-                              elevation: 16,
-                              shadowColor: ArsiranPalette.adapt(Color(0xCC000000)),
-                              child: panel,
+          children: [
+            SafeArea(
+              child: Column(
+                children: [
+                  _buildHeader(context),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final wide = constraints.maxWidth >= 1024;
+                        final panel = _rightTab == null
+                            ? null
+                            : InspectorPanel(controller: c, tab: _rightTab!);
+                        final workspace = Row(
+                          children: [
+                            _ToolRail(
+                              controller: c,
+                              onInsertFreeAsset: _openFreeAssetDialog,
                             ),
-                          ),
-                        ],
-                      );
-                    },
+                            Expanded(child: _buildCanvasArea()),
+                            if (wide && panel != null)
+                              SizedBox(width: 320, child: panel),
+                          ],
+                        );
+                        if (wide || panel == null) return workspace;
+                        return Stack(
+                          children: [
+                            workspace,
+                            Positioned(
+                              right: 0,
+                              top: 0,
+                              bottom: 0,
+                              width: math.min(320, constraints.maxWidth * 0.86),
+                              child: Material(
+                                color: Colors.transparent,
+                                elevation: 16,
+                                shadowColor: ArsiranPalette.adapt(
+                                  Color(0xCC000000),
+                                ),
+                                child: panel,
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
                   ),
-                ),
-              ],
-            ),
-          ),
-          if (c.contextMenu != null)
-            Positioned.fill(
-              child: ContextMenuLayer(
-                controller: c,
-                onEditText: (obj) {
-                  if (obj is TextObject) {
-                    editTextObjectDialog(context, c, obj);
-                  } else if (obj is ButtonObject) {
-                    editButtonLabelDialog(context, c, obj);
-                  }
-                },
-                onRename: (obj) async {
-                  final nextName = await showRenameDialog(
-                    context,
-                    title: obj is GroupObject
-                        ? 'Rename Group'
-                        : 'Rename Component',
-                    initialValue: obj.name,
-                  );
-                  if (!mounted || nextName == null || nextName == obj.name) {
-                    return;
-                  }
-                  final current = c.doc.objects
-                      .where((o) => o.id == obj.id)
-                      .firstOrNull;
-                  if (current != null) {
-                    c.commitObjectChange(current.copyBase(name: nextName));
-                  }
-                },
+                ],
               ),
             ),
+            if (c.contextMenu != null)
+              Positioned.fill(
+                child: ContextMenuLayer(
+                  controller: c,
+                  onEditText: (obj) {
+                    if (obj is TextObject) {
+                      editTextObjectDialog(context, c, obj);
+                    } else if (obj is ButtonObject) {
+                      editButtonLabelDialog(context, c, obj);
+                    }
+                  },
+                  onRename: (obj) async {
+                    final nextName = await showRenameDialog(
+                      context,
+                      title: obj is GroupObject
+                          ? 'Rename Group'
+                          : 'Rename Component',
+                      initialValue: obj.name,
+                    );
+                    if (!mounted || nextName == null || nextName == obj.name) {
+                      return;
+                    }
+                    final current = c.doc.objects
+                        .where((o) => o.id == obj.id)
+                        .firstOrNull;
+                    if (current != null) {
+                      c.commitObjectChange(current.copyBase(name: nextName));
+                    }
+                  },
+                ),
+              ),
           ],
         ),
       ),
@@ -251,7 +257,9 @@ class _StudioScreenState extends State<StudioScreen> {
     return Stack(
       key: widget.canvasAreaKey,
       children: [
-        Positioned.fill(child: StudioCanvas(controller: c)),
+        Positioned.fill(
+          child: RepaintBoundary(child: StudioCanvas(controller: c)),
+        ),
         Positioned(
           left: 0,
           right: 0,
@@ -298,29 +306,22 @@ class _StudioScreenState extends State<StudioScreen> {
                   child: Row(
                     children: [
                       _HeaderTextButton(
-                        icon: LucideIcons.home,
+                        icon: LucideIcons.chevronLeft,
                         label: null,
                         onTap: c.returnToWelcome,
                         tooltip: 'Saved Projects & New Project',
                       ),
                       if (showBrand) ...[
+                        SizedBox(width: 6),
+                        const BrandMark(size: 28),
                         SizedBox(width: 8),
                         Text(
-                          'Arsiran Draw',
+                          'Draw',
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
                             color: ArsiranPalette.white,
                             letterSpacing: -0.3,
-                            height: 1,
-                          ),
-                        ),
-                        SizedBox(width: 8),
-                        Text(
-                          '/',
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: ArsiranPalette.adapt(Color(0xFF475569)),
                             height: 1,
                           ),
                         ),
@@ -419,10 +420,10 @@ class _StudioScreenState extends State<StudioScreen> {
                           constraints: BoxConstraints(minWidth: 54),
                           padding: EdgeInsets.symmetric(horizontal: 8),
                           alignment: Alignment.center,
-                          child: ValueListenableBuilder<int>(
-                            valueListenable: c.canvasRepaint,
-                            builder: (context, _, _) => Text(
-                              '${(c.viewport.zoom * 100).round()}%',
+                          child: ValueListenableBuilder<double>(
+                            valueListenable: c.zoomNotifier,
+                            builder: (context, zoom, _) => Text(
+                              '${(zoom * 100).round()}%',
                               style: TextStyle(
                                 fontSize: 12,
                                 color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
@@ -643,13 +644,12 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
           decoration: InputDecoration(
             filled: true,
             fillColor: ArsiranPalette.adapt(Color(0x4D000000)),
-            contentPadding: EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 11,
-            ),
+            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 11),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide(color: ArsiranPalette.adapt(Color(0x1FFFFFFF))),
+              borderSide: BorderSide(
+                color: ArsiranPalette.adapt(Color(0x1FFFFFFF)),
+              ),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
@@ -792,8 +792,7 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
                                   onTap: () => _selectUnit(unit),
                                 ),
                               ),
-                              if (unit != LengthUnit.inch)
-                                SizedBox(width: 6),
+                              if (unit != LengthUnit.inch) SizedBox(width: 6),
                             ],
                           ],
                         ),
@@ -946,7 +945,9 @@ class _DocumentUnitButton extends StatelessWidget {
         height: 44,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? ArsiranPalette.adapt(Color(0xFF4F7DF3)) : ArsiranPalette.adapt(Color(0x40000000)),
+          color: selected
+              ? ArsiranPalette.adapt(Color(0xFF4F7DF3))
+              : ArsiranPalette.adapt(Color(0x40000000)),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
             color: selected ? _accent : ArsiranPalette.adapt(Color(0x1FFFFFFF)),
@@ -957,7 +958,9 @@ class _DocumentUnitButton extends StatelessWidget {
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
-            color: selected ? ArsiranPalette.onAccent : ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+            color: selected
+                ? ArsiranPalette.onAccent
+                : ArsiranPalette.adapt(Color(0xFFCBD5E1)),
             fontFamily: 'JetBrains Mono',
           ),
         ),
@@ -1056,7 +1059,9 @@ class _HeaderIconButton extends StatelessWidget {
           width: size,
           height: size,
           decoration: BoxDecoration(
-            color: active ? ArsiranPalette.adapt(Color(0x334F7DF3)) : Colors.transparent,
+            color: active
+                ? ArsiranPalette.adapt(Color(0x334F7DF3))
+                : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
           ),
           child: Icon(
@@ -1064,7 +1069,9 @@ class _HeaderIconButton extends StatelessWidget {
             size: compact ? 17 : 20,
             color: active
                 ? _accentSoft
-                : (enabled ? ArsiranPalette.adapt(Color(0xFFCBD5E1)) : ArsiranPalette.adapt(Color(0xFF475569))),
+                : (enabled
+                      ? ArsiranPalette.adapt(Color(0xFFCBD5E1))
+                      : ArsiranPalette.adapt(Color(0xFF475569))),
           ),
         ),
       ),
@@ -1114,7 +1121,9 @@ class _PanelToggle extends StatelessWidget {
             Icon(
               icon,
               size: 16,
-              color: active ? ArsiranPalette.onAccent : ArsiranPalette.adapt(Color(0xFFE2E8F0)),
+              color: active
+                  ? ArsiranPalette.onAccent
+                  : ArsiranPalette.adapt(Color(0xFFE2E8F0)),
             ),
             if (label != null) ...[
               SizedBox(width: 6),
@@ -1123,7 +1132,9 @@ class _PanelToggle extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: active ? ArsiranPalette.onAccent : ArsiranPalette.adapt(Color(0xFFE2E8F0)),
+                  color: active
+                      ? ArsiranPalette.onAccent
+                      : ArsiranPalette.adapt(Color(0xFFE2E8F0)),
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
@@ -1142,10 +1153,11 @@ class _FillFloatingPanel extends StatelessWidget {
 
   static final _fillStyles = <(FillType, String)>[
     (FillType.solid, 'Solid'),
-    (FillType.image, 'Image'),
     (FillType.linear, 'Linear'),
     (FillType.radial, 'Radial'),
     (FillType.reflect, 'Reflect'),
+    (FillType.image, 'Image'),
+    (FillType.pattern, 'Pattern'),
   ];
 
   @override
@@ -1167,9 +1179,7 @@ class _FillFloatingPanel extends StatelessWidget {
       borderRadius: BorderRadius.circular(16),
       border: Border.all(
         color: ArsiranPalette.adapt(
-          ArsiranPalette.isLiquid
-              ? Color(0x66FFFFFF)
-              : Color(0x1FFFFFFF),
+          ArsiranPalette.isLiquid ? Color(0x66FFFFFF) : Color(0x1FFFFFFF),
         ),
       ),
       boxShadow: [
@@ -1260,7 +1270,9 @@ class _FillFloatingPanel extends StatelessWidget {
                     color: parseColor(style.fillColor)
                         .withValues(alpha: style.fillOpacity.clamp(0.0, 1.0)),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: ArsiranPalette.adapt(Color(0x33FFFFFF))),
+                    border: Border.all(
+                      color: ArsiranPalette.adapt(Color(0x33FFFFFF)),
+                    ),
                   ),
                 ),
               ),
@@ -1289,37 +1301,46 @@ class _FillFloatingPanel extends StatelessWidget {
             ),
           ),
           SizedBox(height: 6),
-          Row(
-            children: [
-              for (var i = 0; i < _fillStyles.length; i++) ...[
-                Expanded(
-                  child: _FillStyleChip(
-                    key: ValueKey('fill-panel-style-${_fillStyles[i].$1.name}'),
-                    label: _fillStyles[i].$2,
-                    active: fillType == _fillStyles[i].$1,
-                    onTap: () {
-                      final type = _fillStyles[i].$1;
-                      if (type == FillType.image) {
-                        c.updateActiveStyle(
-                          fillType: FillType.image,
-                          fillEnabled: true,
-                          clearGradient: true,
-                        );
-                      } else {
-                        c.updateActiveStyle(
-                          fillType: type,
-                          fillGradient: type == FillType.solid
-                              ? null
-                              : resolvedGradient(style),
-                          clearGradient: type == FillType.solid,
-                        );
-                      }
-                    },
-                  ),
-                ),
-                if (i < _fillStyles.length - 1) SizedBox(width: 4),
-              ],
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final chipWidth = (constraints.maxWidth - 8) / 3;
+              return Wrap(
+                spacing: 4,
+                runSpacing: 4,
+                children: [
+                  for (final fillStyle in _fillStyles)
+                    SizedBox(
+                      width: chipWidth,
+                      child: _FillStyleChip(
+                        key: ValueKey('fill-panel-style-${fillStyle.$1.name}'),
+                        label: fillStyle.$2,
+                        active: fillType == fillStyle.$1,
+                        onTap: () {
+                          final type = fillStyle.$1;
+                          if (type == FillType.image) {
+                            c.updateActiveStyle(
+                              fillType: FillType.image,
+                              fillEnabled: true,
+                              clearGradient: true,
+                            );
+                          } else if (type == FillType.pattern) {
+                            c.selectPatternFill(c.activeStyle.fillPatternId);
+                          } else {
+                            c.updateActiveStyle(
+                              fillType: type,
+                              fillGradient: type == FillType.solid
+                                  ? null
+                                  : resolvedGradient(style),
+                              clearGradient: type == FillType.solid,
+                              clearFillImage: true,
+                            );
+                          }
+                        },
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
           if (fillType == FillType.image) ...[
             SizedBox(height: 10),
@@ -1329,11 +1350,17 @@ class _FillFloatingPanel extends StatelessWidget {
               showUseSelected: true,
             ),
           ],
+          if (fillType == FillType.pattern) ...[
+            SizedBox(height: 10),
+            PatternFillControls(
+              key: ValueKey('fill-panel-pattern-controls'),
+              controller: c,
+              compact: true,
+              showSliders: false,
+            ),
+          ],
           SizedBox(height: 12),
-          _FillTransparencyControl(
-            controller: c,
-            transparency: transparency,
-          ),
+          _FillTransparencyControl(controller: c, transparency: transparency),
         ],
       ),
     );
@@ -1354,8 +1381,7 @@ class _FillTransparencyControl extends StatefulWidget {
       _FillTransparencyControlState();
 }
 
-class _FillTransparencyControlState
-    extends State<_FillTransparencyControl> {
+class _FillTransparencyControlState extends State<_FillTransparencyControl> {
   double? _preview;
 
   void _handleDrag(double? value) {
@@ -1457,7 +1483,9 @@ class _FillStyleChip extends StatelessWidget {
         decoration: BoxDecoration(
           color: active ? _accent : ArsiranPalette.adapt(Color(0x14FFFFFF)),
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: active ? _accent : ArsiranPalette.adapt(Color(0x1FFFFFFF))),
+          border: Border.all(
+            color: active ? _accent : ArsiranPalette.adapt(Color(0x1FFFFFFF)),
+          ),
         ),
         child: Text(
           label,
@@ -1466,7 +1494,9 @@ class _FillStyleChip extends StatelessWidget {
           style: TextStyle(
             fontSize: 10.5,
             fontWeight: FontWeight.w600,
-            color: active ? ArsiranPalette.onAccent : ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+            color: active
+                ? ArsiranPalette.onAccent
+                : ArsiranPalette.adapt(Color(0xFFCBD5E1)),
             fontFamily: 'Plus Jakarta Sans',
           ),
         ),
@@ -1534,12 +1564,16 @@ class _ToolRail extends StatelessWidget {
             child: tool == ToolId.spiral
                 ? SpiralIcon(
                     size: 20,
-                    color: active ? ArsiranPalette.onAccent : ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+                    color: active
+                        ? ArsiranPalette.onAccent
+                        : ArsiranPalette.adapt(Color(0xFFCBD5E1)),
                   )
                 : Icon(
                     icon,
                     size: 20,
-                    color: active ? ArsiranPalette.onAccent : ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+                    color: active
+                        ? ArsiranPalette.onAccent
+                        : ArsiranPalette.adapt(Color(0xFFCBD5E1)),
                   ),
           ),
         ),
@@ -1559,9 +1593,7 @@ class _ToolRail extends StatelessWidget {
       border: Border(
         right: BorderSide(
           color: ArsiranPalette.adapt(
-            ArsiranPalette.isLiquid
-                ? Color(0x66FFFFFF)
-                : Color(0x1AFFFFFF),
+            ArsiranPalette.isLiquid ? Color(0x66FFFFFF) : Color(0x1AFFFFFF),
           ),
         ),
       ),
@@ -1597,10 +1629,7 @@ class _ToolRail extends StatelessWidget {
                           'Insert Image',
                           onTap: () => controller.importImages(
                             fontResolver: (missing) =>
-                                resolveMissingFontsWithDialog(
-                              context,
-                              missing,
-                            ),
+                                resolveMissingFontsWithDialog(context, missing),
                           ),
                         ),
                       if (visible.contains('freeAsset'))
@@ -1620,7 +1649,11 @@ class _ToolRail extends StatelessWidget {
             Container(
               padding: EdgeInsets.fromLTRB(8, 8, 8, 8),
               decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: ArsiranPalette.adapt(Color(0x1AFFFFFF)))),
+                border: Border(
+                  top: BorderSide(
+                    color: ArsiranPalette.adapt(Color(0x1AFFFFFF)),
+                  ),
+                ),
               ),
               child: Column(
                 children: [
@@ -1657,7 +1690,9 @@ class _ToolRail extends StatelessWidget {
                         final next = !controller.stylusOnlyDraw;
                         controller.setStylusOnlyDraw(next);
                         controller.showToast(
-                          next ? 'Stylus-Only Draw Active' : 'Touch + Stylus Draw',
+                          next
+                              ? 'Stylus-Only Draw Active'
+                              : 'Touch + Stylus Draw',
                         );
                       },
                     ),
@@ -1715,8 +1750,14 @@ class _ToolListScrollerState extends State<_ToolListScroller> {
 
   Widget _hint({required bool top}) {
     final colors = top
-        ? [ArsiranPalette.adapt(Color(0xF2191C23)), ArsiranPalette.adapt(Color(0x00191C23))]
-        : [ArsiranPalette.adapt(Color(0x00191C23)), ArsiranPalette.adapt(Color(0xF2191C23))];
+        ? [
+            ArsiranPalette.adapt(Color(0xF2191C23)),
+            ArsiranPalette.adapt(Color(0x00191C23)),
+          ]
+        : [
+            ArsiranPalette.adapt(Color(0x00191C23)),
+            ArsiranPalette.adapt(Color(0xF2191C23)),
+          ];
     return Container(
       key: ValueKey(top ? 'tool-rail-scroll-up' : 'tool-rail-scroll-down'),
       height: 40,
@@ -1874,9 +1915,7 @@ class _FloatingPill extends StatelessWidget {
             : groupBorder
             ? ArsiranPalette.adapt(Color(0x80A78BFA))
             : ArsiranPalette.adapt(
-                ArsiranPalette.isLiquid
-                    ? Color(0x66FFFFFF)
-                    : Color(0x1FFFFFFF),
+                ArsiranPalette.isLiquid ? Color(0x66FFFFFF) : Color(0x1FFFFFFF),
               ),
       ),
       boxShadow: [
@@ -1897,6 +1936,7 @@ class _FloatingPill extends StatelessWidget {
 
 class _BarButton extends StatelessWidget {
   const _BarButton({
+    super.key,
     required this.label,
     required this.onTap,
     this.icon,
@@ -1983,6 +2023,11 @@ class _ContextBar extends StatelessWidget {
 
   final StudioController controller;
 
+  static const _ratioShapeTools = <ToolId>[ToolId.rect, ToolId.ellipse];
+
+  static String _ratioShapeLabel(ToolId tool) =>
+      tool == ToolId.rect ? 'Rectangle' : 'Ellipse';
+
   @override
   Widget build(BuildContext context) {
     final c = controller;
@@ -2031,14 +2076,17 @@ class _ContextBar extends StatelessWidget {
             child: Icon(LucideIcons.brush, size: 15, color: _accentSoft),
           ),
           _monoText(
-            c.activeBrush == BrushType.custom
-                ? c.customBrushName
-                : '${brushTypeLabel(c.activeBrush)} Brush',
+            c.activeProBrush?.name ??
+                (c.activeBrush == BrushType.custom
+                    ? c.customBrushName
+                    : '${brushTypeLabel(c.activeBrush)} Brush'),
           ),
           Padding(
             padding: EdgeInsets.symmetric(horizontal: 8),
             child: Text(
-              'Choose brush presets, color, size & smoothing in Style',
+              c.activeProBrush != null
+                  ? 'Pressure & speed aware · color, size & smoothing in Style'
+                  : 'Choose brush presets, color, size & smoothing in Style',
               style: TextStyle(fontSize: 11.5, color: _muted),
             ),
           ),
@@ -2074,6 +2122,34 @@ class _ContextBar extends StatelessWidget {
       );
     }
 
+    if (_ratioShapeTools.contains(tool)) {
+      final isRect = tool == ToolId.rect;
+      final hint = c.keepAspectRatio
+          ? (isRect ? 'Drag for square' : 'Drag for circle')
+          : 'Drag on canvas to draw';
+      return _FloatingPill(
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 6, right: 2),
+            child: Icon(
+              isRect ? LucideIcons.square : LucideIcons.circle,
+              size: 15,
+              color: _accentSoft,
+            ),
+          ),
+          _monoText(_ratioShapeLabel(tool)),
+          _KeepRatioToggle(
+            keepRatio: c.keepAspectRatio,
+            onChanged: _setDefaultKeepRatio,
+          ),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: 8),
+            child: Text(hint, style: TextStyle(fontSize: 11.5, color: _muted)),
+          ),
+        ],
+      );
+    }
+
     if (tool == ToolId.node && selectedObj != null) {
       if (selectedObj is TextObject) {
         return _FloatingPill(
@@ -2082,7 +2158,10 @@ class _ContextBar extends StatelessWidget {
               padding: EdgeInsets.symmetric(horizontal: 8),
               child: Text(
                 'Text element',
-                style: TextStyle(fontSize: 12, color: ArsiranPalette.adapt(Color(0xFFCBD5E1))),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+                ),
               ),
             ),
             _BarButton(
@@ -2101,7 +2180,10 @@ class _ContextBar extends StatelessWidget {
               padding: EdgeInsets.symmetric(horizontal: 8),
               child: Text(
                 'Use Select tool to resize, rotate, or clip image',
-                style: TextStyle(fontSize: 12, color: ArsiranPalette.adapt(Color(0xFFCBD5E1))),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+                ),
               ),
             ),
           ],
@@ -2114,7 +2196,10 @@ class _ContextBar extends StatelessWidget {
               padding: EdgeInsets.symmetric(horizontal: 8),
               child: Text(
                 'Group container',
-                style: TextStyle(fontSize: 12, color: ArsiranPalette.adapt(Color(0xFFCBD5E1))),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+                ),
               ),
             ),
             _BarButton(
@@ -2133,7 +2218,10 @@ class _ContextBar extends StatelessWidget {
               padding: EdgeInsets.symmetric(horizontal: 8),
               child: Text(
                 'Convert shape to Bezier nodes to edit curves',
-                style: TextStyle(fontSize: 12, color: ArsiranPalette.adapt(Color(0xFFCBD5E1))),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+                ),
               ),
             ),
             _BarButton(
@@ -2182,7 +2270,10 @@ class _ContextBar extends StatelessWidget {
               padding: EdgeInsets.symmetric(horizontal: 8),
               child: Text(
                 'Tap node or handle to edit · Tap curve to add node',
-                style: TextStyle(fontSize: 12, color: ArsiranPalette.adapt(Color(0xFFCBD5E1))),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+                ),
               ),
             ),
           _BarButton(
@@ -2237,6 +2328,13 @@ class _ContextBar extends StatelessWidget {
                 icon: LucideIcons.scissors,
                 onTap: c.breakApartSelectedCurves,
               ),
+            _BarButton(
+              key: const ValueKey('multi-select-context-delete'),
+              label: 'Delete',
+              icon: LucideIcons.trash2,
+              danger: true,
+              onTap: c.deleteSelected,
+            ),
             if (canApplyBoolean(selected)) ...[
               _BarButton(
                 label: 'Union',
@@ -2286,29 +2384,9 @@ class _ContextBar extends StatelessWidget {
                 ),
               ),
             ),
-            Container(
-              padding: EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: ArsiranPalette.adapt(Color(0x4D000000)),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _BarButton(
-                    label: 'Keep Ratio',
-                    icon: LucideIcons.lock,
-                    active: keepRatio,
-                    onTap: () => _setKeepRatio(single, true),
-                  ),
-                  _BarButton(
-                    label: 'Free',
-                    icon: LucideIcons.unlock,
-                    active: !keepRatio,
-                    onTap: () => _setKeepRatio(single, false),
-                  ),
-                ],
-              ),
+            _KeepRatioToggle(
+              keepRatio: keepRatio,
+              onChanged: (keep) => _setKeepRatio(single, keep),
             ),
             if (single is GroupObject)
               _BarButton(
@@ -2360,6 +2438,12 @@ class _ContextBar extends StatelessWidget {
     }
   }
 
+  void _setDefaultKeepRatio(bool keep) {
+    if (controller.keepAspectRatio == keep) return;
+    controller.setKeepAspectRatio(keep);
+    controller.showToast(keep ? 'Keep Aspect Ratio' : 'Free Resize');
+  }
+
   Widget _monoText(String text) {
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: 8),
@@ -2370,6 +2454,43 @@ class _ContextBar extends StatelessWidget {
           color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
           fontFamily: 'JetBrains Mono',
         ),
+      ),
+    );
+  }
+}
+
+class _KeepRatioToggle extends StatelessWidget {
+  const _KeepRatioToggle({required this.keepRatio, required this.onChanged});
+
+  final bool keepRatio;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: ArsiranPalette.adapt(const Color(0x4D000000)),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _BarButton(
+            key: const ValueKey('keep-ratio-on'),
+            label: 'Keep Ratio',
+            icon: LucideIcons.lock,
+            active: keepRatio,
+            onTap: () => onChanged(true),
+          ),
+          _BarButton(
+            key: const ValueKey('keep-ratio-free'),
+            label: 'Free Resize',
+            icon: LucideIcons.unlock,
+            active: !keepRatio,
+            onTap: () => onChanged(false),
+          ),
+        ],
       ),
     );
   }
@@ -2420,6 +2541,13 @@ class _MultiSelectBar extends StatelessWidget {
             icon: LucideIcons.scissors,
             onTap: c.breakApartSelectedCurves,
           ),
+        _BarButton(
+          key: const ValueKey('multi-select-delete'),
+          label: 'Delete',
+          icon: LucideIcons.trash2,
+          danger: true,
+          onTap: c.deleteSelected,
+        ),
         if (canBoolean) ...[
           _BarButton(
             label: 'Union',

@@ -1,10 +1,12 @@
 import 'dart:math' as math;
+import 'dart:ui' show Rect;
 
 import '../models/vector.dart';
 import 'connector.dart';
 import 'fill_svg.dart';
 import 'geometry.dart';
 import 'group_mask.dart';
+import 'pattern_fills.dart';
 import 'renderer.dart' show resolvedGradient;
 import 'sanitize.dart';
 import 'text_layout.dart';
@@ -53,7 +55,9 @@ String renderObjectSvgString(
           ? sanitizeColor(style.fillColor)
           : fillType == FillType.image
               ? 'url(#imgfill_$safeId)'
-              : 'url(#grad_$safeId)';
+              : fillType == FillType.pattern
+                  ? 'url(#pat_$safeId)'
+                  : 'url(#grad_$safeId)';
   final fillOpacity = style.fillEnabled ? style.fillOpacity : 1;
   final stroke = style.strokeEnabled
       ? sanitizeColor(style.strokeColor, fallback: '#0F172A')
@@ -525,19 +529,32 @@ String renderClipGeometrySvgString(VectorObject obj) {
   return '';
 }
 
-String serializeDocumentToSvg(VectorDocument doc, {double? exportDpi}) {
+String serializeDocumentToSvg(
+  VectorDocument doc, {
+  double? exportDpi,
+  bool clean = false,
+  bool minify = false,
+  int? outputWidth,
+  int? outputHeight,
+}) {
   final width = doc.artboard.width;
   final height = doc.artboard.height;
-  final scale = exportScaleForDpi(doc.artboard, exportDpi);
-  final outputWidth = formatDimensionValue(width * scale);
-  final outputHeight = formatDimensionValue(height * scale);
+  final dims = resolveExportPixelDimensions(
+    doc.artboard,
+    exportDpi,
+    outputWidth: outputWidth,
+    outputHeight: outputHeight,
+  );
+  final svgWidth = formatDimensionValue(dims.width.toDouble());
+  final svgHeight = formatDimensionValue(dims.height.toDouble());
   final gradDefs = doc.objects
       .where((o) =>
           o.visible &&
           o is! GroupObject &&
           o.style.fillEnabled &&
           o.style.fillType != FillType.solid &&
-          o.style.fillType != FillType.image)
+          o.style.fillType != FillType.image &&
+          o.style.fillType != FillType.pattern)
       .map((o) {
         final safeId = sanitizeExportId(o.id);
         return renderSvgGradientDef(
@@ -617,6 +634,22 @@ String serializeDocumentToSvg(VectorDocument doc, {double? exportDpi}) {
       })
       .where((s) => s.isNotEmpty)
       .toList();
+  final patternFillDefs = doc.objects
+      .where((o) =>
+          o.visible &&
+          o is! GroupObject &&
+          o.style.fillEnabled &&
+          o.style.fillType == FillType.pattern)
+      .map((o) {
+        final bounds = getObjectBounds(o);
+        return renderPatternSvgDef(
+          sanitizeExportId(o.id),
+          o.style,
+          Rect.fromLTWH(bounds.x, bounds.y, bounds.width, bounds.height),
+        );
+      })
+      .where((s) => s.isNotEmpty)
+      .toList();
 
   final maskParentIds = <String>{};
   for (final obj in doc.objects) {
@@ -668,6 +701,7 @@ String serializeDocumentToSvg(VectorDocument doc, {double? exportDpi}) {
   final allDefs = [
     ...gradDefs,
     ...imageFillDefs,
+    ...patternFillDefs,
     ...shadowDefs,
     ...maskDefs,
   ].join('\n');
@@ -722,5 +756,39 @@ String serializeDocumentToSvg(VectorDocument doc, {double? exportDpi}) {
     return '  <g id="${sanitizeExportId(layer.id)}" data-name="${escapeXml(layer.name)}" opacity="${layer.opacity}"$blendStyle>\n$layerObjs\n  </g>';
   }).join('\n');
 
-  return '<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="$outputWidth" height="$outputHeight" viewBox="0 0 $width $height">\n$defsBlock$bgRect$layerMarkup\n</svg>';
+  final source =
+      '<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="$svgWidth" height="$svgHeight" viewBox="0 0 $width $height">\n$defsBlock$bgRect$layerMarkup\n</svg>';
+  if (!clean && !minify) return source;
+  var processed = clean ? cleanSvgMarkup(source) : source;
+  if (minify) processed = minifySvgMarkup(processed);
+  return processed;
+}
+
+/// Removes presentation attributes that match SVG defaults, redundant
+/// `stroke="none"` declarations, and empty groups. Keeps readable formatting.
+String cleanSvgMarkup(String source) {
+  var output = source;
+  final emptyGroup = RegExp(r'<g\b[^>]*>\s*</g>');
+  while (emptyGroup.hasMatch(output)) {
+    output = output.replaceAll(emptyGroup, '');
+  }
+  output = output
+      .replaceAll(RegExp(r'\s+(fill|stroke)-opacity="1(?:\.0+)?"'), '')
+      .replaceAll(RegExp(r'\s+opacity="1(?:\.0+)?"'), '')
+      .replaceAll(RegExp(r'\s+stroke="none"'), '')
+      .replaceAll(RegExp(r'\s+stroke-linecap="butt"'), '')
+      .replaceAll(RegExp(r'\s+stroke-linejoin="miter"'), '')
+      .replaceAll(RegExp(r'\n\s*\n+'), '\n');
+  return output;
+}
+
+/// Produces a compact SVG without the XML declaration or inter-tag
+/// indentation/newlines. Inline text content is left untouched.
+String minifySvgMarkup(String source) {
+  var output = source.trim();
+  output = output.replaceFirst(RegExp(r'^<\?xml[^>]*\?>\s*'), '');
+  output = output.replaceAll(RegExp(r'>\s*\n\s*<'), '><');
+  output = output.replaceAll(RegExp(r'>\s*\n+'), '>');
+  output = output.replaceAll(RegExp(r'\n+\s*<'), '<');
+  return output.trim();
 }

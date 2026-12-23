@@ -4,27 +4,32 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:archive/archive.dart' as archive_pkg;
 import 'package:file_picker/file_picker.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
+// The public pdf package does not export PdfArray, which is needed to add
+// /TrimBox, /BleedBox, and /CropBox entries to print-ready page dictionaries.
+// ignore: implementation_imports
+import 'package:pdf/src/pdf/format/array.dart' show PdfArray;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
 
 import '../models/vector.dart';
+import 'export_options.dart';
 import 'geometry.dart';
 import 'html_export.dart';
+import 'print_export.dart';
 import 'renderer.dart';
 import 'svg_export.dart';
 import 'units.dart';
 
-enum ExportFormat { svg, pdf, png, jpg, json, html }
+export 'export_options.dart' show ExportFormat, ExportAction, ExportOptions;
 
-enum ExportAction { save, share }
-
-class _ExportPayload {
-  const _ExportPayload({
+class ExportPayload {
+  const ExportPayload({
     required this.bytes,
     required this.filename,
     required this.mimeType,
@@ -526,6 +531,20 @@ class ProjectFileService {
     return '$base$suffix';
   }
 
+  String _formatExtension(ExportFormat format) => switch (format) {
+        ExportFormat.svg => '.svg',
+        ExportFormat.pdf => '.pdf',
+        ExportFormat.png => '.png',
+        ExportFormat.jpg => '.jpg',
+        ExportFormat.json => '.arsiran.json',
+        ExportFormat.html => '.html',
+      };
+
+  String _pageArchiveName(int index, String pageName, ExportFormat format) {
+    final number = (index + 1).toString().padLeft(2, '0');
+    return '$number-${_safeName(pageName, _formatExtension(format))}';
+  }
+
   Future<void> _shareBytes(Uint8List bytes, String filename, String mime) async {
     final dir = await getTemporaryDirectory();
     final file = File(p.join(dir.path, filename));
@@ -549,14 +568,15 @@ class ProjectFileService {
     return uri != null;
   }
 
-  Future<_ExportPayload> _buildExportPayload(
+  Future<ExportPayload> _buildSinglePagePayload(
     VectorDocument doc,
     ExportFormat format, {
     double? exportDpi,
+    ExportOptions options = const ExportOptions(),
   }) async {
     switch (format) {
       case ExportFormat.json:
-        return _ExportPayload(
+        return ExportPayload(
           bytes: Uint8List.fromList(
             utf8.encode(const JsonEncoder.withIndent('  ').convert(doc.toJson())),
           ),
@@ -564,51 +584,126 @@ class ProjectFileService {
           mimeType: 'application/json',
         );
       case ExportFormat.svg:
-        return _ExportPayload(
+        return ExportPayload(
           bytes: Uint8List.fromList(
-            utf8.encode(serializeDocumentToSvg(doc, exportDpi: exportDpi)),
+            utf8.encode(
+              serializeDocumentToSvg(
+                doc,
+                exportDpi: exportDpi,
+                clean: options.svgClean,
+                minify: options.svgMinify,
+                outputWidth: options.outputWidth,
+                outputHeight: options.outputHeight,
+              ),
+            ),
           ),
           filename: _safeName(doc.name, '.svg'),
           mimeType: 'image/svg+xml',
         );
       case ExportFormat.png:
-        return _ExportPayload(
-          bytes: await renderDocumentToPngBytes(doc, exportDpi: exportDpi),
+        return ExportPayload(
+          bytes: await renderDocumentToPngBytes(
+            doc,
+            exportDpi: exportDpi,
+            outputWidth: options.outputWidth,
+            outputHeight: options.outputHeight,
+          ),
           filename: _safeName(doc.name, '.png'),
           mimeType: 'image/png',
         );
       case ExportFormat.jpg:
-        return _ExportPayload(
-          bytes: await renderDocumentToJpgBytes(doc, exportDpi: exportDpi),
+        return ExportPayload(
+          bytes: await renderDocumentToJpgBytes(
+            doc,
+            exportDpi: exportDpi,
+            outputWidth: options.outputWidth,
+            outputHeight: options.outputHeight,
+          ),
           filename: _safeName(doc.name, '.jpg'),
           mimeType: 'image/jpeg',
         );
       case ExportFormat.html:
-        return _ExportPayload(
+        return ExportPayload(
           bytes: Uint8List.fromList(
-            utf8.encode(serializeDocumentToHtml(doc, exportDpi: exportDpi)),
+            utf8.encode(
+              serializeDocumentToHtml(
+                doc,
+                exportDpi: exportDpi,
+                outputWidth: options.outputWidth,
+                outputHeight: options.outputHeight,
+              ),
+            ),
           ),
           filename: _safeName(doc.name, '.html'),
           mimeType: 'text/html',
         );
       case ExportFormat.pdf:
-        return _ExportPayload(
-          bytes: await renderDocumentToPdfBytes(doc, exportDpi: exportDpi),
+        return ExportPayload(
+          bytes: await renderDocumentToPdfBytes(
+            doc,
+            exportDpi: exportDpi,
+            options: options,
+          ),
           filename: _safeName(doc.name, '.pdf'),
           mimeType: 'application/pdf',
         );
     }
   }
 
+  /// Builds the bytes, filename, and MIME type for an export. Batch exports
+  /// use one multi-page PDF for PDF and a ZIP archive for SVG/PNG/JPG/HTML.
+  Future<ExportPayload> buildExportPayload(
+    VectorDocument doc,
+    ExportFormat format, {
+    double? exportDpi,
+    ExportOptions options = const ExportOptions(),
+  }) async {
+    if (options.batchAllPages &&
+        format != ExportFormat.pdf &&
+        format != ExportFormat.json) {
+      final synced = doc.syncActivePage();
+      final archive = archive_pkg.Archive();
+      for (var index = 0; index < synced.pages.length; index++) {
+        final pageDoc = synced.documentForPage(index);
+        final pagePayload = await _buildSinglePagePayload(
+          pageDoc,
+          format,
+          exportDpi: exportDpi,
+          options: options,
+        );
+        archive.addFile(
+          archive_pkg.ArchiveFile.bytes(
+            _pageArchiveName(index, synced.pages[index].name, format),
+            pagePayload.bytes,
+          ),
+        );
+      }
+      final zipBytes = archive_pkg.ZipEncoder().encodeBytes(archive);
+      return ExportPayload(
+        bytes: zipBytes,
+        filename: _safeName(doc.name, '.zip'),
+        mimeType: 'application/zip',
+      );
+    }
+    return _buildSinglePagePayload(
+      doc,
+      format,
+      exportDpi: exportDpi,
+      options: options,
+    );
+  }
+
   Future<bool> saveDocument(
     VectorDocument doc,
     ExportFormat format, {
     double? exportDpi,
+    ExportOptions options = const ExportOptions(),
   }) async {
-    final payload = await _buildExportPayload(
+    final payload = await buildExportPayload(
       doc,
       format,
       exportDpi: exportDpi,
+      options: options,
     );
     return _saveBytes(payload.bytes, payload.filename, payload.mimeType);
   }
@@ -617,11 +712,13 @@ class ProjectFileService {
     VectorDocument doc,
     ExportFormat format, {
     double? exportDpi,
+    ExportOptions options = const ExportOptions(),
   }) async {
-    final payload = await _buildExportPayload(
+    final payload = await buildExportPayload(
       doc,
       format,
       exportDpi: exportDpi,
+      options: options,
     );
     await _shareBytes(payload.bytes, payload.filename, payload.mimeType);
   }
@@ -632,12 +729,20 @@ class ProjectFileService {
   Future<void> exportDocumentAsSvg(
     VectorDocument doc, {
     double? exportDpi,
+    ExportOptions options = const ExportOptions(),
   }) =>
-      shareDocument(doc, ExportFormat.svg, exportDpi: exportDpi);
+      shareDocument(
+        doc,
+        ExportFormat.svg,
+        exportDpi: exportDpi,
+        options: options,
+      );
 
   Future<ui.Image> _renderDocumentImage(
     VectorDocument doc, {
     double? exportDpi,
+    int? outputWidth,
+    int? outputHeight,
     required bool opaqueBackground,
   }) async {
     for (final obj in doc.objects.whereType<ImageObject>()) {
@@ -649,7 +754,12 @@ class ProjectFileService {
         await StudioImageCache.instance.ensure(fillSrc);
       }
     }
-    final dims = exportPixelDimensions(doc.artboard, exportDpi);
+    final dims = resolveExportPixelDimensions(
+      doc.artboard,
+      exportDpi,
+      outputWidth: outputWidth,
+      outputHeight: outputHeight,
+    );
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder);
     final artboardRect = ui.Rect.fromLTWH(
@@ -685,11 +795,15 @@ class ProjectFileService {
   Future<Uint8List> renderDocumentToPngBytes(
     VectorDocument doc, {
     double? exportDpi,
+    int? outputWidth,
+    int? outputHeight,
     bool opaqueBackground = false,
   }) async {
     final image = await _renderDocumentImage(
       doc,
       exportDpi: exportDpi,
+      outputWidth: outputWidth,
+      outputHeight: outputHeight,
       opaqueBackground: opaqueBackground,
     );
     final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
@@ -703,10 +817,14 @@ class ProjectFileService {
   Future<Uint8List> renderDocumentToJpgBytes(
     VectorDocument doc, {
     double? exportDpi,
+    int? outputWidth,
+    int? outputHeight,
   }) async {
     final image = await _renderDocumentImage(
       doc,
       exportDpi: exportDpi,
+      outputWidth: outputWidth,
+      outputHeight: outputHeight,
       opaqueBackground: true,
     );
     final byteData =
@@ -725,55 +843,161 @@ class ProjectFileService {
     return Uint8List.fromList(img.encodeJpg(decoded, quality: 92));
   }
 
+  Future<Uint8List> _renderPdfBytes(
+    List<VectorDocument> docs, {
+    double? exportDpi,
+    ExportOptions options = const ExportOptions(),
+  }) async {
+    final pdfDoc = pw.Document(
+      title: docs.isEmpty ? null : docs.first.name,
+      creator: 'Arsiran Draw',
+    );
+    for (final doc in docs) {
+      final pngBytes = await renderDocumentToPngBytes(
+        doc,
+        exportDpi: exportDpi,
+        outputWidth: options.outputWidth,
+        outputHeight: options.outputHeight,
+        opaqueBackground: true,
+      );
+      if (options.printReadyPdf) {
+        final image = PdfImage.file(pdfDoc.document, bytes: pngBytes);
+        final layout = computePdfPrintLayout(
+          doc.artboard,
+          doc.guides,
+          bleedMm: options.safeBleedMm,
+          cropMarks: options.pdfCropMarks,
+        );
+        pdfDoc.addPage(
+          pw.Page(
+            pageFormat: PdfPageFormat(
+              layout.pageWidth,
+              layout.pageHeight,
+              marginAll: 0,
+            ),
+            build: (context) => pw.CustomPaint(
+              size: PdfPoint(layout.pageWidth, layout.pageHeight),
+              painter: (canvas, size) {
+                canvas.drawImage(
+                  image,
+                  layout.bleedBoxX,
+                  layout.bleedBoxY,
+                  layout.bleedBoxWidth,
+                  layout.bleedBoxHeight,
+                );
+                if (layout.cropMarks.isNotEmpty) {
+                  canvas
+                    ..saveContext()
+                    ..setStrokeColor(PdfColors.black)
+                    ..setLineWidth(0.25);
+                  for (final mark in layout.cropMarks) {
+                    canvas.moveTo(mark.x1, mark.y1);
+                    canvas.lineTo(mark.x2, mark.y2);
+                  }
+                  canvas
+                    ..strokePath()
+                    ..restoreContext();
+                }
+              },
+            ),
+          ),
+        );
+        final page = pdfDoc.document.pdfPageList.pages.last;
+        page.params['/TrimBox'] = PdfArray.fromNum(layout.trimBoxPoints);
+        page.params['/BleedBox'] = PdfArray.fromNum(layout.bleedBoxPoints);
+        page.params['/CropBox'] = PdfArray.fromNum([
+          0,
+          0,
+          layout.pageWidth,
+          layout.pageHeight,
+        ]);
+      } else {
+        final image = pw.MemoryImage(pngBytes);
+        final pageSize = pdfPageSizePoints(doc.artboard);
+        pdfDoc.addPage(
+          pw.Page(
+            pageFormat: PdfPageFormat(
+              pageSize.width,
+              pageSize.height,
+              marginAll: 0,
+            ),
+            build: (context) => pw.FullPage(
+              ignoreMargins: true,
+              child: pw.Image(image, fit: pw.BoxFit.fill),
+            ),
+          ),
+        );
+      }
+    }
+    return Uint8List.fromList(await pdfDoc.save());
+  }
+
   Future<Uint8List> renderDocumentToPdfBytes(
     VectorDocument doc, {
     double? exportDpi,
+    ExportOptions options = const ExportOptions(),
   }) async {
-    final pngBytes = await renderDocumentToPngBytes(
-      doc,
+    final docs = <VectorDocument>[];
+    if (options.batchAllPages) {
+      final synced = doc.syncActivePage();
+      for (var index = 0; index < synced.pages.length; index++) {
+        docs.add(synced.documentForPage(index));
+      }
+    } else {
+      docs.add(doc.documentForPage(doc.activePageIndex));
+    }
+    return _renderPdfBytes(
+      docs,
       exportDpi: exportDpi,
-      opaqueBackground: true,
+      options: options,
     );
-    final pageSize = pdfPageSizePoints(doc.artboard);
-    final pdfDoc = pw.Document();
-    final image = pw.MemoryImage(pngBytes);
-    pdfDoc.addPage(
-      pw.Page(
-        pageFormat: PdfPageFormat(
-          pageSize.width,
-          pageSize.height,
-          marginAll: 0,
-        ),
-        build: (context) => pw.FullPage(
-          ignoreMargins: true,
-          child: pw.Image(image, fit: pw.BoxFit.fill),
-        ),
-      ),
-    );
-    return Uint8List.fromList(await pdfDoc.save());
   }
 
   Future<void> exportDocumentAsPng(
     VectorDocument doc, {
     double? exportDpi,
+    ExportOptions options = const ExportOptions(),
   }) =>
-      shareDocument(doc, ExportFormat.png, exportDpi: exportDpi);
+      shareDocument(
+        doc,
+        ExportFormat.png,
+        exportDpi: exportDpi,
+        options: options,
+      );
 
   Future<void> exportDocumentAsJpg(
     VectorDocument doc, {
     double? exportDpi,
+    ExportOptions options = const ExportOptions(),
   }) =>
-      shareDocument(doc, ExportFormat.jpg, exportDpi: exportDpi);
+      shareDocument(
+        doc,
+        ExportFormat.jpg,
+        exportDpi: exportDpi,
+        options: options,
+      );
 
   Future<void> exportDocumentAsHtml(
     VectorDocument doc, {
     double? exportDpi,
+    ExportOptions options = const ExportOptions(),
   }) =>
-      shareDocument(doc, ExportFormat.html, exportDpi: exportDpi);
+      shareDocument(
+        doc,
+        ExportFormat.html,
+        exportDpi: exportDpi,
+        options: options,
+      );
 
   Future<void> exportDocumentAsPdf(
     VectorDocument doc, {
     double? exportDpi,
+    ExportOptions options = const ExportOptions(),
   }) =>
-      shareDocument(doc, ExportFormat.pdf, exportDpi: exportDpi);
+      shareDocument(
+        doc,
+        ExportFormat.pdf,
+        exportDpi: exportDpi,
+        options: options,
+      );
 }

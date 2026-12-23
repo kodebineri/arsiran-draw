@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui show Picture, PictureRecorder;
 
 import 'package:flutter/gestures.dart'
     show
@@ -9,6 +10,7 @@ import 'package:flutter/gestures.dart'
         kSecondaryMouseButton;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'app_palette.dart';
 
@@ -65,6 +67,7 @@ class StudioCanvas extends StatefulWidget {
 class _StudioCanvasState extends State<StudioCanvas> {
   final FocusNode _focusNode = FocusNode();
   final GlobalKey _canvasKey = GlobalKey();
+  final _DocumentContentCache _documentContentCache = _DocumentContentCache();
 
   Timer? _longPressTimer;
   Timer? _pulseTimer;
@@ -102,12 +105,44 @@ class _StudioCanvasState extends State<StudioCanvas> {
   List<SnapGuide> _guides = [];
   Rect? _marquee;
   List<Point> _pencilPoints = [];
+  List<double> _pencilPressures = [];
+  List<double> _pencilSpeeds = [];
+  Path? _pencilPreviewPath;
+  int _pencilPreviewVersion = 0;
+  Offset? _pencilLastLocal;
+  Duration? _pencilLastTime;
+  PointerMoveEvent? _pendingMove;
+  final List<PointerMoveEvent> _pendingPencilMoves = [];
+  int? _moveFlushCallbackId;
 
   int _lastTapTime = 0;
   Offset _lastTapLocal = Offset.zero;
   bool _didInitialFit = false;
 
   StudioController get c => widget.controller;
+
+  double _pointerPressure(PointerEvent e) {
+    if (e.kind == PointerDeviceKind.stylus) {
+      final range = e.pressureMax - e.pressureMin;
+      final raw = range.abs() > 0.0001
+          ? (e.pressure - e.pressureMin) / range
+          : e.pressure;
+      return raw.clamp(0.08, 1.0).toDouble();
+    }
+    // Mouse and finger input has no useful pressure axis; keep a steady
+    // mid-pressure so speed response still feels natural.
+    return 0.62;
+  }
+
+  void _resetPencilStroke() {
+    _pencilPoints = [];
+    _pencilPressures = [];
+    _pencilSpeeds = [];
+    _pencilPreviewPath = null;
+    _pencilPreviewVersion = 0;
+    _pencilLastLocal = null;
+    _pencilLastTime = null;
+  }
 
   @override
   void initState() {
@@ -120,6 +155,10 @@ class _StudioCanvasState extends State<StudioCanvas> {
   void dispose() {
     _longPressTimer?.cancel();
     _pulseTimer?.cancel();
+    _cancelPendingMoveFlush();
+    _pendingMove = null;
+    _pendingPencilMoves.clear();
+    _documentContentCache.dispose();
     StudioImageCache.instance.removeListener(_onImageReady);
     _focusNode.dispose();
     super.dispose();
@@ -187,7 +226,7 @@ class _StudioCanvasState extends State<StudioCanvas> {
     c.cancelHistoryBatch();
     _dragKind = _DragKind.none;
     _shapePreview = null;
-    _pencilPoints = [];
+    _resetPencilStroke();
     _marquee = null;
     _guides = [];
     _activePointer = null;
@@ -198,6 +237,7 @@ class _StudioCanvasState extends State<StudioCanvas> {
   }
 
   void _onImageReady() {
+    _documentContentCache.clear();
     if (mounted) setState(() {});
   }
 
@@ -421,7 +461,7 @@ class _StudioCanvasState extends State<StudioCanvas> {
       c.cancelHistoryBatch();
       _dragKind = _DragKind.none;
       _shapePreview = null;
-      _pencilPoints = [];
+      _resetPencilStroke();
       _marquee = null;
       _guides = [];
       _activePointer = null;
@@ -735,7 +775,14 @@ class _StudioCanvasState extends State<StudioCanvas> {
     }
 
     if (tool == ToolId.pencil || tool == ToolId.brush) {
+      _resetPencilStroke();
       _pencilPoints = [world];
+      _pencilPressures = [_pointerPressure(e)];
+      _pencilSpeeds = [0.18];
+      _pencilPreviewPath = Path()..moveTo(world.x, world.y);
+      _pencilPreviewVersion = 1;
+      _pencilLastLocal = e.localPosition;
+      _pencilLastTime = e.timeStamp;
       _dragKind = tool == ToolId.brush ? _DragKind.brush : _DragKind.pencil;
       setState(() {});
       return;
@@ -826,7 +873,7 @@ class _StudioCanvasState extends State<StudioCanvas> {
     }
     _dragKind = _DragKind.none;
     _shapePreview = null;
-    _pencilPoints = [];
+    _resetPencilStroke();
     _marquee = null;
     _guides = [];
     _activePointer = null;
@@ -839,7 +886,122 @@ class _StudioCanvasState extends State<StudioCanvas> {
     if (mounted) setState(() {});
   }
 
+  void _cancelPendingMoveFlush() {
+    final callbackId = _moveFlushCallbackId;
+    if (callbackId != null) {
+      SchedulerBinding.instance.cancelFrameCallbackWithId(callbackId);
+      _moveFlushCallbackId = null;
+    }
+  }
+
+  void _scheduleMoveFlush() {
+    if (_moveFlushCallbackId != null) return;
+    final binding = WidgetsBinding.instance;
+    _moveFlushCallbackId = binding.scheduleFrameCallback((_) {
+      _moveFlushCallbackId = null;
+      _flushPendingMoves();
+    });
+    binding.scheduleFrame();
+  }
+
+  void _flushPendingMoves() {
+    _cancelPendingMoveFlush();
+    if (!mounted) {
+      _pendingMove = null;
+      _pendingPencilMoves.clear();
+      return;
+    }
+    final move = _pendingMove;
+    _pendingMove = null;
+    final pencilMoves = _pendingPencilMoves.isEmpty
+        ? const <PointerMoveEvent>[]
+        : List<PointerMoveEvent>.of(_pendingPencilMoves);
+    _pendingPencilMoves.clear();
+    if (move != null) {
+      _processPointerMove(move);
+    }
+    if (pencilMoves.isNotEmpty) {
+      var changed = false;
+      for (final pencilEvent in pencilMoves) {
+        if (_appendPencilMove(pencilEvent)) changed = true;
+      }
+      if (changed) setState(() {});
+    }
+  }
+
+  /// Pointer move events are coalesced to at most one preview update per frame.
+  /// This keeps fast pen/cursor movement responsive even when the input device
+  /// reports at 120-240 Hz.
   void _onPointerMove(PointerMoveEvent e) {
+    final info = _pointers[e.pointer];
+    if (info == null) return;
+    info.position = e.localPosition;
+    if (_longPressTimer != null &&
+        (e.localPosition - _longPressStartLocal).distance > 8) {
+      _clearLongPress();
+    }
+    if (_dragLongPressMenu &&
+        (e.localPosition - _longPressStartLocal).distance > 8) {
+      _dragLongPressMenu = false;
+      c.closeContextMenu();
+    }
+    if (_pinching) {
+      _pendingMove = e;
+      _scheduleMoveFlush();
+      return;
+    }
+    if (_activePointer != e.pointer) {
+      if (c.activeTool == ToolId.pen && c.penDraft != null) {
+        final draft = c.penDraft!;
+        final world = _screenToWorld(e.localPosition);
+        final closing = draft.nodes.length >= 2 &&
+            dist(Point(draft.nodes.first.x, draft.nodes.first.y), world) <=
+                12 / c.viewport.zoom;
+        c.updatePenHover(_snapPoint(world), closing);
+      }
+      return;
+    }
+    if (_dragKind == _DragKind.none) return;
+    if (_dragKind == _DragKind.pencil || _dragKind == _DragKind.brush) {
+      _pendingPencilMoves.add(e);
+    } else {
+      _pendingMove = e;
+    }
+    _scheduleMoveFlush();
+  }
+
+  /// Appends one freehand sample without triggering a rebuild. The caller
+  /// batches all samples from a frame into a single setState.
+  bool _appendPencilMove(PointerMoveEvent e) {
+    final local = e.localPosition;
+    final world = _screenToWorld(local);
+    if (_pencilPoints.isEmpty ||
+        dist(_pencilPoints.last, world) * c.viewport.zoom <= 2) {
+      return false;
+    }
+    final lastLocal = _pencilLastLocal;
+    final screenDistance = lastLocal == null
+        ? 0.0
+        : (local - lastLocal).distance;
+    final elapsedUs = _pencilLastTime == null
+        ? 0
+        : (e.timeStamp - _pencilLastTime!).inMicroseconds;
+    final elapsedMs = math.max(8.0, elapsedUs / 1000.0);
+    final speed =
+        (screenDistance / elapsedMs / 2.4).clamp(0.0, 1.0).toDouble();
+    final pressure = _pointerPressure(e);
+    final previewPath = _pencilPreviewPath;
+    _pencilPoints.add(world);
+    _pencilPressures.add(pressure);
+    _pencilSpeeds.add(speed);
+    previewPath?.lineTo(world.x, world.y);
+    _pencilPreviewVersion++;
+    _pencilLastLocal = local;
+    _pencilLastTime = e.timeStamp;
+    return true;
+  }
+
+  void _processPointerMove(PointerMoveEvent e) {
     final info = _pointers[e.pointer];
     if (info == null) return;
     info.position = e.localPosition;
@@ -951,12 +1113,17 @@ class _StudioCanvasState extends State<StudioCanvas> {
         (h) => h.name == handleName,
         orElse: () => _HandleType.se,
       );
+      final anchorPoint = c.anchorPointForBounds(_initialBounds);
       if (handle == _HandleType.rotate) {
         _guides = [];
-        final center = _initialBounds.center;
-        final startAngle =
-            math.atan2(_startWorld.y - center.y, _startWorld.x - center.x);
-        final currentAngle = math.atan2(world.y - center.y, world.x - center.x);
+        final startAngle = math.atan2(
+          _startWorld.y - anchorPoint.y,
+          _startWorld.x - anchorPoint.x,
+        );
+        final currentAngle = math.atan2(
+          world.y - anchorPoint.y,
+          world.x - anchorPoint.x,
+        );
         var deltaDeg = (currentAngle - startAngle) * 180 / math.pi;
         if (c.constrainMode) {
           deltaDeg = (deltaDeg / 15).round() * 15.0;
@@ -964,42 +1131,12 @@ class _StudioCanvasState extends State<StudioCanvas> {
         c.previewObjects(
           _initialObjects
               .where((o) => o is! GroupObject)
-              .map((o) => rotateObjectBy(o, center, deltaDeg))
+              .map((o) => rotateObjectBy(o, anchorPoint, deltaDeg))
               .toList(),
         );
       } else {
-        var left = _initialBounds.x;
-        var top = _initialBounds.y;
-        var right = _initialBounds.right;
-        var bottom = _initialBounds.bottom;
         final dx = world.x - _startWorld.x;
         final dy = world.y - _startWorld.y;
-        if (handle == _HandleType.nw || handle == _HandleType.w || handle == _HandleType.sw) {
-          left += dx;
-        }
-        if (handle == _HandleType.ne || handle == _HandleType.e || handle == _HandleType.se) {
-          right += dx;
-        }
-        if (handle == _HandleType.nw || handle == _HandleType.n || handle == _HandleType.ne) {
-          top += dy;
-        }
-        if (handle == _HandleType.sw || handle == _HandleType.s || handle == _HandleType.se) {
-          bottom += dy;
-        }
-        if (right - left < 2) {
-          if (handle == _HandleType.nw || handle == _HandleType.w || handle == _HandleType.sw) {
-            left = right - 2;
-          } else {
-            right = left + 2;
-          }
-        }
-        if (bottom - top < 2) {
-          if (handle == _HandleType.nw || handle == _HandleType.n || handle == _HandleType.ne) {
-            top = bottom - 2;
-          } else {
-            bottom = top + 2;
-          }
-        }
         final keepRatio = c.keepAspectRatio ||
             (c.selectedObject is ImageObject &&
                 (c.selectedObject as ImageObject).aspectLocked);
@@ -1007,26 +1144,69 @@ class _StudioCanvasState extends State<StudioCanvas> {
             handle == _HandleType.ne ||
             handle == _HandleType.se ||
             handle == _HandleType.sw;
-        if (keepRatio && _initialBounds.width > 0 && _initialBounds.height > 0) {
+        final affectsX = handle != _HandleType.n &&
+            handle != _HandleType.s;
+        final affectsY = handle != _HandleType.e &&
+            handle != _HandleType.w;
+        final anchored = c.transformAnchor != TransformAnchor.center;
+        final ax = anchorFractionX(c.transformAnchor);
+        final ay = anchorFractionY(c.transformAnchor);
+        var width = _initialBounds.width;
+        var height = _initialBounds.height;
+        if (affectsX) {
+          final west = handle == _HandleType.nw ||
+              handle == _HandleType.w ||
+              handle == _HandleType.sw;
+          width = math.max(2.0, _initialBounds.width + (west ? -dx : dx));
+        }
+        if (affectsY) {
+          final north = handle == _HandleType.nw ||
+              handle == _HandleType.n ||
+              handle == _HandleType.ne;
+          height = math.max(2.0, _initialBounds.height + (north ? -dy : dy));
+        }
+        if (keepRatio &&
+            _initialBounds.width > 0 &&
+            _initialBounds.height > 0 &&
+            (isCorner || c.constrainMode)) {
           final ratio = _initialBounds.width / _initialBounds.height;
-          if (isCorner || c.constrainMode) {
-            var width = right - left;
-            var height = bottom - top;
-            if (width / math.max(1, height) > ratio) {
-              height = width / ratio;
-            } else {
-              width = height * ratio;
-            }
-            if (handle == _HandleType.nw || handle == _HandleType.w || handle == _HandleType.sw) {
-              left = right - width;
-            } else {
-              right = left + width;
-            }
-            if (handle == _HandleType.nw || handle == _HandleType.n || handle == _HandleType.ne) {
-              top = bottom - height;
-            } else {
-              bottom = top + height;
-            }
+          if (width / math.max(1, height) > ratio) {
+            height = width / ratio;
+          } else {
+            width = height * ratio;
+          }
+        }
+        double left;
+        double top;
+        double right;
+        double bottom;
+        if (anchored) {
+          left = anchorPoint.x - width * ax;
+          top = anchorPoint.y - height * ay;
+          right = left + width;
+          bottom = top + height;
+        } else {
+          left = _initialBounds.x;
+          top = _initialBounds.y;
+          right = _initialBounds.right;
+          bottom = _initialBounds.bottom;
+          if (handle == _HandleType.nw ||
+              handle == _HandleType.w ||
+              handle == _HandleType.sw) {
+            left = right - width;
+          } else if (handle == _HandleType.ne ||
+              handle == _HandleType.e ||
+              handle == _HandleType.se) {
+            right = left + width;
+          }
+          if (handle == _HandleType.nw ||
+              handle == _HandleType.n ||
+              handle == _HandleType.ne) {
+            top = bottom - height;
+          } else if (handle == _HandleType.sw ||
+              handle == _HandleType.s ||
+              handle == _HandleType.se) {
+            bottom = top + height;
           }
         }
         var nextBounds = BoundingBox(left, top, right - left, bottom - top);
@@ -1037,24 +1217,44 @@ class _StudioCanvasState extends State<StudioCanvas> {
             _snapTargetsFor(_initialObjects),
             c.doc.artboard,
             10 / c.viewport.zoom,
-            moveLeft: handle == _HandleType.nw ||
-                handle == _HandleType.w ||
-                handle == _HandleType.sw,
-            moveRight: handle == _HandleType.ne ||
-                handle == _HandleType.e ||
-                handle == _HandleType.se,
-            moveTop: handle == _HandleType.nw ||
-                handle == _HandleType.n ||
-                handle == _HandleType.ne,
-            moveBottom: handle == _HandleType.sw ||
-                handle == _HandleType.s ||
-                handle == _HandleType.se,
+            moveLeft: anchored
+                ? affectsX && ax > 0.001
+                : handle == _HandleType.nw ||
+                      handle == _HandleType.w ||
+                      handle == _HandleType.sw,
+            moveRight: anchored
+                ? affectsX && ax < 0.999
+                : handle == _HandleType.ne ||
+                      handle == _HandleType.e ||
+                      handle == _HandleType.se,
+            moveTop: anchored
+                ? affectsY && ay > 0.001
+                : handle == _HandleType.nw ||
+                      handle == _HandleType.n ||
+                      handle == _HandleType.ne,
+            moveBottom: anchored
+                ? affectsY && ay < 0.999
+                : handle == _HandleType.sw ||
+                      handle == _HandleType.s ||
+                      handle == _HandleType.se,
             preserveRatio: keepRatio && (isCorner || c.constrainMode),
             snapToGrid: c.showGrid,
             gridSize: c.gridSize,
           );
-          nextBounds = snapped.bounds;
-          _guides = snapped.guides;
+          if (anchored) {
+            final snappedWidth = math.max(2.0, snapped.bounds.width);
+            final snappedHeight = math.max(2.0, snapped.bounds.height);
+            nextBounds = BoundingBox(
+              anchorPoint.x - snappedWidth * ax,
+              anchorPoint.y - snappedHeight * ay,
+              snappedWidth,
+              snappedHeight,
+            );
+            _guides = [];
+          } else {
+            nextBounds = snapped.bounds;
+            _guides = snapped.guides;
+          }
         } else {
           _guides = [];
         }
@@ -1163,8 +1363,10 @@ class _StudioCanvasState extends State<StudioCanvas> {
 
     if (_dragKind == _DragKind.drawShape && _shapeTool != null) {
       var current = _snapPoint(world);
-      if (c.constrainMode) {
-        if (_shapeTool == ToolId.line) {
+      final keepRatioShape = c.keepAspectRatio &&
+          (_shapeTool == ToolId.rect || _shapeTool == ToolId.ellipse);
+      if (c.constrainMode || keepRatioShape) {
+        if (_shapeTool == ToolId.line && c.constrainMode) {
           final angle = math.atan2(current.y - _startWorld.y, current.x - _startWorld.x);
           final snappedAngle = (angle / (math.pi / 4)).round() * math.pi / 4;
           final len = dist(_startWorld, current);
@@ -1199,10 +1401,7 @@ class _StudioCanvasState extends State<StudioCanvas> {
     }
 
     if (_dragKind == _DragKind.pencil || _dragKind == _DragKind.brush) {
-      if (_pencilPoints.isEmpty ||
-          dist(_pencilPoints.last, world) * c.viewport.zoom > 2) {
-        setState(() => _pencilPoints = [..._pencilPoints, world]);
-      }
+      if (_appendPencilMove(e)) setState(() {});
       return;
     }
 
@@ -1215,6 +1414,7 @@ class _StudioCanvasState extends State<StudioCanvas> {
   }
 
   void _onPointerUp(PointerUpEvent e) {
+    _flushPendingMoves();
     _clearLongPress();
     _dragLongPressMenu = false;
     final info = _pointers.remove(e.pointer);
@@ -1296,6 +1496,9 @@ class _StudioCanvasState extends State<StudioCanvas> {
           fillImageScale: c.activeStyle.fillImageScale,
           fillImageRotation: c.activeStyle.fillImageRotation,
           fillImageMode: c.activeStyle.fillImageMode,
+          fillPatternId: c.activeStyle.fillPatternId,
+          fillPatternScale: c.activeStyle.fillPatternScale,
+          fillPatternRotation: c.activeStyle.fillPatternRotation,
           opacity: c.activeStyle.opacity,
           blendMode: c.activeStyle.blendMode,
         );
@@ -1317,6 +1520,9 @@ class _StudioCanvasState extends State<StudioCanvas> {
           fillImageScale: c.activeStyle.fillImageScale,
           fillImageRotation: c.activeStyle.fillImageRotation,
           fillImageMode: c.activeStyle.fillImageMode,
+          fillPatternId: c.activeStyle.fillPatternId,
+          fillPatternScale: c.activeStyle.fillPatternScale,
+          fillPatternRotation: c.activeStyle.fillPatternRotation,
           opacity: c.activeStyle.opacity,
           blendMode: c.activeStyle.blendMode,
         );
@@ -1326,25 +1532,40 @@ class _StudioCanvasState extends State<StudioCanvas> {
       _openTextEditor(synced);
     } else if (drag == _DragKind.pencil || drag == _DragKind.brush) {
       final points = _pencilPoints;
-      _pencilPoints = [];
+      final pressures = _pencilPressures;
+      final speeds = _pencilSpeeds;
+      _resetPencilStroke();
       if (points.length >= 2) {
         if (drag == _DragKind.brush) {
-          final objects = buildBrushStroke(
-            points: points,
-            brush: c.activeBrush,
-            smoothing: c.brushSmoothing,
-            style: c.activeStyle,
-            layerId: c.activeLayerId,
-            customImageSrc: c.customBrushSrc,
-            customImageWidth: c.customBrushNaturalWidth,
-            customImageHeight: c.customBrushNaturalHeight,
-            customSpacing: c.customBrushSpacing,
-            customFollowStroke: c.customBrushFollowStroke,
-          );
+          final proPreset = c.activeProBrush;
+          final objects = proPreset != null
+              ? buildProBrushStroke(
+                  points: points,
+                  brush: proPreset,
+                  smoothing: c.brushSmoothing,
+                  style: c.activeStyle,
+                  layerId: c.activeLayerId,
+                  pressures: pressures,
+                  speeds: speeds,
+                )
+              : buildBrushStroke(
+                  points: points,
+                  brush: c.activeBrush,
+                  smoothing: c.brushSmoothing,
+                  style: c.activeStyle,
+                  layerId: c.activeLayerId,
+                  customImageSrc: c.customBrushSrc,
+                  customImageWidth: c.customBrushNaturalWidth,
+                  customImageHeight: c.customBrushNaturalHeight,
+                  customSpacing: c.customBrushSpacing,
+                  customFollowStroke: c.customBrushFollowStroke,
+                );
           if (objects.isNotEmpty) {
             c.addObjects(
               objects,
-              groupName: '${brushTypeLabel(c.activeBrush)} Brush Stroke',
+              groupName: proPreset != null
+                  ? '${proPreset.name} Stroke'
+                  : '${brushTypeLabel(c.activeBrush)} Brush Stroke',
             );
           }
         } else {
@@ -1674,6 +1895,9 @@ class _StudioCanvasState extends State<StudioCanvas> {
   }
 
   void _onPointerCancel(PointerCancelEvent e) {
+    _cancelPendingMoveFlush();
+    _pendingMove = null;
+    _pendingPencilMoves.clear();
     _clearLongPress();
     _dragLongPressMenu = false;
     _pointers.remove(e.pointer);
@@ -1815,13 +2039,31 @@ class _StudioCanvasState extends State<StudioCanvas> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
+                  RepaintBoundary(
+                    child: CustomPaint(
+                      key: const ValueKey('canvas-content-layer'),
+                      painter: _CanvasContentPainter(
+                        controller: c,
+                        contentCache: _documentContentCache,
+                        brightness: Theme.of(context).brightness,
+                        cacheRevision: _documentContentCache.revision,
+                      ),
+                    ),
+                  ),
                   CustomPaint(
-                    painter: _CanvasPainter(
+                    key: const ValueKey('canvas-overlay-layer'),
+                    painter: _CanvasOverlayPainter(
                       controller: c,
                       shapePreview: _shapePreview,
                       guides: _guides,
                       marquee: _marquee,
                       pencilPoints: _pencilPoints,
+                      pencilPressures: _pencilPressures,
+                      pencilSpeeds: _pencilSpeeds,
+                      pencilPath: _pencilPoints.length >= 2
+                          ? _pencilPreviewPath
+                          : null,
+                      pencilPreviewVersion: _pencilPreviewVersion,
                     ),
                   ),
                   if (c.showRulers ||
@@ -1840,14 +2082,15 @@ class _StudioCanvasState extends State<StudioCanvas> {
                         ),
                       ),
                     ),
-                  Positioned.fill(
-                    child: ValueListenableBuilder<int>(
-                      valueListenable: c.canvasRepaint,
-                      builder: (context, _, _) => Stack(
-                        children: _guideRemoveButtons(size),
+                  if (c.doc.guides.isNotEmpty)
+                    Positioned.fill(
+                      child: ValueListenableBuilder<int>(
+                        valueListenable: c.canvasRepaint,
+                        builder: (context, _, _) => Stack(
+                          children: _guideRemoveButtons(size),
+                        ),
                       ),
                     ),
-                  ),
                   if (_pulseLocal != null)
                     Positioned(
                       left: _pulseLocal!.dx - kTouchPulseDiameter / 2,
@@ -1864,13 +2107,114 @@ class _StudioCanvasState extends State<StudioCanvas> {
   }
 }
 
-class _CanvasPainter extends CustomPainter {
-  _CanvasPainter({
+/// Keeps the rendered artboard in a [ui.Picture] so panning and zooming only
+/// replay a cached vector display list instead of rebuilding every path,
+/// text layout and image draw command on every gesture frame.
+class _DocumentContentCache {
+  VectorDocument? _doc;
+  ui.Picture? _picture;
+  int revision = 0;
+
+  ui.Picture pictureFor(VectorDocument doc) {
+    final existing = _picture;
+    if (existing != null && identical(doc, _doc)) return existing;
+    existing?.dispose();
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    drawArtboardBackground(canvas, doc.artboard);
+    drawDocumentContent(canvas, doc);
+    _doc = doc;
+    _picture = recorder.endRecording();
+    return _picture!;
+  }
+
+  void clear() {
+    _picture?.dispose();
+    _picture = null;
+    _doc = null;
+    revision++;
+  }
+
+  void dispose() => clear();
+}
+
+class _CanvasContentPainter extends CustomPainter {
+  _CanvasContentPainter({
+    required this.controller,
+    required this.contentCache,
+    required this.brightness,
+    required this.cacheRevision,
+  }) : super(repaint: controller.documentRepaint);
+
+  final StudioController controller;
+  final _DocumentContentCache contentCache;
+  final Brightness brightness;
+  final int cacheRevision;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final vp = controller.viewport;
+    final invZ = 1 / vp.zoom;
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..color = ArsiranPalette.adapt(Color(0xFF111317)),
+    );
+
+    canvas.save();
+    canvas.translate(vp.panX, vp.panY);
+    canvas.scale(vp.zoom);
+
+    final artboard = controller.doc.artboard;
+    // Drop shadow
+    canvas.drawRect(
+      Rect.fromLTWH(6 * invZ, 10 * invZ, artboard.width, artboard.height),
+      Paint()
+        ..color = ArsiranPalette.adapt(Color(0x73000000))
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 8 * invZ),
+    );
+    canvas.drawPicture(contentCache.pictureFor(controller.doc));
+
+    if (controller.showGrid) {
+      final paint = Paint()
+        ..color = ArsiranPalette.adapt(Color(0x33A8B4C8))
+        ..strokeWidth = 1 * invZ;
+      for (var x = 0.0; x <= artboard.width; x += controller.gridSize) {
+        canvas.drawLine(Offset(x, 0), Offset(x, artboard.height), paint);
+      }
+      for (var y = 0.0; y <= artboard.height; y += controller.gridSize) {
+        canvas.drawLine(Offset(0, y), Offset(artboard.width, y), paint);
+      }
+    }
+
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, artboard.width, artboard.height),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5 * invZ
+        ..color = ArsiranPalette.adapt(Color(0x29FFFFFF)),
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _CanvasContentPainter oldDelegate) =>
+      oldDelegate.controller != controller ||
+      oldDelegate.contentCache != contentCache ||
+      oldDelegate.brightness != brightness ||
+      oldDelegate.cacheRevision != cacheRevision;
+}
+
+class _CanvasOverlayPainter extends CustomPainter {
+  _CanvasOverlayPainter({
     required this.controller,
     required this.shapePreview,
     required this.guides,
     required this.marquee,
     required this.pencilPoints,
+    required this.pencilPressures,
+    required this.pencilSpeeds,
+    required this.pencilPath,
+    required this.pencilPreviewVersion,
   }) : super(repaint: Listenable.merge([controller, controller.canvasRepaint]));
 
   final StudioController controller;
@@ -1878,6 +2222,10 @@ class _CanvasPainter extends CustomPainter {
   final List<SnapGuide> guides;
   final Rect? marquee;
   final List<Point> pencilPoints;
+  final List<double> pencilPressures;
+  final List<double> pencilSpeeds;
+  final Path? pencilPath;
+  final int pencilPreviewVersion;
 
   BoundingBox? _selectionBounds() {
     final objects = controller.selectedObjects;
@@ -1901,54 +2249,9 @@ class _CanvasPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final vp = controller.viewport;
     final invZ = 1 / vp.zoom;
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()..color = ArsiranPalette.adapt(Color(0xFF111317)),
-    );
-
     canvas.save();
     canvas.translate(vp.panX, vp.panY);
     canvas.scale(vp.zoom);
-
-    final artboard = controller.doc.artboard;
-    // Drop shadow
-    canvas.drawRect(
-      Rect.fromLTWH(6 * invZ, 10 * invZ, artboard.width, artboard.height),
-      Paint()
-        ..color = ArsiranPalette.adapt(Color(0x73000000))
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 8 * invZ),
-    );
-    if (artboard.transparentBackground) {
-      drawCheckerboard(canvas, Rect.fromLTWH(0, 0, artboard.width, artboard.height));
-    } else {
-      canvas.drawRect(
-        Rect.fromLTWH(0, 0, artboard.width, artboard.height),
-        Paint()..color = parseColor(artboard.backgroundColor),
-      );
-    }
-
-    drawDocumentContent(canvas, controller.doc);
-
-    if (controller.showGrid) {
-      final paint = Paint()
-        ..color = ArsiranPalette.adapt(Color(0x33A8B4C8))
-        ..strokeWidth = 1 * invZ;
-      for (var x = 0.0; x <= artboard.width; x += controller.gridSize) {
-        canvas.drawLine(Offset(x, 0), Offset(x, artboard.height), paint);
-      }
-      for (var y = 0.0; y <= artboard.height; y += controller.gridSize) {
-        canvas.drawLine(Offset(0, y), Offset(artboard.width, y), paint);
-      }
-    }
-
-    canvas.drawRect(
-      Rect.fromLTWH(0, 0, artboard.width, artboard.height),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5 * invZ
-        ..color = ArsiranPalette.adapt(Color(0x29FFFFFF)),
-    );
-
     // Pen draft
     final penDraft = controller.penDraft;
     if (penDraft != null && penDraft.nodes.isNotEmpty) {
@@ -2017,33 +2320,44 @@ class _CanvasPainter extends CustomPainter {
       paintVectorObject(canvas, shapePreview!);
     }
 
-    if (pencilPoints.length >= 2) {
-      final path = Path()..moveTo(pencilPoints.first.x, pencilPoints.first.y);
-      for (final p in pencilPoints.skip(1)) {
-        path.lineTo(p.x, p.y);
-      }
+    if (pencilPath != null && pencilPoints.length >= 2) {
       final isBrush = controller.activeTool == ToolId.brush;
+      final proPreset = controller.activeProBrush;
       final spec = brushPreviewSpec(controller.activeBrush);
       final style = controller.activeStyle;
-      final cap = switch (spec.cap) {
-        StrokeCapType.round => StrokeCap.round,
-        StrokeCapType.square => StrokeCap.square,
-        StrokeCapType.butt => StrokeCap.butt,
-      };
+      final cap = proPreset == null
+          ? switch (spec.cap) {
+              StrokeCapType.round => StrokeCap.round,
+              StrokeCapType.square => StrokeCap.square,
+              StrokeCapType.butt => StrokeCap.butt,
+            }
+          : StrokeCap.round;
+      final averagePressure = pencilPressures.isEmpty
+          ? 0.65
+          : pencilPressures.reduce((a, b) => a + b) / pencilPressures.length;
+      final widthFactor = proPreset != null
+          ? proPreset.widthScale * (0.62 + 0.38 * averagePressure)
+          : isBrush
+              ? spec.widthFactor
+              : 1.0;
+      final opacityFactor = proPreset != null
+          ? proPreset.opacityScale * (0.68 + 0.32 * averagePressure)
+          : isBrush
+              ? spec.opacityFactor
+              : 1.0;
       canvas.drawPath(
-        path,
+        pencilPath!,
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeCap = cap
           ..strokeJoin = StrokeJoin.round
           ..strokeWidth = math.max(
                 2.0,
-                style.strokeWidth * (isBrush ? spec.widthFactor : 1.0),
+                style.strokeWidth * widthFactor,
               ) *
               invZ
           ..color = parseColor(style.strokeColor).withValues(
-            alpha: (style.strokeOpacity * (isBrush ? spec.opacityFactor : 1.0))
-                .clamp(0.0, 1.0),
+            alpha: (style.strokeOpacity * opacityFactor).clamp(0.0, 1.0),
           ),
       );
     }
@@ -2067,6 +2381,30 @@ class _CanvasPainter extends CustomPainter {
           ? controller.selectedObjects.first as ConnectorObject
           : null;
       if (controller.activeTool == ToolId.select && selectedConnector == null) {
+        if (controller.transformAnchor != TransformAnchor.center &&
+            controller.selectedObjects.isNotEmpty) {
+          final anchor = controller.anchorPointForBounds(bounds);
+          final anchorPaint = Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5 * invZ
+            ..color = ArsiranPalette.adapt(Color(0xFFFBBF24));
+          final arm = 6 * invZ;
+          canvas.drawLine(
+            Offset(anchor.x - arm, anchor.y),
+            Offset(anchor.x + arm, anchor.y),
+            anchorPaint,
+          );
+          canvas.drawLine(
+            Offset(anchor.x, anchor.y - arm),
+            Offset(anchor.x, anchor.y + arm),
+            anchorPaint,
+          );
+          canvas.drawCircle(
+            Offset(anchor.x, anchor.y),
+            4 * invZ,
+            anchorPaint,
+          );
+        }
         final handleSize = 9 * invZ;
         final hs = handleSize / 2;
         final handles = <(Point, _HandleType)>[
@@ -2246,11 +2584,15 @@ class _CanvasPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _CanvasPainter oldDelegate) =>
+  bool shouldRepaint(covariant _CanvasOverlayPainter oldDelegate) =>
       oldDelegate.shapePreview != shapePreview ||
       oldDelegate.guides != guides ||
       oldDelegate.marquee != marquee ||
       oldDelegate.pencilPoints != pencilPoints ||
+      oldDelegate.pencilPressures != pencilPressures ||
+      oldDelegate.pencilSpeeds != pencilSpeeds ||
+      oldDelegate.pencilPath != pencilPath ||
+      oldDelegate.pencilPreviewVersion != pencilPreviewVersion ||
       oldDelegate.controller != controller;
 }
 

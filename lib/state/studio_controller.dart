@@ -6,9 +6,12 @@ import 'dart:ui' show Offset, Size;
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 
+import '../core/billing_service.dart';
 import '../core/boolean_ops.dart';
+import '../core/brush_presets.dart';
 import '../core/connector.dart';
 import '../core/eps_import.dart';
+import '../core/export_options.dart';
 import '../core/file_service.dart';
 import '../core/font_manager.dart';
 import '../core/free_assets.dart';
@@ -19,6 +22,8 @@ import '../core/import_types.dart';
 import '../core/image_trace.dart';
 import '../core/object_trace.dart';
 import '../core/path_break_apart.dart';
+import '../core/pattern_fills.dart';
+import '../core/pro_assets.dart';
 import '../core/project_store.dart';
 import '../core/renderer.dart' show cloneGradient;
 import '../core/sample_document.dart';
@@ -34,6 +39,10 @@ import '../models/vector.dart';
 const int maxHistory = 60;
 const double minViewportZoom = 0.005;
 const double maxViewportZoom = 6.0;
+
+/// Hook installed by the app shell so gated actions can present the branded
+/// in-app Pro sheet instead of the billing SDK's hosted paywall.
+typedef ProUpgradePresenter = Future<bool> Function({String? reason});
 
 class CanvasContextMenuState {
   const CanvasContextMenuState({
@@ -75,15 +84,22 @@ class StudioController extends ChangeNotifier {
     ProjectFileService? fileService,
     FreeAssetService? assetService,
     SettingsStore? settingsStore,
+    BillingService? billingService,
   })  : _store = store ?? ProjectStore(),
         _files = fileService ?? ProjectFileService(),
         _assets = assetService ?? FreeAssetService(),
-        _settingsStore = settingsStore ?? SettingsStore();
+        _settingsStore = settingsStore ?? SettingsStore(),
+        _billing = billingService ?? createDefaultBillingService() {
+    _billing.addListener(_handleBillingChanged);
+  }
 
   final ProjectStore _store;
   final ProjectFileService _files;
   final FreeAssetService _assets;
   final SettingsStore _settingsStore;
+  final BillingService _billing;
+  bool _disposed = false;
+  ProUpgradePresenter? _proUpgradePresenter;
   final ValueNotifier<AppSettings> settingsNotifier =
       ValueNotifier(const AppSettings());
 
@@ -117,6 +133,10 @@ class StudioController extends ChangeNotifier {
   double pencilSmoothing = 4;
   double brushSmoothing = 4;
   BrushType activeBrush = BrushType.ink;
+
+  /// Selected Pro brush preset id, or null when a free/custom brush is active.
+  String? activeProBrushId;
+  ProBrushPreset? get activeProBrush => proBrushPresetById(activeProBrushId);
   String? customBrushSrc;
   double customBrushNaturalWidth = 1;
   double customBrushNaturalHeight = 1;
@@ -138,11 +158,20 @@ class StudioController extends ChangeNotifier {
   Size canvasSize = const Size(1000, 800);
   String? toast;
   final ValueNotifier<int> canvasRepaint = ValueNotifier<int>(0);
+  final ValueNotifier<int> documentRepaint = ValueNotifier<int>(0);
+  final ValueNotifier<double> zoomNotifier = ValueNotifier<double>(0.75);
   Timer? _toastTimer;
   Timer? _autosaveTimer;
 
   void _requestCanvasRepaint() {
     canvasRepaint.value++;
+  }
+
+  /// Notifies the cached canvas content layer (document artboard, viewport
+  /// transform and grid), separate from lightweight overlay previews so
+  /// drawing strokes do not re-rasterize the whole artwork every frame.
+  void _requestDocumentRepaint() {
+    documentRepaint.value++;
   }
 
   List<VectorObject> get selectedObjects =>
@@ -433,12 +462,95 @@ class StudioController extends ChangeNotifier {
     activeLayerId = doc.layers.isNotEmpty ? doc.layers.last.id : '';
     initialized = true;
     notifyListeners();
+    await _billing.initialize();
+    if (!_disposed) notifyListeners();
+  }
+
+  void _handleBillingChanged() {
+    if (_disposed) return;
+    notifyListeners();
+  }
+
+  bool get billingAvailable => _billing.isAvailable;
+  bool get billingBusy => _billing.isBusy;
+  bool get brushBundleUnlocked => _billing.brushBundleUnlocked;
+  BrushBundleOffer? get brushBundleOffer => _billing.offer;
+
+  /// Registers the branded Pro sheet presenter (owned by the app shell).
+  void setProUpgradePresenter(ProUpgradePresenter? presenter) {
+    _proUpgradePresenter = presenter;
+  }
+
+  Future<void> loadBrushBundleOffer() => _billing.loadOffer();
+
+  Future<BillingActionResult> purchaseBrushBundle() => _runBillingAction(
+        _billing.purchaseBrushBundle,
+        successMessage: 'Arsiran Pro unlocked.',
+      );
+
+  Future<BillingActionResult> presentBrushBundlePaywall() => _runBillingAction(
+        _billing.presentBrushBundlePaywall,
+        successMessage: 'Arsiran Pro unlocked.',
+      );
+
+  Future<BillingActionResult> restoreBrushBundlePurchases() =>
+      _runBillingAction(_billing.restorePurchases);
+
+  Future<BillingActionResult> openBrushBundleCustomerCenter() =>
+      _runBillingAction(_billing.presentCustomerCenter);
+
+  /// Returns true when the Arsiran Pro entitlement is active. When locked,
+  /// presents the branded Pro sheet and reports the resulting access state.
+  Future<bool> ensureBrushBundleUnlocked({String? reason}) async {
+    if (brushBundleUnlocked) return true;
+    final presenter = _proUpgradePresenter;
+    if (presenter != null && billingAvailable) {
+      await presenter(reason: reason);
+      return brushBundleUnlocked;
+    }
+    await presentBrushBundlePaywall();
+    return brushBundleUnlocked;
+  }
+
+  Future<BillingActionResult> _runBillingAction(
+    Future<BillingActionResult> Function() action, {
+    String? successMessage,
+  }) async {
+    final result = await action();
+    if (_disposed) return result;
+    String? message;
+    switch (result.status) {
+      case BillingActionStatus.success:
+        message = result.message;
+        if (message == null &&
+            result.brushBundleUnlocked &&
+            successMessage != null) {
+          message = successMessage;
+        }
+      case BillingActionStatus.cancelled:
+        message = result.message ?? 'Purchase cancelled.';
+      case BillingActionStatus.pending:
+        message = result.message ?? 'Purchase pending approval.';
+      case BillingActionStatus.noPurchaseFound:
+        message =
+            result.message ?? 'No previous Arsiran Pro purchase was found.';
+      case BillingActionStatus.unavailable:
+        message = result.message ?? 'Purchases are not available.';
+      case BillingActionStatus.error:
+        message = result.message ?? 'Could not complete the purchase.';
+    }
+    if (message != null && message.isNotEmpty) {
+      showToast(message);
+    }
+    return result;
   }
 
   Future<void> updateSettings(AppSettings next) async {
+    final gridChanged = (gridSize - next.gridSize).abs() > 1e-6;
     settings = next;
     gridSize = next.gridSize;
     settingsNotifier.value = next;
+    if (gridChanged) _requestDocumentRepaint();
     notifyListeners();
     await _settingsStore.persistSettings(settings);
   }
@@ -448,7 +560,14 @@ class StudioController extends ChangeNotifier {
       );
 
   Future<void> resetAllSettings() async {
-    await updateSettings(const AppSettings());
+    // Preserve user-created presets; resetting preferences should not erase
+    // saved export or canvas size presets.
+    await updateSettings(
+      AppSettings(
+        exportPresets: settings.exportPresets,
+        customCanvasPresets: settings.customCanvasPresets,
+      ),
+    );
     showToast('Settings reset to defaults');
   }
 
@@ -499,6 +618,117 @@ class StudioController extends ChangeNotifier {
 
   Future<void> selectAllToolbarItems() => setToolbarItems(allToolbarItemIds);
 
+  Future<bool> _ensureExportProAccess(String reason) async {
+    if (brushBundleUnlocked) return true;
+    final unlocked = await ensureBrushBundleUnlocked(reason: reason);
+    return unlocked && !_disposed;
+  }
+
+  /// Saves or updates the named export preset. Pro-gated through the
+  /// Arsiran Pro entitlement; returns false if the sheet was dismissed.
+  Future<bool> saveExportPreset({
+    required String name,
+    required ExportFormat format,
+    required double dpi,
+    ExportOptions options = const ExportOptions(),
+  }) async {
+    final unlocked = await _ensureExportProAccess(
+      'Save export presets and unlock Pro production tools.',
+    );
+    if (!unlocked) return false;
+    final trimmed = normalizePresetName(name, fallback: 'Export Preset');
+    final existing = settings.exportPresets;
+    final replaceIndex = existing.indexWhere(
+      (preset) => preset.name.toLowerCase() == trimmed.toLowerCase(),
+    );
+    final preset = ExportPreset(
+      id: replaceIndex >= 0
+          ? existing[replaceIndex].id
+          : uid('export-preset'),
+      name: trimmed,
+      format: format,
+      dpi: sanitizeDpi(dpi),
+      options: options.normalized(),
+    );
+    final next = List<ExportPreset>.from(existing);
+    if (replaceIndex >= 0) {
+      next[replaceIndex] = preset;
+    } else {
+      if (next.length >= kMaxExportPresets) next.removeAt(0);
+      next.add(preset);
+    }
+    await updateSettings(settings.copyWith(exportPresets: next));
+    if (!_disposed) showToast('Export preset saved');
+    return true;
+  }
+
+  Future<void> deleteExportPreset(String id) async {
+    if (!settings.exportPresets.any((preset) => preset.id == id)) return;
+    await updateSettings(
+      settings.copyWith(
+        exportPresets:
+            settings.exportPresets.where((preset) => preset.id != id).toList(),
+      ),
+    );
+    if (!_disposed) showToast('Export preset removed');
+  }
+
+  /// Saves or updates a custom canvas size preset. Pro-gated through the
+  /// Arsiran Pro entitlement; returns false if the sheet was dismissed.
+  Future<bool> saveCustomSizePreset({
+    required String name,
+    required double width,
+    required double height,
+    LengthUnit unit = LengthUnit.px,
+    double dpi = defaultDpi,
+  }) async {
+    final unlocked = await _ensureExportProAccess(
+      'Save custom canvas size presets with Arsiran Pro.',
+    );
+    if (!unlocked) return false;
+    final trimmed = normalizePresetName(name, fallback: 'Custom Size');
+    final safeWidth = width.isFinite
+        ? width.clamp(minArtboardPixels, maxArtboardPixels).toDouble()
+        : 1080.0;
+    final safeHeight = height.isFinite
+        ? height.clamp(minArtboardPixels, maxArtboardPixels).toDouble()
+        : 1080.0;
+    final existing = settings.customCanvasPresets;
+    final replaceIndex = existing.indexWhere(
+      (preset) => preset.name.toLowerCase() == trimmed.toLowerCase(),
+    );
+    final preset = CustomCanvasPreset(
+      id: replaceIndex >= 0 ? existing[replaceIndex].id : uid('canvas-preset'),
+      name: trimmed,
+      width: safeWidth,
+      height: safeHeight,
+      unit: unit,
+      dpi: sanitizeDpi(dpi),
+    );
+    final next = List<CustomCanvasPreset>.from(existing);
+    if (replaceIndex >= 0) {
+      next[replaceIndex] = preset;
+    } else {
+      if (next.length >= kMaxCustomSizePresets) next.removeAt(0);
+      next.add(preset);
+    }
+    await updateSettings(settings.copyWith(customCanvasPresets: next));
+    if (!_disposed) showToast('Size preset saved');
+    return true;
+  }
+
+  Future<void> deleteCustomSizePreset(String id) async {
+    if (!settings.customCanvasPresets.any((preset) => preset.id == id)) return;
+    await updateSettings(
+      settings.copyWith(
+        customCanvasPresets: settings.customCanvasPresets
+            .where((preset) => preset.id != id)
+            .toList(),
+      ),
+    );
+    if (!_disposed) showToast('Size preset removed');
+  }
+
   Future<void> clearAllToolbarItems() => setToolbarItems(const <String>[]);
 
   void resetSelectedPerspective() {
@@ -547,6 +777,7 @@ class StudioController extends ChangeNotifier {
       doc = synced;
       _ensureActiveLayer();
       if (autosave) _scheduleAutosave();
+      _requestDocumentRepaint();
       _requestCanvasRepaint();
       return;
     }
@@ -560,6 +791,7 @@ class StudioController extends ChangeNotifier {
     doc = synced;
     _ensureActiveLayer();
     if (autosave) _scheduleAutosave();
+    _requestDocumentRepaint();
     notifyListeners();
   }
 
@@ -580,6 +812,7 @@ class StudioController extends ChangeNotifier {
       objects: doc.objects.map((o) => o.id == updated.id ? updated : o).toList(),
     );
     _scheduleAutosave();
+    _requestDocumentRepaint();
     _requestCanvasRepaint();
   }
 
@@ -590,6 +823,7 @@ class StudioController extends ChangeNotifier {
       objects: doc.objects.map((o) => byId[o.id] ?? o).toList(),
     );
     _scheduleAutosave();
+    _requestDocumentRepaint();
     _requestCanvasRepaint();
   }
 
@@ -616,7 +850,11 @@ class StudioController extends ChangeNotifier {
     final snapshot = _batchSnapshot;
     _batchSnapshot = null;
     _previewActive = false;
-    if (snapshot != null) doc = snapshot;
+    if (snapshot != null) {
+      doc = snapshot;
+      _requestDocumentRepaint();
+      _requestCanvasRepaint();
+    }
     _scheduleAutosave();
     notifyListeners();
   }
@@ -642,6 +880,7 @@ class StudioController extends ChangeNotifier {
     doc = previous;
     _ensureActiveLayer();
     _scheduleAutosave();
+    _requestDocumentRepaint();
     showToast('Undo');
   }
 
@@ -657,6 +896,7 @@ class StudioController extends ChangeNotifier {
     doc = next;
     _ensureActiveLayer();
     _scheduleAutosave();
+    _requestDocumentRepaint();
     showToast('Redo');
   }
 
@@ -670,6 +910,8 @@ class StudioController extends ChangeNotifier {
         ? targetDoc.copyWith(id: uid('doc'))
         : targetDoc;
     doc = normalized;
+    _requestDocumentRepaint();
+    _requestCanvasRepaint();
     historyPast = [];
     historyFuture = [];
     _batchSnapshot = null;
@@ -706,6 +948,32 @@ class StudioController extends ChangeNotifier {
 
   Future<void> createFromTemplate(ProjectTemplate template) =>
       openDocument(template.createDocument());
+
+  /// Opens a template, presenting the Pro paywall first when the template is
+  /// part of the Pro job library and the entitlement is not active yet.
+  Future<bool> openTemplate(ProjectTemplate template) async {
+    if (template.isPro && !brushBundleUnlocked) {
+      final unlocked = await ensureBrushBundleUnlocked(
+        reason: 'Unlock "${template.title}" and the full Pro template library.',
+      );
+      if (!unlocked || _disposed) return false;
+    }
+    await createFromTemplate(template);
+    return true;
+  }
+
+  /// Opens a Pro vector pack as a new canvas containing editable elements and
+  /// its curated palette. Pro-gated like Pro templates.
+  Future<bool> openProPack(ProVectorPack pack) async {
+    if (!brushBundleUnlocked) {
+      final unlocked = await ensureBrushBundleUnlocked(
+        reason: 'Unlock "${pack.name}" and all Pro vector packs.',
+      );
+      if (!unlocked || _disposed) return false;
+    }
+    await openDocument(buildProPackDocument(pack));
+    return true;
+  }
 
   Future<void> createCustomProject({
     required String name,
@@ -1417,66 +1685,122 @@ class StudioController extends ChangeNotifier {
         ExportFormat.pdf => 'PDF',
       };
 
+  String _effectiveExportLabel(
+    ExportFormat format,
+    ExportOptions options,
+  ) {
+    if (!options.batchAllPages || format == ExportFormat.json) {
+      return _exportLabel(format);
+    }
+    return format == ExportFormat.pdf ? 'PDF' : 'ZIP';
+  }
+
   Future<void> _saveArtwork(
     ExportFormat format, {
     double? dpi,
+    ExportOptions options = const ExportOptions(),
   }) async {
+    if (options.usesProFeatures) {
+      final unlocked = await _ensureExportProAccess(
+        'Unlock Pro export options and production tools.',
+      );
+      if (!unlocked) return;
+    }
+    final label = _effectiveExportLabel(format, options);
     try {
       final saved = await _files.saveDocument(
         doc,
         format,
         exportDpi: dpi,
+        options: options,
       );
-      if (saved) showToast('Saved ${_exportLabel(format)} to device');
+      if (saved) showToast('Saved $label to device');
     } catch (_) {
-      showToast('Could not export ${_exportLabel(format)}');
+      showToast('Could not export $label');
     }
   }
 
   Future<void> shareArtwork(
     ExportFormat format, {
     double? dpi,
+    ExportOptions options = const ExportOptions(),
   }) async {
+    if (options.usesProFeatures) {
+      final unlocked = await _ensureExportProAccess(
+        'Unlock Pro export options and production tools.',
+      );
+      if (!unlocked) return;
+    }
+    final label = _effectiveExportLabel(format, options);
     try {
-      await _files.shareDocument(doc, format, exportDpi: dpi);
+      await _files.shareDocument(
+        doc,
+        format,
+        exportDpi: dpi,
+        options: options,
+      );
     } catch (_) {
-      showToast('Could not share ${_exportLabel(format)}');
+      showToast('Could not share $label');
     }
   }
 
   Future<void> exportJson() => _saveArtwork(ExportFormat.json);
 
-  Future<void> exportSvg({double? dpi}) =>
-      _saveArtwork(ExportFormat.svg, dpi: dpi);
+  Future<void> exportSvg({
+    double? dpi,
+    ExportOptions options = const ExportOptions(),
+  }) =>
+      _saveArtwork(ExportFormat.svg, dpi: dpi, options: options);
 
-  Future<void> exportPng({double? dpi}) =>
-      _saveArtwork(ExportFormat.png, dpi: dpi);
+  Future<void> exportPng({
+    double? dpi,
+    ExportOptions options = const ExportOptions(),
+  }) =>
+      _saveArtwork(ExportFormat.png, dpi: dpi, options: options);
 
-  Future<void> exportJpg({double? dpi}) =>
-      _saveArtwork(ExportFormat.jpg, dpi: dpi);
+  Future<void> exportJpg({
+    double? dpi,
+    ExportOptions options = const ExportOptions(),
+  }) =>
+      _saveArtwork(ExportFormat.jpg, dpi: dpi, options: options);
 
-  Future<void> exportHtml({double? dpi}) =>
-      _saveArtwork(ExportFormat.html, dpi: dpi);
+  Future<void> exportHtml({
+    double? dpi,
+    ExportOptions options = const ExportOptions(),
+  }) =>
+      _saveArtwork(ExportFormat.html, dpi: dpi, options: options);
 
-  Future<void> exportPdf({double? dpi}) =>
-      _saveArtwork(ExportFormat.pdf, dpi: dpi);
+  Future<void> exportPdf({
+    double? dpi,
+    ExportOptions options = const ExportOptions(),
+  }) =>
+      _saveArtwork(ExportFormat.pdf, dpi: dpi, options: options);
 
   Future<void> exportArtwork(
     ExportFormat format, {
     double? dpi,
     ExportAction action = ExportAction.save,
+    ExportOptions options = const ExportOptions(),
   }) async {
     if (action == ExportAction.share) {
-      await shareArtwork(format, dpi: dpi);
+      await shareArtwork(format, dpi: dpi, options: options);
     } else {
-      await _saveArtwork(format, dpi: dpi);
+      await _saveArtwork(format, dpi: dpi, options: options);
     }
   }
 
   // Viewport and tools ----------------------------------------------------------------
 
   void setViewport(ViewportState next) {
+    if ((next.zoom - viewport.zoom).abs() < 1e-6 &&
+        (next.panX - viewport.panX).abs() < 1e-4 &&
+        (next.panY - viewport.panY).abs() < 1e-4) {
+      return;
+    }
+    final zoomChanged = (next.zoom - viewport.zoom).abs() >= 1e-6;
     viewport = next;
+    if (zoomChanged) zoomNotifier.value = next.zoom;
+    _requestDocumentRepaint();
     _requestCanvasRepaint();
   }
 
@@ -1493,8 +1817,7 @@ class StudioController extends ChangeNotifier {
         .toDouble();
     final panX = (rect.width - targetDoc.artboard.width * zoom) / 2;
     final panY = (rect.height - targetDoc.artboard.height * zoom) / 2;
-    viewport = ViewportState(panX: panX, panY: panY, zoom: zoom);
-    _requestCanvasRepaint();
+    setViewport(ViewportState(panX: panX, panY: panY, zoom: zoom));
   }
 
   void setCanvasSize(Size size) {
@@ -1539,6 +1862,8 @@ class StudioController extends ChangeNotifier {
     if (_batchSnapshot != null) {
       doc = _batchSnapshot!;
       _batchSnapshot = null;
+      _requestDocumentRepaint();
+      _requestCanvasRepaint();
     }
     if (hitObject != null) {
       if (!selectedObjectIds.contains(hitObject.id)) {
@@ -1608,7 +1933,9 @@ class StudioController extends ChangeNotifier {
   }
 
   void setShowGrid(bool value) {
+    if (showGrid == value) return;
     showGrid = value;
+    _requestDocumentRepaint();
     notifyListeners();
   }
 
@@ -1697,8 +2024,26 @@ class StudioController extends ChangeNotifier {
   }
 
   void setActiveBrush(BrushType brush) {
+    activeProBrushId = null;
     activeBrush = brush;
     notifyListeners();
+  }
+
+  /// Selects an artist-grade Pro brush. Locked presets open the Pro paywall
+  /// first and only activate after entitlement is confirmed.
+  Future<bool> selectProBrush(String presetId) async {
+    final preset = proBrushPresetById(presetId);
+    if (preset == null) return false;
+    if (!brushBundleUnlocked) {
+      final unlocked = await ensureBrushBundleUnlocked(
+        reason: 'Unlock "${preset.name}" and all Pro brushes.',
+      );
+      if (!unlocked || _disposed) return false;
+    }
+    activeProBrushId = preset.id;
+    showToast('${preset.name} brush');
+    notifyListeners();
+    return true;
   }
 
   void setBrushSmoothing(double value) {
@@ -1758,6 +2103,7 @@ class StudioController extends ChangeNotifier {
     customBrushNaturalWidth = naturalWidth > 0 ? naturalWidth : 1;
     customBrushNaturalHeight = naturalHeight > 0 ? naturalHeight : 1;
     customBrushName = name;
+    activeProBrushId = null;
     activeBrush = BrushType.custom;
     if (activeStyle.strokeWidth < 8) {
       activeStyle = activeStyle.copyWith(
@@ -1847,6 +2193,30 @@ class StudioController extends ChangeNotifier {
     showToast('Custom fill created from $name');
   }
 
+  /// Applies a premium vector pattern fill. Locked patterns present the Pro
+  /// paywall first and only apply the pattern once entitlement is active.
+  Future<bool> selectPatternFill(String patternId) async {
+    if (!brushBundleUnlocked) {
+      final pattern = vectorPatternPresets
+          .where((p) => p.id == patternId)
+          .firstOrNull;
+      final unlocked = await ensureBrushBundleUnlocked(
+        reason: pattern == null
+            ? 'Unlock Pro pattern fills.'
+            : 'Unlock "${pattern.name}" and all Pro pattern fills.',
+      );
+      if (!unlocked || _disposed) return false;
+    }
+    updateActiveStyle(
+      fillEnabled: true,
+      fillType: FillType.pattern,
+      fillPatternId: patternId,
+      clearGradient: true,
+      clearFillImage: true,
+    );
+    return true;
+  }
+
   void setPolygonSides(int value) {
     polygonSides = value.clamp(3, 12);
     notifyListeners();
@@ -1914,6 +2284,9 @@ class StudioController extends ChangeNotifier {
         fillImageRotation: activeStyle.fillImageRotation,
         fillImageMode: activeStyle.fillImageMode,
         clearFillImage: activeStyle.fillImageSrc == null,
+        fillPatternId: activeStyle.fillPatternId,
+        fillPatternScale: activeStyle.fillPatternScale,
+        fillPatternRotation: activeStyle.fillPatternRotation,
       ),
     );
     commitObjectChange(updated);
@@ -1934,6 +2307,9 @@ class StudioController extends ChangeNotifier {
     double? fillImageRotation,
     ImageFillMode? fillImageMode,
     bool clearFillImage = false,
+    String? fillPatternId,
+    double? fillPatternScale,
+    double? fillPatternRotation,
     bool? strokeEnabled,
     String? strokeColor,
     double? strokeWidth,
@@ -1965,6 +2341,9 @@ class StudioController extends ChangeNotifier {
       fillImageRotation: fillImageRotation,
       fillImageMode: fillImageMode,
       clearFillImage: clearFillImage,
+      fillPatternId: fillPatternId,
+      fillPatternScale: fillPatternScale,
+      fillPatternRotation: fillPatternRotation,
       strokeEnabled: strokeEnabled,
       strokeColor: strokeColor,
       strokeWidth: strokeWidth,
@@ -2019,6 +2398,9 @@ class StudioController extends ChangeNotifier {
         fillImageRotation: fillImageRotation,
         fillImageMode: fillImageMode,
         clearFillImage: clearFillImage,
+        fillPatternId: fillPatternId,
+        fillPatternScale: fillPatternScale,
+        fillPatternRotation: fillPatternRotation,
         strokeEnabled: strokeEnabled,
         strokeColor: strokeColor,
         strokeWidth: strokeWidth,
@@ -2061,6 +2443,10 @@ class StudioController extends ChangeNotifier {
           fillImageScale: fillImageScale ?? o.style.fillImageScale,
           fillImageRotation: fillImageRotation ?? o.style.fillImageRotation,
           fillImageMode: fillImageMode ?? o.style.fillImageMode,
+          fillPatternId: fillPatternId ?? o.style.fillPatternId,
+          fillPatternScale: fillPatternScale ?? o.style.fillPatternScale,
+          fillPatternRotation:
+              fillPatternRotation ?? o.style.fillPatternRotation,
           strokeEnabled: strokeEnabled ?? o.style.strokeEnabled,
           strokeColor: strokeColor ?? o.style.strokeColor,
           strokeWidth: strokeWidth ?? o.style.strokeWidth,
@@ -3234,10 +3620,15 @@ class StudioController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _toastTimer?.cancel();
     _autosaveTimer?.cancel();
+    _billing.removeListener(_handleBillingChanged);
+    _billing.dispose();
     settingsNotifier.dispose();
     canvasRepaint.dispose();
+    documentRepaint.dispose();
+    zoomNotifier.dispose();
     super.dispose();
   }
 }

@@ -7,6 +7,7 @@ import 'app_palette.dart';
 
 import '../core/boolean_ops.dart';
 import '../core/brush_engine.dart';
+import '../core/brush_presets.dart';
 import '../core/font_manager.dart';
 import '../core/group_mask.dart';
 import '../core/renderer.dart' show resolvedGradient, parseColor;
@@ -15,10 +16,12 @@ import '../core/units.dart';
 import '../models/vector.dart';
 import '../state/studio_controller.dart';
 import 'boolean_icon.dart';
+import 'brush_preview.dart';
 import 'font_catalog_dialog.dart';
 import 'image_fill_controls.dart';
 import 'glass_surface.dart';
 import 'palette_panel.dart';
+import 'pattern_fill_controls.dart';
 import 'rename_dialog.dart';
 import 'slider_batch_scope.dart';
 import 'spiral_icon.dart';
@@ -451,6 +454,7 @@ class _LayerDragPayload {
 
 class _InspectorPanelState extends State<InspectorPanel> {
   String? _selectedStopId;
+  ProBrushCategory? _brushCategory;
   final Set<String> _collapsedLayers = {};
   final Set<String> _collapsedContainers = {};
   final GlobalKey _panelStackKey = GlobalKey();
@@ -904,13 +908,40 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 if (style.fillEnabled) ...[
                   SizedBox(height: 12),
                   _SegmentedGrid(
-                    columns: 5,
+                    columns: 3,
                     selectedLabelStyle: true,
                     items: [
                       (
                         'Solid',
                         fillType == FillType.solid,
                         () => c.updateActiveStyle(fillType: FillType.solid),
+                      ),
+                      (
+                        'Linear',
+                        fillType == FillType.linear,
+                        () => c.updateActiveStyle(
+                          fillType: FillType.linear,
+                          fillGradient: grad,
+                          clearFillImage: true,
+                        ),
+                      ),
+                      (
+                        'Radial',
+                        fillType == FillType.radial,
+                        () => c.updateActiveStyle(
+                          fillType: FillType.radial,
+                          fillGradient: grad,
+                          clearFillImage: true,
+                        ),
+                      ),
+                      (
+                        'Reflect',
+                        fillType == FillType.reflect,
+                        () => c.updateActiveStyle(
+                          fillType: FillType.reflect,
+                          fillGradient: grad,
+                          clearFillImage: true,
+                        ),
                       ),
                       (
                         'Image',
@@ -922,28 +953,11 @@ class _InspectorPanelState extends State<InspectorPanel> {
                         ),
                       ),
                       (
-                        'Linear',
-                        fillType == FillType.linear,
-                        () => c.updateActiveStyle(
-                          fillType: FillType.linear,
-                          fillGradient: grad,
-                        ),
-                      ),
-                      (
-                        'Radial',
-                        fillType == FillType.radial,
-                        () => c.updateActiveStyle(
-                          fillType: FillType.radial,
-                          fillGradient: grad,
-                        ),
-                      ),
-                      (
-                        'Reflect',
-                        fillType == FillType.reflect,
-                        () => c.updateActiveStyle(
-                          fillType: FillType.reflect,
-                          fillGradient: grad,
-                        ),
+                        'Pattern',
+                        fillType == FillType.pattern,
+                        () {
+                          c.selectPatternFill(c.activeStyle.fillPatternId);
+                        },
                       ),
                     ],
                   ),
@@ -968,7 +982,32 @@ class _InspectorPanelState extends State<InspectorPanel> {
                         ),
                       ],
                     )
-                  else if (fillType == FillType.image)
+                  else if (fillType == FillType.pattern) ...[
+                    PatternFillControls(
+                      key: ValueKey('inspector-pattern-fill-controls'),
+                      controller: c,
+                    ),
+                    SizedBox(height: 10),
+                    Row(
+                      children: [
+                        _ColorPreviewSquare(
+                          color: style.fillColor,
+                          opacity: style.fillOpacity,
+                          onChanged: (hex) =>
+                              c.updateActiveStyle(fillColor: hex),
+                        ),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: _SwatchGrid(
+                            colors: _swatches,
+                            selected: style.fillColor.toUpperCase(),
+                            itemHeight: 28,
+                            onTap: (hex) => c.updateActiveStyle(fillColor: hex),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ] else if (fillType == FillType.image)
                     ImageFillControls(
                       key: ValueKey('inspector-image-fill-controls'),
                       controller: c,
@@ -2072,6 +2111,15 @@ class _InspectorPanelState extends State<InspectorPanel> {
       BrushType.custom: LucideIcons.image,
     };
     final style = c.activeStyle;
+    final proPreset = c.activeProBrush;
+    final isCustom = proPreset == null &&
+        c.activeBrush == BrushType.custom &&
+        c.customBrushSrc != null;
+    final visiblePresets = _brushCategory == null
+        ? proBrushPresets
+        : proBrushPresets
+            .where((p) => p.category == _brushCategory)
+            .toList();
     return _DividedSection(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2092,14 +2140,15 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 ),
               ),
               Text(
-                c.activeBrush == BrushType.custom
-                    ? c.customBrushName
-                    : brushTypeLabel(c.activeBrush),
+                proPreset?.name ??
+                    (c.activeBrush == BrushType.custom
+                        ? c.customBrushName
+                        : brushTypeLabel(c.activeBrush)),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 11,
-                  color: _slate400,
+                  color: proPreset != null ? _accentSoft : _slate400,
                   fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
@@ -2127,12 +2176,12 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   child: Container(
                     padding: EdgeInsets.all(4),
                     decoration: BoxDecoration(
-                      color: c.activeBrush == type
+                      color: proPreset == null && c.activeBrush == type
                           ? ArsiranPalette.adapt(Color(0x334F7DF3))
                           : ArsiranPalette.adapt(Color(0x0DFFFFFF)),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
-                        color: c.activeBrush == type
+                        color: proPreset == null && c.activeBrush == type
                             ? ArsiranPalette.adapt(Color(0xFF7DA2FF))
                             : ArsiranPalette.adapt(Color(0x14FFFFFF)),
                       ),
@@ -2143,7 +2192,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                         Icon(
                           icons[type] ?? LucideIcons.brush,
                           size: 18,
-                          color: c.activeBrush == type
+                          color: proPreset == null && c.activeBrush == type
                               ? ArsiranPalette.white
                               : _slate300,
                         ),
@@ -2154,10 +2203,10 @@ class _InspectorPanelState extends State<InspectorPanel> {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 9.5,
-                            fontWeight: c.activeBrush == type
+                            fontWeight: proPreset == null && c.activeBrush == type
                                 ? FontWeight.w600
                                 : FontWeight.w400,
-                            color: c.activeBrush == type
+                            color: proPreset == null && c.activeBrush == type
                                 ? ArsiranPalette.white
                                 : _slate400,
                             fontFamily: 'Plus Jakarta Sans',
@@ -2168,6 +2217,77 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   ),
                 ),
             ],
+          ),
+          SizedBox(height: 12),
+          Row(
+            children: [
+              Icon(LucideIcons.sparkles, size: 13, color: _accentSoft),
+              SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Pro Brushes',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: _slate300,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ),
+              Text(
+                '${proBrushPresets.length} presets',
+                style: TextStyle(
+                  fontSize: 9.5,
+                  color: _slate400,
+                  fontFamily: 'JetBrains Mono',
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 6),
+          Wrap(
+            spacing: 5,
+            runSpacing: 5,
+            children: [
+              _ProBrushCategoryChip(
+                key: ValueKey('pro-brush-category-all'),
+                label: 'All',
+                active: _brushCategory == null,
+                onTap: () => setState(() => _brushCategory = null),
+              ),
+              for (final category in ProBrushCategory.values)
+                _ProBrushCategoryChip(
+                  key: ValueKey('pro-brush-category-${category.name}'),
+                  label: category.label,
+                  active: _brushCategory == category,
+                  onTap: () => setState(() => _brushCategory = category),
+                ),
+            ],
+          ),
+          SizedBox(height: 6),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final cardWidth = (constraints.maxWidth - 6) / 2;
+              return Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final preset in visiblePresets)
+                    SizedBox(
+                      width: cardWidth,
+                      child: _ProBrushPresetCard(
+                        key: ValueKey('pro-brush-${preset.id}'),
+                        preset: preset,
+                        selected: proPreset?.id == preset.id,
+                        locked: !c.brushBundleUnlocked,
+                        onTap: () async {
+                          await c.selectProBrush(preset.id);
+                        },
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
           SizedBox(height: 10),
           Row(
@@ -2195,8 +2315,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               ],
             ],
           ),
-          if (c.activeBrush == BrushType.custom &&
-              c.customBrushSrc != null) ...[
+          if (isCustom) ...[
             SizedBox(height: 10),
             _ValueSlider(
               label: 'Brush Spacing',
@@ -2235,8 +2354,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               ),
             ),
           ],
-          if (c.activeBrush != BrushType.custom ||
-              c.customBrushSrc == null) ...[
+          if (!isCustom) ...[
             SizedBox(height: 12),
             Row(
               children: [
@@ -5169,6 +5287,133 @@ class _VioletAction extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ProBrushCategoryChip extends StatelessWidget {
+  const _ProBrushCategoryChip({
+    super.key,
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        height: 28,
+        padding: const EdgeInsets.symmetric(horizontal: 9),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: active
+              ? _accent
+              : ArsiranPalette.adapt(Color(0x14FFFFFF)),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: active
+                ? _accent
+                : ArsiranPalette.adapt(Color(0x1FFFFFFF)),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w600,
+            color: active ? ArsiranPalette.onAccent : _slate300,
+            fontFamily: 'Plus Jakarta Sans',
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProBrushPresetCard extends StatelessWidget {
+  const _ProBrushPresetCard({
+    super.key,
+    required this.preset,
+    required this.selected,
+    required this.locked,
+    required this.onTap,
+  });
+
+  final ProBrushPreset preset;
+  final bool selected;
+  final bool locked;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final previewColor = selected
+        ? _accentSoft
+        : (locked ? _slate400 : _slate300);
+    return Tooltip(
+      message: preset.description,
+      waitDuration: const Duration(milliseconds: 500),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(6, 5, 6, 6),
+          decoration: BoxDecoration(
+            color: selected
+                ? ArsiranPalette.adapt(Color(0x334F7DF3))
+                : ArsiranPalette.adapt(Color(0x0DFFFFFF)),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: selected
+                  ? _accentSoft
+                  : ArsiranPalette.adapt(Color(0x14FFFFFF)),
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: 34,
+                child: ProBrushPreview(
+                  preset: preset,
+                  color: previewColor,
+                  baseStrokeWidth: 4.1,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      preset.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight:
+                            selected ? FontWeight.w600 : FontWeight.w500,
+                        color: selected ? ArsiranPalette.white : _slate300,
+                        fontFamily: 'Plus Jakarta Sans',
+                      ),
+                    ),
+                  ),
+                  if (locked) ...[
+                    const SizedBox(width: 3),
+                    Icon(LucideIcons.lock, size: 10, color: _slate400),
+                  ],
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

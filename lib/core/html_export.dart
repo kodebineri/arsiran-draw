@@ -79,14 +79,29 @@ String _cssFilterFor(VectorObject obj) {
   return parts.isEmpty ? '' : ' filter: ${parts.join(' ')};';
 }
 
-String serializeDocumentToHtml(VectorDocument doc, {double? exportDpi}) {
-  final svgSource = serializeDocumentToSvg(doc, exportDpi: exportDpi);
+String serializeDocumentToHtml(
+  VectorDocument doc, {
+  double? exportDpi,
+  int? outputWidth,
+  int? outputHeight,
+}) {
+  final svgSource = serializeDocumentToSvg(
+    doc,
+    exportDpi: exportDpi,
+    outputWidth: outputWidth,
+    outputHeight: outputHeight,
+  );
   final defsMatch = RegExp(
     r'^  <defs>\n([\s\S]*?)\n  </defs>\n',
     multiLine: true,
   ).firstMatch(svgSource);
   final sharedDefs = defsMatch?.group(1) ?? '';
-  final dims = exportPixelDimensions(doc.artboard, exportDpi);
+  final dims = resolveExportPixelDimensions(
+    doc.artboard,
+    exportDpi,
+    outputWidth: outputWidth,
+    outputHeight: outputHeight,
+  );
   final artboard = doc.artboard;
   final css = <String>[];
   final extraDefs = <String>[];
@@ -103,7 +118,9 @@ String serializeDocumentToHtml(VectorDocument doc, {double? exportDpi}) {
             ? _cssColor(style.fillColor)
             : style.fillType == FillType.image
                 ? 'url(#imgfill_$safe)'
-                : 'url(#grad_$safe)';
+                : style.fillType == FillType.pattern
+                    ? 'url(#pat_$safe)'
+                    : 'url(#grad_$safe)';
     final stroke = style.strokeEnabled ? _cssColor(style.strokeColor) : 'none';
     final strokeWidth = style.strokeEnabled ? style.strokeWidth : 0.0;
     final dash = style.strokeEnabled

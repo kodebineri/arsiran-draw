@@ -10,6 +10,7 @@ import 'connector.dart';
 import 'geometry.dart';
 import 'group_mask.dart';
 import 'ids.dart';
+import 'pattern_fills.dart';
 import 'perspective.dart';
 import 'text_layout.dart';
 
@@ -156,7 +157,9 @@ Shader? buildGradientShader(
   Rect rect, {
   double opacityMultiplier = 1,
 }) {
-  if (style.fillType == FillType.solid || style.fillType == FillType.image) {
+  if (style.fillType == FillType.solid ||
+      style.fillType == FillType.image ||
+      style.fillType == FillType.pattern) {
     return null;
   }
   final grad = resolvedGradient(style);
@@ -295,6 +298,64 @@ Paint? _imageFillPaint(ObjectStyle style, Rect bounds) {
       BlendMode.modulate,
     );
   return paint;
+}
+
+final Map<String, ui.Image> _patternTileImageCache = {};
+
+ui.Image? _patternTileForColor(VectorPatternPreset preset, Color ink) {
+  final key = '${preset.id}:${ink.toARGB32()}';
+  final cached = _patternTileImageCache[key];
+  if (cached != null) return cached;
+  const tilePx = 256;
+  try {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    canvas.drawColor(Colors.transparent, BlendMode.src);
+    paintPatternTile(
+      canvas,
+      preset: preset,
+      size: tilePx.toDouble(),
+      color: ink,
+    );
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(tilePx, tilePx);
+    picture.dispose();
+    _patternTileImageCache[key] = image;
+    return image;
+  } catch (_) {
+    return null;
+  }
+}
+
+Paint? _patternFillPaint(ObjectStyle style, Rect bounds) {
+  final preset = vectorPatternPresetById(style.fillPatternId);
+  final tile = _patternTileForColor(preset, parseColor(style.fillColor));
+  if (tile == null) return null;
+  final worldTile = patternTileSize *
+      style.fillPatternScale.clamp(0.25, 4.0).toDouble();
+  final cx = bounds.center.dx;
+  final cy = bounds.center.dy;
+  final scale = worldTile / 256.0;
+  final matrix = Matrix4.identity()
+    ..translateByDouble(cx, cy, 0, 1)
+    ..rotateZ(style.fillPatternRotation * math.pi / 180)
+    ..translateByDouble(-cx, -cy, 0, 1)
+    ..translateByDouble(cx - worldTile / 2, cy - worldTile / 2, 0, 1)
+    ..scaleByDouble(scale, scale, 1, 1);
+  final shader = ui.ImageShader(
+    tile,
+    TileMode.repeated,
+    TileMode.repeated,
+    matrix.storage,
+    filterQuality: ui.FilterQuality.medium,
+  );
+  return Paint()
+    ..style = PaintingStyle.fill
+    ..shader = shader
+    ..colorFilter = ui.ColorFilter.mode(
+      Colors.white.withValues(alpha: style.fillOpacity.clamp(0.0, 1.0)),
+      BlendMode.modulate,
+    );
 }
 
 Paint _strokePaint(ObjectStyle style) {
@@ -570,7 +631,14 @@ bool _paintTextAlongPath(Canvas canvas, TextObject obj, Path path) {
   final pathRect = path.getBounds();
   Paint? fillPaint;
   if (style.fillEnabled) {
-    if (style.fillType == FillType.image) {
+    if (style.fillType == FillType.pattern) {
+      fillPaint = _patternFillPaint(style, pathRect) ??
+          (Paint()
+            ..color = colorWithOpacity(
+              parseColor(style.fillColor),
+              style.fillOpacity,
+            ));
+    } else if (style.fillType == FillType.image) {
       fillPaint = _imageFillPaint(style, pathRect) ??
           (Paint()
             ..color = colorWithOpacity(
@@ -737,7 +805,14 @@ void _paintTextObject(
   if (obj.content.isEmpty) {
     fillPaint = Paint()..color = const Color(0xA694A3B8);
   } else if (style.fillEnabled) {
-    if (style.fillType == FillType.image) {
+    if (style.fillType == FillType.pattern) {
+      fillPaint = _patternFillPaint(style, textBounds) ??
+          (Paint()
+            ..color = colorWithOpacity(
+              parseColor(style.fillColor),
+              style.fillOpacity,
+            ));
+    } else if (style.fillType == FillType.image) {
       fillPaint = _imageFillPaint(style, textBounds) ??
           (Paint()
             ..color = colorWithOpacity(
@@ -1075,14 +1150,24 @@ void _paintButtonObject(Canvas canvas, ButtonObject obj) {
 
   final style = obj.style;
   if (style.fillEnabled) {
-    final fill = style.fillType == FillType.image
-        ? _imageFillPaint(style, rect) ??
-            (Paint()
-              ..color = colorWithOpacity(
-                parseColor(style.fillColor),
-                style.fillOpacity,
-              ))
-        : _fillPaint(style, rect);
+    final Paint fill;
+    if (style.fillType == FillType.pattern) {
+      fill = _patternFillPaint(style, rect) ??
+          (Paint()
+            ..color = colorWithOpacity(
+              parseColor(style.fillColor),
+              style.fillOpacity,
+            ));
+    } else if (style.fillType == FillType.image) {
+      fill = _imageFillPaint(style, rect) ??
+          (Paint()
+            ..color = colorWithOpacity(
+              parseColor(style.fillColor),
+              style.fillOpacity,
+            ));
+    } else {
+      fill = _fillPaint(style, rect);
+    }
     canvas.drawRRect(rrect, fill);
   }
   if (style.strokeEnabled) {
@@ -1247,9 +1332,19 @@ void _paintObjectCore(
 
     if (path != null) {
       if (style.fillEnabled) {
-        final fill = style.fillType == FillType.image
-            ? _imageFillPaint(style, rect)
-            : _fillPaint(style, rect);
+        final Paint? fill;
+        if (style.fillType == FillType.pattern) {
+          fill = _patternFillPaint(style, rect) ??
+              (Paint()
+                ..color = colorWithOpacity(
+                  parseColor(style.fillColor),
+                  style.fillOpacity,
+                ));
+        } else if (style.fillType == FillType.image) {
+          fill = _imageFillPaint(style, rect);
+        } else {
+          fill = _fillPaint(style, rect);
+        }
         if (fill != null) {
           if (obj is PathObject && obj.fillRule == 'evenodd') {
             fill.isAntiAlias = true;

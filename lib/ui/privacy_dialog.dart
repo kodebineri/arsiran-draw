@@ -99,7 +99,7 @@ class _PrivacyPolicyDialog extends StatelessWidget {
                     ),
                     SizedBox(height: 6),
                     _BodyText(
-                      'Files leave the device only when you choose Export or Share, or when you explicitly use a network feature below.',
+                      'Files leave the device only when you choose Export or Share, or when you explicitly use a network feature below. Purchase entitlements are cached locally on your device by the RevenueCat SDK.',
                     ),
                   ],
                 ),
@@ -109,7 +109,7 @@ class _PrivacyPolicyDialog extends StatelessWidget {
                   title: 'Network features (used only on demand)',
                   children: [
                     _BodyText(
-                      'The editor itself works offline. Network requests happen only when you open one of these libraries:',
+                      'The editor itself works offline. Network requests happen only for the following features:',
                     ),
                     SizedBox(height: 7),
                     _Bullet(
@@ -123,9 +123,15 @@ class _PrivacyPolicyDialog extends StatelessWidget {
                       text:
                           'Google Fonts is contacted for catalog metadata, previews, and font downloads. Downloaded fonts are cached locally in arsiran_fonts/.',
                     ),
+                    SizedBox(height: 6),
+                    _Bullet(
+                      label: 'Arsiran Pro in-app purchase',
+                      text:
+                          'Google Play (Android) or the App Store (iOS) processes payments. RevenueCat validates purchases, restores entitlements, and reports entitlement status using an anonymous app user ID, purchase and entitlement data, app/device/platform details, and standard connection data such as your IP address. Your artwork, projects, and payment card details are not sent to RevenueCat.',
+                    ),
                     SizedBox(height: 7),
                     _BodyText(
-                      'Third-party providers process requests under their own privacy policies and terms. Downloads may be unavailable offline or when a provider rate-limits requests.',
+                      'Third-party providers process requests under their own privacy policies and terms. Downloads and purchase checks may be unavailable offline or when a provider rate-limits requests.',
                     ),
                   ],
                 ),
@@ -164,7 +170,7 @@ class _PrivacyPolicyDialog extends StatelessWidget {
                   ],
                 ),
                 _BodyText(
-                  'Third-party services referenced by optional features: Iconify (iconify.design), Openverse (openverse.org), Wikimedia Commons, Picsum (picsum.photos), Unsplash (unsplash.com), and Google Fonts (fonts.google.com).',
+                  'Third-party services referenced by optional features: Iconify (iconify.design), Openverse (openverse.org), Wikimedia Commons, Picsum (picsum.photos), Unsplash (unsplash.com), Google Fonts (fonts.google.com), RevenueCat (revenuecat.com), Google Play, and the Apple App Store.',
                 ),
               ],
             ),

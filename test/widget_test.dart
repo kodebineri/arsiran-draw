@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:arsiran_draw/core/billing_service.dart';
 import 'package:arsiran_draw/core/boolean_ops.dart';
 import 'package:arsiran_draw/core/drag_drop_service.dart';
 import 'package:arsiran_draw/core/file_service.dart';
@@ -12,6 +13,7 @@ import 'package:arsiran_draw/core/open_with_service.dart';
 import 'package:arsiran_draw/core/geometry.dart';
 import 'package:arsiran_draw/core/project_store.dart';
 import 'package:arsiran_draw/core/renderer.dart';
+import 'package:arsiran_draw/core/revenuecat_config.dart';
 import 'package:arsiran_draw/core/settings_store.dart';
 import 'package:arsiran_draw/core/sample_document.dart';
 import 'package:arsiran_draw/core/text_layout.dart';
@@ -23,12 +25,14 @@ import 'package:arsiran_draw/main.dart';
 import 'package:arsiran_draw/models/vector.dart';
 import 'package:arsiran_draw/state/studio_controller.dart';
 import 'package:arsiran_draw/ui/app_palette.dart';
+import 'package:arsiran_draw/ui/brand_mark.dart';
 import 'package:arsiran_draw/ui/export_dialog.dart';
 import 'package:arsiran_draw/ui/font_catalog_dialog.dart';
 import 'package:arsiran_draw/ui/glass_surface.dart';
 import 'package:arsiran_draw/ui/liquid_glass_background.dart';
 import 'package:arsiran_draw/ui/visual_effects.dart';
 import 'package:arsiran_draw/ui/inspector_panel.dart' show showColorPickerDialog;
+import 'package:arsiran_draw/ui/pro_upgrade_sheet.dart';
 import 'package:arsiran_draw/ui/slider_batch_scope.dart';
 import 'package:arsiran_draw/ui/studio_canvas.dart';
 import 'package:arsiran_draw/ui/studio_screen.dart';
@@ -117,14 +121,18 @@ class _FakeDragDropService extends DragDropService {
 class _FakeExportFileService extends ProjectFileService {
   final List<(ExportFormat, double?)> saved = [];
   final List<(ExportFormat, double?)> shared = [];
+  final List<ExportOptions> savedOptions = [];
+  final List<ExportOptions> sharedOptions = [];
 
   @override
   Future<bool> saveDocument(
     VectorDocument doc,
     ExportFormat format, {
     double? exportDpi,
+    ExportOptions options = const ExportOptions(),
   }) async {
     saved.add((format, exportDpi));
+    savedOptions.add(options);
     return true;
   }
 
@@ -133,8 +141,104 @@ class _FakeExportFileService extends ProjectFileService {
     VectorDocument doc,
     ExportFormat format, {
     double? exportDpi,
+    ExportOptions options = const ExportOptions(),
   }) async {
     shared.add((format, exportDpi));
+    sharedOptions.add(options);
+  }
+}
+
+class _FakeBillingService extends BillingService {
+  _FakeBillingService({this.offer});
+
+  @override
+  bool get isPlatformSupported => true;
+
+  @override
+  bool get isAvailable => true;
+
+  @override
+  bool get isInitialized => true;
+
+  @override
+  bool brushBundleUnlocked = false;
+
+  @override
+  BrushBundleOffer? offer;
+
+  bool busy = false;
+
+  @override
+  bool get isBusy => busy;
+
+  int initializeCalls = 0;
+  int loadOfferCalls = 0;
+  int purchaseCalls = 0;
+  int restoreCalls = 0;
+  int paywallCalls = 0;
+  int customerCenterCalls = 0;
+
+  BillingActionResult purchaseResult = const BillingActionResult(
+    BillingActionStatus.success,
+    message: 'Brush Bundle unlocked.',
+    brushBundleUnlocked: true,
+  );
+  BillingActionResult restoreResult = const BillingActionResult(
+    BillingActionStatus.noPurchaseFound,
+    message: 'No previous Brush Bundle purchase was found for this store account.',
+  );
+  BillingActionResult paywallResult = const BillingActionResult(
+    BillingActionStatus.success,
+    message: 'Brush Bundle unlocked.',
+    brushBundleUnlocked: true,
+  );
+  BillingActionResult customerCenterResult = const BillingActionResult(
+    BillingActionStatus.success,
+  );
+
+  @override
+  Future<void> initialize() async {
+    initializeCalls++;
+  }
+
+  @override
+  Future<void> refreshCustomerInfo() async {}
+
+  @override
+  Future<void> loadOffer() async {
+    loadOfferCalls++;
+  }
+
+  BillingActionResult _apply(BillingActionResult result) {
+    if (result.brushBundleUnlocked && !brushBundleUnlocked) {
+      brushBundleUnlocked = true;
+      notifyListeners();
+    }
+    return result;
+  }
+
+  @override
+  Future<BillingActionResult> purchaseBrushBundle() async {
+    purchaseCalls++;
+    return _apply(purchaseResult);
+  }
+
+  @override
+  Future<BillingActionResult> restorePurchases() async {
+    restoreCalls++;
+    return _apply(restoreResult);
+  }
+
+  @override
+  Future<BillingActionResult> presentBrushBundlePaywall() async {
+    paywallCalls++;
+    return _apply(paywallResult);
+  }
+
+  @override
+  Future<BillingActionResult> presentCustomerCenter() async {
+    customerCenterCalls++;
+    return customerCenterResult;
   }
 }
 
@@ -434,6 +538,11 @@ void main() {
     expect(find.text('Arsiran Draw'), findsNothing);
     expect(find.byKey(const ValueKey('welcome-privacy-button')), findsNothing);
     expect(find.byKey(const ValueKey('welcome-settings-button')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('welcome-brand-logo')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('welcome-mascot')), findsNothing);
     final importAction = find.text('Import Project');
     expect(importAction, findsOneWidget);
     final importRect = tester.getRect(importAction);
@@ -456,6 +565,195 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('settings-back')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('settings-page')), findsNothing);
+  });
+
+  testWidgets('welcome screen leads with Start New and shows work in two columns',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await tester.pumpWidget(ArsiranApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    final startSection = find.byKey(
+      const ValueKey('welcome-start-section'),
+    );
+    final savedSection = find.byKey(
+      const ValueKey('welcome-saved-section'),
+    );
+    expect(startSection, findsOneWidget);
+    expect(savedSection, findsOneWidget);
+    expect(find.byKey(const ValueKey('welcome-start-new')), findsOneWidget);
+    expect(find.text('Start New'), findsOneWidget);
+    expect(find.text('Saved Projects'), findsOneWidget);
+    expect(find.text('Create your first project'), findsOneWidget);
+
+    final startRect = tester.getRect(startSection);
+    final savedRect = tester.getRect(savedSection);
+    expect(startRect.left, lessThan(savedRect.left));
+    expect(savedRect.top, closeTo(startRect.top, 1));
+    expect(savedRect.left, greaterThanOrEqualTo(startRect.right + 20));
+    expect(startRect.top, lessThan(240));
+
+    await tester.tap(find.byKey(const ValueKey('welcome-start-new')));
+    await tester.pumpAndSettle();
+    expect(controller.showWelcome, isFalse);
+    expect(controller.doc.name, 'Untitled Artwork');
+    expect(controller.doc.artboard.width, 1280);
+    expect(controller.doc.artboard.height, 800);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('welcome screen continues the latest saved project', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final store = _MemoryProjectStore();
+    final first = StudioController(store: store);
+    await first.init();
+    await first.createCustomProject(
+      name: 'Poster One',
+      width: 900,
+      height: 1200,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await first.returnToWelcome();
+    first.dispose();
+
+    final controller = StudioController(store: store);
+    addTearDown(controller.dispose);
+    await controller.init();
+    await tester.pumpWidget(ArsiranApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    expect(controller.hasActiveCanvas, isFalse);
+    final continueCard = find.byKey(const ValueKey('welcome-continue'));
+    expect(continueCard, findsOneWidget);
+    expect(find.text('Continue'), findsOneWidget);
+    expect(find.text('Poster One'), findsWidgets);
+
+    await tester.tap(continueCard);
+    await tester.pumpAndSettle();
+    expect(controller.showWelcome, isFalse);
+    expect(controller.doc.name, 'Poster One');
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('welcome screen stacks Start New above saved projects when narrow',
+      (tester) async {
+    tester.view.physicalSize = const Size(560, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await tester.pumpWidget(ArsiranApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    final startRect = tester.getRect(
+      find.byKey(const ValueKey('welcome-start-section')),
+    );
+    final savedRect = tester.getRect(
+      find.byKey(const ValueKey('welcome-saved-section')),
+    );
+    expect(startRect.left, closeTo(savedRect.left, 1));
+    expect(savedRect.top, greaterThanOrEqualTo(startRect.bottom));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('brand mark switches to the colorful logo in light mode', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.light),
+        home: const Scaffold(body: Center(child: BrandMark(size: 46))),
+      ),
+    );
+    await tester.pumpAndSettle();
+    var image = tester.widget<Image>(find.byType(Image));
+    expect(
+      (image.image as AssetImage).assetName,
+      'assets/branding/header_logo_light.png',
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: const Scaffold(body: Center(child: BrandMark(size: 46))),
+      ),
+    );
+    await tester.pumpAndSettle();
+    image = tester.widget<Image>(find.byType(Image));
+    expect(
+      (image.image as AssetImage).assetName,
+      'assets/branding/header_logo.png',
+    );
+  });
+
+  testWidgets('app launch shows the animated brand splash then welcome', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await tester.pumpWidget(
+      ArsiranApp(
+        controller: controller,
+        enableSplash: true,
+        splashDuration: const Duration(milliseconds: 600),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('splash-screen')), findsOneWidget);
+    expect(find.byKey(const ValueKey('splash-logo')), findsOneWidget);
+    expect(find.byKey(const ValueKey('splash-wordmark')), findsOneWidget);
+    expect(find.text('Arsiran '), findsOneWidget);
+    expect(find.text('Draw'), findsOneWidget);
+    final splashDefaultTextStyle =
+        DefaultTextStyle.of(tester.element(find.text('Arsiran '))).style;
+    expect(splashDefaultTextStyle.decoration, isNot(TextDecoration.underline));
+    expect(
+      splashDefaultTextStyle.decorationStyle,
+      isNot(TextDecorationStyle.double),
+    );
+    expect(find.byKey(const ValueKey('splash-progress')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('splash-progress-fill')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('splash-mascot')), findsOneWidget);
+    expect(find.text('Welcome to Arsiran Draw'), findsNothing);
+
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byKey(const ValueKey('splash-screen')), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('splash-screen')), findsNothing);
+    expect(find.text('Welcome to Arsiran Draw'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('open-with files from OS open the app and import artwork',
@@ -692,7 +990,9 @@ void main() {
 
     await tapSetting('settings-about-tile');
     expect(find.byKey(const ValueKey('about-dialog')), findsOneWidget);
-    expect(find.byKey(const ValueKey('about-title')), findsOneWidget);
+    expect(find.byKey(const ValueKey('about-title')), findsNothing);
+    expect(find.byKey(const ValueKey('about-banner')), findsOneWidget);
+    expect(find.byKey(const ValueKey('about-version')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('about-close')));
     await tester.pumpAndSettle();
 
@@ -3726,7 +4026,7 @@ void main() {
       '600',
     );
     await tester.pump();
-    expect(find.textContaining('1200 × 800 px'), findsOneWidget);
+    expect(find.textContaining('1200 × 800 px'), findsWidgets);
 
     await tester.tap(find.byKey(const ValueKey('export-confirm')));
     await tester.pumpAndSettle();
@@ -4022,6 +4322,258 @@ void main() {
     controller.dispose();
   });
 
+  testWidgets('multi-selection floating menus delete all selected objects', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Multi Delete',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    void addRects() {
+      final layerId = controller.activeLayerId;
+      for (final id in ['r1', 'r2']) {
+        controller.addObject(
+          RectObject(
+            id: id,
+            name: id,
+            layerId: layerId,
+            visible: true,
+            locked: false,
+            style: const ObjectStyle(fillColor: '#4F7DF3'),
+            x: id == 'r1' ? 60 : 220,
+            y: 80,
+            width: 120,
+            height: 90,
+          ),
+        );
+      }
+    }
+
+    addRects();
+    controller.selectObjects(['r1', 'r2']);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final contextDelete = find.byKey(
+      const ValueKey('multi-select-context-delete'),
+    );
+    expect(contextDelete, findsOneWidget);
+    await tester.tap(contextDelete);
+    await tester.pumpAndSettle();
+    expect(controller.doc.objects, isEmpty);
+
+    addRects();
+    controller.selectObjects(['r1', 'r2']);
+    controller.toggleMultiSelect();
+    await tester.pumpAndSettle();
+    final multiDelete = find.byKey(const ValueKey('multi-select-delete'));
+    expect(multiDelete, findsOneWidget);
+    await tester.tap(multiDelete);
+    await tester.pumpAndSettle();
+    expect(controller.doc.objects, isEmpty);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('insert tools show keep ratio toggle before drawing', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Insert Ratio',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    controller.setTool(ToolId.rect);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('keep-ratio-on')), findsOneWidget);
+    expect(find.byKey(const ValueKey('keep-ratio-free')), findsOneWidget);
+    expect(controller.keepAspectRatio, isFalse);
+
+    await tester.tap(find.byKey(const ValueKey('keep-ratio-on')));
+    await tester.pumpAndSettle();
+    expect(controller.keepAspectRatio, isTrue);
+
+    final canvasRect = tester.getRect(find.byType(StudioCanvas));
+    Future<void> dragShape(Offset delta) async {
+      final start = canvasRect.center - const Offset(60, 50);
+      final gesture = await tester.startGesture(start);
+      await tester.pump(const Duration(milliseconds: 20));
+      await gesture.moveBy(delta);
+      await tester.pump(const Duration(milliseconds: 20));
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
+
+    await dragShape(const Offset(160, 110));
+    final square = controller.doc.objects.single as RectObject;
+    expect(square.width, greaterThan(10));
+    expect(square.width, closeTo(square.height, 0.5));
+
+    controller.undo();
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('keep-ratio-free')));
+    await tester.pumpAndSettle();
+    expect(controller.keepAspectRatio, isFalse);
+    await dragShape(const Offset(160, 110));
+    final freeRect = controller.doc.objects.single as RectObject;
+    expect(freeRect.width, isNot(closeTo(freeRect.height, 1)));
+
+    controller.undo();
+    controller.setTool(ToolId.ellipse);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('keep-ratio-on')));
+    await tester.pumpAndSettle();
+    expect(controller.keepAspectRatio, isTrue);
+    await dragShape(const Offset(140, 90));
+    final circle = controller.doc.objects.single as EllipseObject;
+    expect(circle.rx, greaterThan(5));
+    expect(circle.rx, closeTo(circle.ry, 0.5));
+
+    for (final tool in [
+      ToolId.pen,
+      ToolId.pencil,
+      ToolId.brush,
+      ToolId.polygon,
+      ToolId.text,
+    ]) {
+      controller.setTool(tool);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('keep-ratio-on')),
+        findsNothing,
+        reason: 'keep ratio toggle should not show for $tool',
+      );
+    }
+    controller.clearSelection();
+    controller.setTool(ToolId.select);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('keep-ratio-on')), findsNothing);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('select tool resize and rotate follow the chosen anchor point', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Anchor Transform',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    controller.addObject(
+      RectObject(
+        id: 'anchor-rect',
+        name: 'Anchor Rect',
+        layerId: controller.activeLayerId,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(fillColor: '#4F7DF3'),
+        x: 100,
+        y: 100,
+        width: 100,
+        height: 60,
+      ),
+    );
+    controller.setTool(ToolId.select);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    controller.setSnapEnabled(false);
+    controller.setViewport(const ViewportState(zoom: 1, panX: 0, panY: 0));
+    controller.setTransformAnchor(TransformAnchor.bottomRight);
+    await tester.pump();
+    final origin = tester.getTopLeft(find.byType(StudioCanvas));
+
+    // Drag the SE handle outward: the bottom-right anchor must stay fixed.
+    final resizeGesture = await tester.startGesture(
+      origin + const Offset(200, 160),
+    );
+    await tester.pump(const Duration(milliseconds: 20));
+    await resizeGesture.moveBy(const Offset(40, 30));
+    await tester.pump(const Duration(milliseconds: 20));
+    await resizeGesture.up();
+    await tester.pumpAndSettle();
+    var rect = controller.doc.objects.single as RectObject;
+    expect(rect.x, closeTo(60, 0.5));
+    expect(rect.y, closeTo(70, 0.5));
+    expect(rect.width, closeTo(140, 0.5));
+    expect(rect.height, closeTo(90, 0.5));
+    expect(rect.x + rect.width, closeTo(200, 0.5));
+    expect(rect.y + rect.height, closeTo(160, 0.5));
+
+    controller.undo();
+    controller.setTransformAnchor(TransformAnchor.topLeft);
+    await tester.pumpAndSettle();
+    // Rotate the handle 90 degrees around the top-left anchor.
+    final rotateGesture = await tester.startGesture(
+      origin + const Offset(150, 72),
+    );
+    await tester.pump(const Duration(milliseconds: 20));
+    await rotateGesture.moveBy(const Offset(-22, 78));
+    await tester.pump(const Duration(milliseconds: 20));
+    await rotateGesture.up();
+    await tester.pumpAndSettle();
+    rect = controller.doc.objects.single as RectObject;
+    expect(rect.rotation, closeTo(90, 1));
+    expect(rect.x + rect.width / 2, closeTo(70, 1));
+    expect(rect.y + rect.height / 2, closeTo(150, 1));
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   test('pen draft commits open and closed paths', () {
     final controller = StudioController(store: _MemoryProjectStore());
     controller.activeLayerId = 'layer';
@@ -4039,6 +4591,392 @@ void main() {
     controller.finishPen(true);
     expect(controller.doc.objects.length, 2);
     expect((controller.doc.objects.last as PathObject).closed, isTrue);
+    controller.dispose();
+  });
+
+  test('RevenueCat config selects Test Store in debug and requires keys in release', () {
+    expect(RevenueCatConfig.entitlementId, 'arsiran-draw-pro');
+    expect(RevenueCatConfig.lifetimePackageId, 'lifetime');
+    expect(RevenueCatConfig.lifetimeProductId, 'lifetime');
+    expect(
+      RevenueCatConfig.apiKeyFor(TargetPlatform.android, debugOverride: true),
+      RevenueCatConfig.testStoreApiKey,
+    );
+    expect(
+      RevenueCatConfig.apiKeyFor(TargetPlatform.iOS, debugOverride: true),
+      RevenueCatConfig.testStoreApiKey,
+    );
+    expect(
+      RevenueCatConfig.apiKeyFor(TargetPlatform.android, debugOverride: false),
+      RevenueCatConfig.androidApiKey.trim().isEmpty
+          ? null
+          : RevenueCatConfig.androidApiKey,
+    );
+    expect(
+      RevenueCatConfig.apiKeyFor(TargetPlatform.iOS, debugOverride: false),
+      RevenueCatConfig.iosApiKey.trim().isEmpty
+          ? null
+          : RevenueCatConfig.iosApiKey,
+    );
+    expect(
+      RevenueCatConfig.apiKeyFor(TargetPlatform.windows, debugOverride: true),
+      isNull,
+    );
+    expect(RevenueCatConfig.testStoreApiKey, startsWith('test_'));
+  });
+
+  test('billing controller exposes entitlement, purchase, restore and paywall flows', () async {
+    final fake = _FakeBillingService(
+      offer: const BrushBundleOffer(
+        productIdentifier: 'lifetime',
+        title: 'Lifetime',
+        priceString: '\$9.99',
+        packageIdentifier: 'lifetime',
+      ),
+    );
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      billingService: fake,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+
+    expect(fake.initializeCalls, 1);
+    expect(controller.billingAvailable, isTrue);
+    expect(controller.brushBundleUnlocked, isFalse);
+    expect(controller.brushBundleOffer?.priceString, '\$9.99');
+    expect(
+      await controller.ensureBrushBundleUnlocked(),
+      isTrue,
+    );
+    expect(fake.paywallCalls, 1);
+    expect(controller.brushBundleUnlocked, isTrue);
+    expect(controller.toast, 'Brush Bundle unlocked.');
+
+    var notifications = 0;
+    controller.addListener(() => notifications++);
+
+    fake.restoreResult = const BillingActionResult(
+      BillingActionStatus.success,
+      message: 'Brush Bundle restored.',
+      brushBundleUnlocked: true,
+    );
+    final restored = await controller.restoreBrushBundlePurchases();
+    expect(restored.isSuccess, isTrue);
+    expect(fake.restoreCalls, 1);
+    expect(controller.toast, 'Brush Bundle restored.');
+    expect(notifications, greaterThan(0));
+
+    fake.purchaseResult = const BillingActionResult(
+      BillingActionStatus.cancelled,
+      message: 'Purchase cancelled.',
+    );
+    final cancelled = await controller.purchaseBrushBundle();
+    expect(cancelled.status, BillingActionStatus.cancelled);
+    expect(controller.toast, 'Purchase cancelled.');
+    expect(fake.purchaseCalls, 1);
+
+    final center = await controller.openBrushBundleCustomerCenter();
+    expect(center.isSuccess, isTrue);
+    expect(fake.customerCenterCalls, 1);
+  });
+
+  test('billing errors keep brushes locked and surface a friendly toast', () async {
+    final fake = _FakeBillingService(
+      offer: const BrushBundleOffer(
+        productIdentifier: 'lifetime',
+        title: 'Lifetime',
+        priceString: '\$9.99',
+      ),
+    )..paywallResult = const BillingActionResult(
+        BillingActionStatus.error,
+        message: 'No internet connection. Check your connection and try again.',
+      );
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      billingService: fake,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+
+    final result = await controller.presentBrushBundlePaywall();
+    expect(result.status, BillingActionStatus.error);
+    expect(controller.brushBundleUnlocked, isFalse);
+    expect(
+      controller.toast,
+      'No internet connection. Check your connection and try again.',
+    );
+    expect(await controller.ensureBrushBundleUnlocked(), isFalse);
+    expect(fake.paywallCalls, 2);
+
+    fake.restoreResult = const BillingActionResult(
+      BillingActionStatus.noPurchaseFound,
+      message: 'No previous Brush Bundle purchase was found for this store account.',
+    );
+    final restore = await controller.restoreBrushBundlePurchases();
+    expect(restore.status, BillingActionStatus.noPurchaseFound);
+    expect(controller.brushBundleUnlocked, isFalse);
+    expect(
+      controller.toast,
+      'No previous Brush Bundle purchase was found for this store account.',
+    );
+  });
+
+  testWidgets('settings opens the branded Pro sheet with purchase, restore and support', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final fake = _FakeBillingService(
+      offer: const BrushBundleOffer(
+        productIdentifier: 'lifetime',
+        title: 'Lifetime',
+        priceString: '\$9.99',
+        packageIdentifier: 'lifetime',
+      ),
+    );
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+      billingService: fake,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await tester.pumpWidget(ArsiranApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('welcome-settings-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-page')), findsOneWidget);
+
+    final buyButton = find.byKey(
+      const ValueKey('settings-brush-bundle-buy'),
+    );
+    await tester.ensureVisible(buyButton);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('settings-brush-bundle-status')),
+      findsOneWidget,
+    );
+    expect(find.text('Arsiran Pro Locked'), findsOneWidget);
+    expect(find.text('One-time purchase · \$9.99'), findsOneWidget);
+    expect(find.text('Get Arsiran Pro · \$9.99'), findsOneWidget);
+
+    await tester.tap(buyButton);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pro-upgrade-sheet')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pro-sheet-value-brushes')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pro-sheet-value-templates')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pro-sheet-value-export')), findsOneWidget);
+    expect(find.text('Get Pro — \$9.99'), findsOneWidget);
+    expect(find.text('One-time purchase. No subscription. Yours to keep on this device.'), findsOneWidget);
+    final buyInSheet = find.byKey(const ValueKey('pro-sheet-buy'));
+    await tester.ensureVisible(buyInSheet);
+    await tester.tap(buyInSheet);
+    await tester.pumpAndSettle();
+    expect(fake.purchaseCalls, 1);
+    expect(fake.paywallCalls, 0);
+    expect(controller.brushBundleUnlocked, isTrue);
+    expect(find.byKey(const ValueKey('pro-upgrade-sheet')), findsNothing);
+    expect(find.text('Arsiran Pro Owned'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('settings-brush-bundle-buy')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('settings-brush-bundle-center')),
+      findsOneWidget,
+    );
+
+    final centerButton = find.byKey(
+      const ValueKey('settings-brush-bundle-center'),
+    );
+    await tester.ensureVisible(centerButton);
+    await tester.pumpAndSettle();
+    await tester.tap(centerButton);
+    await tester.pumpAndSettle();
+    expect(fake.customerCenterCalls, 1);
+
+    final termsButton = find.byKey(const ValueKey('settings-pro-terms'));
+    await tester.ensureVisible(termsButton);
+    await tester.pumpAndSettle();
+    await tester.tap(termsButton);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pro-terms-dialog')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('pro-terms-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pro-terms-dialog')), findsNothing);
+
+    final restoreButton = find.byKey(
+      const ValueKey('settings-brush-bundle-restore'),
+    );
+    await tester.ensureVisible(restoreButton);
+    await tester.pumpAndSettle();
+    await tester.tap(restoreButton);
+    await tester.pumpAndSettle();
+    expect(fake.restoreCalls, 1);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.ensureVisible(find.byKey(const ValueKey('settings-back')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-back')));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('brush library has no permanent banner and opens the Pro sheet', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final fake = _FakeBillingService(
+      offer: const BrushBundleOffer(
+        productIdentifier: 'lifetime',
+        title: 'Lifetime',
+        priceString: '\$9.99',
+      ),
+    );
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      billingService: fake,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Brush Bundle Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    controller.clearSelection();
+    controller.setTool(ToolId.brush);
+    await tester.pumpWidget(ArsiranApp(controller: controller));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('brush-bundle-banner')), findsNothing);
+    expect(find.byKey(const ValueKey('brush-bundle-unlock')), findsNothing);
+
+    final washCategory = find.byKey(
+      const ValueKey('pro-brush-category-wash'),
+    );
+    await tester.ensureVisible(washCategory);
+    await tester.pumpAndSettle();
+    await tester.tap(washCategory);
+    await tester.pumpAndSettle();
+    final lockedBrush = find.byKey(
+      const ValueKey('pro-brush-watercolor-wet'),
+    );
+    await tester.ensureVisible(lockedBrush);
+    await tester.pumpAndSettle();
+    await tester.tap(lockedBrush);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pro-upgrade-sheet')), findsOneWidget);
+    expect(controller.activeProBrush, isNull);
+    expect(fake.purchaseCalls, 0);
+
+    final buyInSheet = find.byKey(const ValueKey('pro-sheet-buy'));
+    await tester.ensureVisible(buyInSheet);
+    await tester.pumpAndSettle();
+    await tester.tap(buyInSheet);
+    await tester.pumpAndSettle();
+    expect(fake.purchaseCalls, 1);
+    expect(controller.brushBundleUnlocked, isTrue);
+    expect(find.byKey(const ValueKey('pro-upgrade-sheet')), findsNothing);
+    expect(controller.activeProBrush?.id, 'watercolor-wet');
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('branded Pro sheet fits narrow phones and opens the asset license', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final fake = _FakeBillingService(
+      offer: const BrushBundleOffer(
+        productIdentifier: 'lifetime',
+        title: 'Lifetime',
+        priceString: '\$9.99',
+      ),
+    );
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      billingService: fake,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                key: const ValueKey('open-pro-sheet'),
+                onPressed: () {
+                  showProUpgradeSheet(context, controller);
+                },
+                child: const Text('Open Pro'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('open-pro-sheet')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pro-upgrade-sheet')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    final license = find.byKey(const ValueKey('pro-sheet-license'));
+    await tester.ensureVisible(license);
+    await tester.pumpAndSettle();
+    await tester.tap(license);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pro-license-dialog')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('pro-license-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pro-license-dialog')), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    final terms = find.byKey(const ValueKey('pro-sheet-terms'));
+    await tester.ensureVisible(terms);
+    await tester.pumpAndSettle();
+    await tester.tap(terms);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pro-terms-dialog')), findsOneWidget);
+    expect(find.text('Pro Terms of Service'), findsOneWidget);
+    expect(find.text('1. Acceptance'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('pro-terms-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pro-terms-dialog')), findsNothing);
+
+    final close = find.byKey(const ValueKey('pro-sheet-close'));
+    await tester.ensureVisible(close);
+    await tester.pumpAndSettle();
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pro-upgrade-sheet')), findsNothing);
+  });
+
+  test('billing is unavailable on unsupported platforms and defaults safely', () async {
+    final disabled = DisabledBillingService();
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      billingService: disabled,
+    );
+    await controller.init();
+    expect(controller.billingAvailable, isFalse);
+    expect(controller.brushBundleUnlocked, isFalse);
+    final result = await controller.presentBrushBundlePaywall();
+    expect(result.status, BillingActionStatus.unavailable);
+    expect(result.brushBundleUnlocked, isFalse);
     controller.dispose();
   });
 }

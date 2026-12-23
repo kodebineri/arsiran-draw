@@ -3,6 +3,10 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_palette.dart';
 
+import '../core/export_options.dart';
+import '../core/pro_assets.dart';
+import '../core/pro_license.dart';
+import '../core/pro_templates.dart';
 import '../core/project_store.dart';
 import '../core/renderer.dart';
 import '../core/settings_store.dart';
@@ -11,8 +15,11 @@ import '../core/units.dart';
 import '../models/vector.dart';
 import '../state/studio_controller.dart';
 import 'artboard_limit_dialog.dart';
+import 'brand_mark.dart';
 import 'glass_surface.dart';
 import 'inspector_panel.dart' show showColorPickerDialog;
+import 'pro_license_dialog.dart';
+import 'rename_dialog.dart';
 import 'settings_page.dart';
 
 Color get _bg => ArsiranPalette.adapt(Color(0xFF111317));
@@ -35,11 +42,13 @@ class _DocumentThumbnail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: background ?? _surface,
-      child: CustomPaint(
-        painter: _ThumbnailPainter(doc: doc, padding: padding),
-        size: Size.infinite,
+    return RepaintBoundary(
+      child: ColoredBox(
+        color: background ?? _surface,
+        child: CustomPaint(
+          painter: _ThumbnailPainter(doc: doc, padding: padding),
+          size: Size.infinite,
+        ),
       ),
     );
   }
@@ -72,11 +81,14 @@ class WelcomeScreen extends StatefulWidget {
 
 class _WelcomeScreenState extends State<WelcomeScreen> {
   bool _templateMode = true;
+  bool _showProTemplates = false;
   TemplateCategory? _templateCategory;
+  ProTemplateCategory? _proTemplateCategory;
   String _projectSearch = '';
   String? _confirmDeleteId;
 
   late final Map<String, VectorDocument> _templatePreviews;
+  late final Map<String, VectorDocument> _packPreviews;
   late final TextEditingController _nameController;
   late final TextEditingController _widthController;
   late final TextEditingController _heightController;
@@ -114,8 +126,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   void initState() {
     super.initState();
     _templatePreviews = {
-      for (final template in projectTemplates)
+      for (final template in [...projectTemplates, ...proProjectTemplates])
         template.id: template.createDocument(),
+    };
+    _packPreviews = {
+      for (final pack in proVectorPacks)
+        pack.id: buildProPackDocument(pack),
     };
     _nameController = TextEditingController(text: 'Untitled Artwork');
     _widthController = TextEditingController(text: '1280');
@@ -143,6 +159,71 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   void _setCustomSize(num width, num height) {
     _widthController.text = formatDimensionValue(width.toDouble());
     _heightController.text = formatDimensionValue(height.toDouble());
+    setState(() {});
+  }
+
+  double _presetWidth(CustomCanvasPreset preset) =>
+      unitFromPx(preset.width, _customUnit, dpi: preset.dpi);
+
+  double _presetHeight(CustomCanvasPreset preset) =>
+      unitFromPx(preset.height, _customUnit, dpi: preset.dpi);
+
+  void _applySavedSizePreset(CustomCanvasPreset preset) {
+    _setCustomSize(_presetWidth(preset), _presetHeight(preset));
+  }
+
+  bool _matchesSavedSizePreset(CustomCanvasPreset preset) {
+    return formatDimensionValue(_customWidth) ==
+            formatDimensionValue(_presetWidth(preset)) &&
+        formatDimensionValue(_customHeight) ==
+            formatDimensionValue(_presetHeight(preset));
+  }
+
+  Future<void> _saveCustomSizePreset() async {
+    final dpi = _customDpi;
+    final widthValue = _customWidth;
+    final heightValue = _customHeight;
+    final widthPxRaw = pxFromUnit(widthValue, _customUnit, dpi: dpi);
+    final heightPxRaw = pxFromUnit(heightValue, _customUnit, dpi: dpi);
+    if (widthPxRaw < minArtboardPixels ||
+        widthPxRaw > maxArtboardPixels ||
+        heightPxRaw < minArtboardPixels ||
+        heightPxRaw > maxArtboardPixels) {
+      await showArtboardSizeLimitDialog(
+        context,
+        unit: _customUnit,
+        dpi: dpi,
+        detail: 'The requested canvas size is outside the supported range.',
+      );
+      if (!mounted) return;
+      return;
+    }
+    final unlocked = await c.ensureBrushBundleUnlocked(
+      reason: 'Save custom canvas size presets with Arsiran Pro.',
+    );
+    if (!unlocked || !mounted) return;
+    final name = await showRenameDialog(
+      context,
+      title: 'Save Size Preset',
+      initialValue:
+          '${formatDimensionValue(widthValue)} x ${formatDimensionValue(heightValue)} ${_customUnit.label}',
+      confirmLabel: 'Save Preset',
+    );
+    if (name == null || !mounted) return;
+    await c.saveCustomSizePreset(
+      name: name,
+      width: pxDimensionFromUnit(widthValue, _customUnit, dpi: dpi),
+      height: pxDimensionFromUnit(heightValue, _customUnit, dpi: dpi),
+      unit: _customUnit,
+      dpi: dpi,
+    );
+    if (!mounted) return;
+    setState(() {});
+  }
+
+  Future<void> _deleteSavedSizePreset(CustomCanvasPreset preset) async {
+    await c.deleteCustomSizePreset(preset.id);
+    if (!mounted) return;
     setState(() {});
   }
 
@@ -213,8 +294,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     ArsiranPalette.setBrightness(Theme.of(context).brightness);
     final currentSettings = c.settings;
     if (!identical(_appliedSettings, currentSettings)) {
+      final shouldApplyDefaults = _appliedSettings == null ||
+          _appliedSettings!.defaultUnit != currentSettings.defaultUnit ||
+          _appliedSettings!.defaultDpi != currentSettings.defaultDpi;
       _appliedSettings = currentSettings;
-      _applySettingsDefaults(currentSettings);
+      if (shouldApplyDefaults) _applySettingsDefaults(currentSettings);
     }
     final projects = c.projects;
     final filteredProjects = _projectSearch.trim().isEmpty
@@ -231,10 +315,22 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         : projectTemplates
               .where((t) => t.category == _templateCategory)
               .toList();
+    final filteredProTemplates = _proTemplateCategory == null
+        ? proProjectTemplates
+        : proProjectTemplates
+              .where((t) => t.proCategory == _proTemplateCategory)
+              .toList();
 
     final screenWidth = MediaQuery.sizeOf(context).width;
     final pagePadding = screenWidth >= 640 ? 32.0 : 16.0;
     final compact = screenWidth < 640;
+    final wide = screenWidth >= 900;
+    final startColumn = _buildStartColumn(
+      filteredTemplates,
+      filteredProTemplates,
+      projects,
+    );
+    final savedColumn = _buildSavedProjects(projects, filteredProjects);
     return Scaffold(
       backgroundColor: _bg,
       body: SafeArea(
@@ -251,34 +347,54 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'Welcome to Arsiran Draw',
-                          style: TextStyle(
-                            fontSize: 30,
-                            fontWeight: FontWeight.w700,
-                            color: ArsiranPalette.white,
-                            letterSpacing: -0.5,
-                          ),
-                        ),
-                        SizedBox(height: 6),
-                        Text(
-                          'Open a saved project or start a new illustration from a template or custom canvas.',
-                          style: TextStyle(fontSize: 14, color: _muted),
-                        ),
-                        SizedBox(height: 40),
-                        _buildSavedProjects(projects, filteredProjects),
-                        SizedBox(height: 40),
-                        Container(
-                          padding: EdgeInsets.only(top: 8),
-                          decoration: BoxDecoration(
-                            border: Border(
-                              top: BorderSide(
-                                color: ArsiranPalette.adapt(Color(0x1AFFFFFF)),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            const BrandMark(
+                              key: ValueKey('welcome-brand-logo'),
+                              size: 46,
+                            ),
+                            SizedBox(width: compact ? 12 : 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Welcome to Arsiran Draw',
+                                    style: TextStyle(
+                                      fontSize: compact ? 25 : 30,
+                                      fontWeight: FontWeight.w700,
+                                      color: ArsiranPalette.white,
+                                      letterSpacing: -0.5,
+                                    ),
+                                  ),
+                                  SizedBox(height: 6),
+                                  Text(
+                                    compact
+                                        ? 'Start a new artwork or continue where you left off.'
+                                        : 'Start a new artwork or continue where you left off. Saved projects stay on the right.',
+                                    style: TextStyle(fontSize: 14, color: _muted),
+                                  ),
+                                ],
                               ),
                             ),
-                          ),
-                          child: _buildCreateSection(filteredTemplates),
+                          ],
                         ),
+                        SizedBox(height: compact ? 24 : 32),
+                        if (wide)
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(flex: 5, child: startColumn),
+                              const SizedBox(width: 28),
+                              Expanded(flex: 6, child: savedColumn),
+                            ],
+                          )
+                        else ...[
+                          startColumn,
+                          const SizedBox(height: 34),
+                          savedColumn,
+                        ],
                       ],
                     ),
                   ),
@@ -293,6 +409,80 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildStartColumn(
+    List<ProjectTemplate> filteredTemplates,
+    List<ProjectTemplate> filteredProTemplates,
+    List<SavedProject> projects,
+  ) {
+    return Column(
+      key: const ValueKey('welcome-start-section'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildPrimaryActions(projects),
+        const SizedBox(height: 26),
+        _buildCreateSection(filteredTemplates, filteredProTemplates),
+      ],
+    );
+  }
+
+  Widget _buildPrimaryActions(List<SavedProject> projects) {
+    final active = c.hasActiveCanvas;
+    final latest = projects.isNotEmpty ? projects.first : null;
+    final continueDoc = active ? c.doc : latest?.doc;
+    final activeSaved = active
+        ? projects.where((p) => p.id == c.doc.id).firstOrNull
+        : null;
+    final continueUpdatedAt = active
+        ? (activeSaved?.updatedAt ?? latest?.updatedAt)
+        : latest?.updatedAt;
+    final SavedProject? continueProject =
+        continueDoc == null ? null : latest;
+    final startCard = _WelcomeActionCard(
+      key: const ValueKey('welcome-start-new'),
+      icon: LucideIcons.plus,
+      title: 'Start New',
+      subtitle: 'Blank canvas · 1280 × 800 px',
+      emphasized: true,
+      onTap: () async {
+        await c.createCustomProject(
+          name: 'Untitled Artwork',
+          width: 1280,
+          height: 800,
+          backgroundColor: '#FFFFFF',
+          transparentBackground: false,
+        );
+      },
+    );
+    final continueCard = continueDoc == null
+        ? null
+        : _WelcomeActionCard(
+            key: const ValueKey('welcome-continue'),
+            icon: LucideIcons.play,
+            title: 'Continue',
+            subtitle:
+                '${continueDoc.name}'
+                '${continueUpdatedAt == null ? '' : ' · ${formatRelativeTime(continueUpdatedAt)}'}',
+            emphasized: false,
+            onTap: () async {
+              if (active) {
+                c.resumeCanvas();
+              } else if (continueProject != null) {
+                await c.openProjectFromSaved(continueProject);
+              }
+            },
+          );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        startCard,
+        if (continueCard != null) ...[
+          const SizedBox(height: 10),
+          continueCard,
+        ],
+      ],
     );
   }
 
@@ -377,6 +567,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     List<SavedProject> filteredProjects,
   ) {
     return Column(
+      key: const ValueKey('welcome-saved-section'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         LayoutBuilder(
@@ -475,7 +666,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'No saved projects yet',
+                        'Create your first project',
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
@@ -484,7 +675,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       ),
                       SizedBox(height: 4),
                       Text(
-                        'Your projects appear here automatically as you create and edit on the canvas.',
+                        'Use Start New or a template — your project appears here automatically as you edit on the canvas.',
                         style: TextStyle(fontSize: 12, color: _muted),
                       ),
                     ],
@@ -539,9 +730,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         else
           LayoutBuilder(
             builder: (context, constraints) {
-              final columns = constraints.maxWidth >= 1080
-                  ? 4
-                  : constraints.maxWidth >= 680
+              final columns = constraints.maxWidth >= 1040
+                  ? 3
+                  : constraints.maxWidth >= 420
                   ? 2
                   : 1;
               final tileWidth =
@@ -581,7 +772,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     );
   }
 
-  Widget _buildCreateSection(List<ProjectTemplate> filteredTemplates) {
+  Widget _buildCreateSection(
+    List<ProjectTemplate> filteredTemplates,
+    List<ProjectTemplate> filteredProTemplates,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -596,7 +790,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Create New Project',
+                      'Choose a Starting Point',
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w600,
@@ -657,70 +851,281 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         ),
         SizedBox(height: 20),
         if (_templateMode)
-          _buildTemplates(filteredTemplates)
+          _buildTemplates(filteredTemplates, filteredProTemplates)
         else
           _buildCustomForm(),
       ],
     );
   }
 
-  Widget _buildTemplates(List<ProjectTemplate> filteredTemplates) {
-    final categories = <(TemplateCategory?, String)>[
-      (null, 'All Templates'),
+  Widget _buildTemplates(
+    List<ProjectTemplate> filteredTemplates,
+    List<ProjectTemplate> filteredProTemplates,
+  ) {
+    final freeCategories = <(TemplateCategory?, String)>[
+      (null, 'All Starter'),
       (TemplateCategory.illustration, 'Illustration'),
       (TemplateCategory.social, 'Social & Print'),
       (TemplateCategory.ui, 'UI & Slides'),
     ];
+    bool proLocked = !c.brushBundleUnlocked;
     return Column(
+      key: ValueKey(
+        _showProTemplates ? 'pro-template-library' : 'starter-template-library',
+      ),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              for (final (category, label) in categories) ...[
-                _CategoryChip(
-                  label: label,
-                  selected: _templateCategory == category,
-                  onTap: () => setState(() => _templateCategory = category),
-                ),
-                SizedBox(width: 8),
-              ],
+              _CategoryChip(
+                key: const ValueKey('template-library-starter'),
+                label: 'Starter Templates',
+                selected: !_showProTemplates,
+                onTap: () => setState(() => _showProTemplates = false),
+              ),
+              SizedBox(width: 8),
+              _CategoryChip(
+                key: const ValueKey('template-library-pro'),
+                label: 'Pro Templates · ${proProjectTemplates.length}',
+                selected: _showProTemplates,
+                onTap: () => setState(() => _showProTemplates = true),
+              ),
             ],
           ),
         ),
-        SizedBox(height: 16),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final columns = constraints.maxWidth >= 1080
-                ? 4
-                : constraints.maxWidth >= 640
-                ? 2
-                : 1;
-            final tileWidth =
-                (constraints.maxWidth - 16 * (columns - 1)) / columns;
-            return GridView.builder(
-              shrinkWrap: true,
-              physics: NeverScrollableScrollPhysics(),
-              itemCount: filteredTemplates.length,
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: columns,
-                crossAxisSpacing: 16,
-                mainAxisSpacing: 16,
-                mainAxisExtent: tileWidth * 10 / 16 + 116,
+        SizedBox(height: 12),
+        if (!_showProTemplates) ...[
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final (category, label) in freeCategories) ...[
+                  _CategoryChip(
+                    label: label,
+                    selected: _templateCategory == category,
+                    onTap: () => setState(() => _templateCategory = category),
+                  ),
+                  SizedBox(width: 8),
+                ],
+              ],
+            ),
+          ),
+          SizedBox(height: 16),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final columns = constraints.maxWidth >= 860
+                  ? 3
+                  : constraints.maxWidth >= 420
+                  ? 2
+                  : 1;
+              final tileWidth =
+                  (constraints.maxWidth - 16 * (columns - 1)) / columns;
+              return GridView.builder(
+                shrinkWrap: true,
+                physics: NeverScrollableScrollPhysics(),
+                itemCount: filteredTemplates.length,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  crossAxisSpacing: 16,
+                  mainAxisSpacing: 16,
+                  mainAxisExtent: tileWidth * 10 / 16 + 116,
+                ),
+                itemBuilder: (context, index) {
+                  final template = filteredTemplates[index];
+                  final previewDoc = _templatePreviews[template.id]!;
+                  return _TemplateCard(
+                    key: ValueKey('template-${template.id}'),
+                    template: template,
+                    previewDoc: previewDoc,
+                    locked: false,
+                    onTap: () => c.openTemplate(template),
+                  );
+                },
+              );
+            },
+          ),
+        ] else ...[
+          Container(
+            key: const ValueKey('pro-license-banner'),
+            padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+            decoration: BoxDecoration(
+              color: _accent.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: _accent.withValues(alpha: 0.32)),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  proLocked ? LucideIcons.lock : LucideIcons.badgeCheck,
+                  size: 18,
+                  color: _accentSoft,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        proLocked
+                            ? 'Pro Templates & Packs'
+                            : 'Pro Asset License',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: ArsiranPalette.white,
+                          fontFamily: 'Plus Jakarta Sans',
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '$proAssetLicenseSummary Unlock ${proProjectTemplates.length} job templates, '
+                        '${proVectorPacks.length} vector packs, and ${proPalettes.length} curated palettes.',
+                        style: TextStyle(
+                          fontSize: 11,
+                          height: 1.35,
+                          color: _muted,
+                          fontFamily: 'Plus Jakarta Sans',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                TextButton(
+                  key: const ValueKey('pro-license-open'),
+                  onPressed: () => showProAssetLicenseDialog(context),
+                  style: TextButton.styleFrom(
+                    foregroundColor: _accentSoft,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    minimumSize: const Size(0, 36),
+                  ),
+                  child: const Text(
+                    'View license',
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _CategoryChip(
+                key: const ValueKey('pro-template-category-all'),
+                label: 'All Pro',
+                selected: _proTemplateCategory == null,
+                onTap: () => setState(() => _proTemplateCategory = null),
               ),
-              itemBuilder: (context, index) {
-                final template = filteredTemplates[index];
-                final previewDoc = _templatePreviews[template.id]!;
-                return _TemplateCard(
-                  template: template,
-                  previewDoc: previewDoc,
-                  onTap: () => c.createFromTemplate(template),
-                );
-              },
-            );
-          },
-        ),
+              for (final category in ProTemplateCategory.values)
+                _CategoryChip(
+                  key: ValueKey('pro-template-category-${category.name}'),
+                  label: category.label,
+                  selected: _proTemplateCategory == category,
+                  onTap: () =>
+                      setState(() => _proTemplateCategory = category),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final columns = constraints.maxWidth >= 860
+                  ? 3
+                  : constraints.maxWidth >= 420
+                  ? 2
+                  : 1;
+              final tileWidth =
+                  (constraints.maxWidth - 16 * (columns - 1)) / columns;
+              return GridView.builder(
+                shrinkWrap: true,
+                physics: NeverScrollableScrollPhysics(),
+                itemCount: filteredProTemplates.length,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  crossAxisSpacing: 16,
+                  mainAxisSpacing: 16,
+                  mainAxisExtent: tileWidth * 10 / 16 + 164,
+                ),
+                itemBuilder: (context, index) {
+                  final template = filteredProTemplates[index];
+                  final previewDoc = _templatePreviews[template.id]!;
+                  return _TemplateCard(
+                    key: ValueKey('pro-template-${template.id}'),
+                    template: template,
+                    previewDoc: previewDoc,
+                    locked: proLocked,
+                    onTap: () => c.openTemplate(template),
+                  );
+                },
+              );
+            },
+          ),
+          const SizedBox(height: 28),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Curated Vector Packs & Palettes',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: ArsiranPalette.white,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Start a new canvas from a pack of editable vector elements with its palette.',
+                      style: TextStyle(fontSize: 12, color: _muted),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Text(
+                '${proVectorPacks.length} packs',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: _muted,
+                  fontFamily: 'JetBrains Mono',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final columns = constraints.maxWidth >= 420
+                  ? 2
+                  : 1;
+              final tileWidth =
+                  (constraints.maxWidth - 14 * (columns - 1)) / columns;
+              return Wrap(
+                spacing: 14,
+                runSpacing: 14,
+                children: [
+                  for (final pack in proVectorPacks)
+                    SizedBox(
+                      width: tileWidth,
+                      child: _ProPackCard(
+                        key: ValueKey('pro-pack-${pack.id}'),
+                        pack: pack,
+                        previewDoc: _packPreviews[pack.id]!,
+                        locked: proLocked,
+                        onTap: () => c.openProPack(pack),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
       ],
     );
   }
@@ -739,6 +1144,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     final previewWidthPx = pxFromUnit(widthValue, _customUnit, dpi: dpi);
     final previewHeightPx = pxFromUnit(heightValue, _customUnit, dpi: dpi);
     final quickPresets = _quickDimensionPresets(dpi);
+    final savedSizes = c.settings.customCanvasPresets;
+    final proLocked = !c.brushBundleUnlocked;
     final bgOptions = <(String, String, bool)>[
       ('White', '#FFFFFF', false),
       ('Warm Paper', '#F8FAFC', false),
@@ -841,13 +1248,44 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   ],
                 ),
               SizedBox(height: 20),
-              Text(
-                'Quick Dimensions',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Quick Dimensions',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: 8),
+                  TextButton.icon(
+                    key: ValueKey('custom-size-save'),
+                    onPressed: _saveCustomSizePreset,
+                    style: TextButton.styleFrom(
+                      foregroundColor: _accentSoft,
+                      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                      minimumSize: Size(0, 30),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    icon: Icon(
+                      proLocked ? LucideIcons.lock : LucideIcons.bookmarkPlus,
+                      size: 13,
+                    ),
+                    label: Text(
+                      'Save Size · Pro',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
               ),
               SizedBox(height: 8),
               Column(
@@ -878,6 +1316,47 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   ],
                 ],
               ),
+              if (savedSizes.isNotEmpty) ...[
+                SizedBox(height: 14),
+                Row(
+                  children: [
+                    Icon(
+                      LucideIcons.bookmark,
+                      size: 13,
+                      color: _muted,
+                    ),
+                    SizedBox(width: 5),
+                    Text(
+                      'Saved Sizes',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(height: 7),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final preset in savedSizes)
+                      _SavedSizePresetChip(
+                        key: ValueKey('saved-size-${preset.id}'),
+                        applyKey: ValueKey('saved-size-apply-${preset.id}'),
+                        deleteKey: ValueKey('saved-size-delete-${preset.id}'),
+                        name: preset.name,
+                        detail:
+                            '${formatDimensionValue(_presetWidth(preset))} x '
+                            '${formatDimensionValue(_presetHeight(preset))} ${_customUnit.label}',
+                        selected: _matchesSavedSizePreset(preset),
+                        onTap: () => _applySavedSizePreset(preset),
+                        onDelete: () => _deleteSavedSizePreset(preset),
+                      ),
+                  ],
+                ),
+              ],
               SizedBox(height: 20),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
@@ -1191,6 +1670,125 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 }
 
+class _WelcomeActionCard extends StatelessWidget {
+  const _WelcomeActionCard({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.emphasized = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final bool emphasized;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = ArsiranPalette.accent;
+    final accentSoft = ArsiranPalette.accentSoft;
+    final onAccent = ArsiranPalette.onAccent;
+    final titleColor = emphasized ? onAccent : ArsiranPalette.white;
+    final subtitleColor = emphasized
+        ? onAccent.withValues(alpha: 0.86)
+        : _muted;
+    final iconBackground = emphasized
+        ? onAccent.withValues(alpha: 0.16)
+        : accent.withValues(alpha: 0.16);
+    final iconColor = emphasized ? onAccent : accentSoft;
+    final gradientEnd =
+        Color.lerp(accent, ArsiranPalette.adapt(Color(0xFF8B5CF6)), 0.55) ??
+        accent;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 88),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            gradient: emphasized
+                ? LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [accent, gradientEnd],
+                  )
+                : null,
+            color: emphasized ? null : _panel,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: emphasized
+                  ? Colors.transparent
+                  : ArsiranPalette.adapt(Color(0x1AFFFFFF)),
+            ),
+            boxShadow: emphasized
+                ? [
+                    BoxShadow(
+                      color: accent.withValues(alpha: 0.26),
+                      blurRadius: 20,
+                      offset: const Offset(0, 8),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: iconBackground,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, size: 20, color: iconColor),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: titleColor,
+                        fontFamily: 'Plus Jakarta Sans',
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: subtitleColor,
+                        fontFamily: 'Plus Jakarta Sans',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                LucideIcons.arrowRight,
+                size: 18,
+                color: emphasized ? onAccent : accentSoft,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _HeaderIconButton extends StatelessWidget {
   const _HeaderIconButton({
     super.key,
@@ -1322,6 +1920,7 @@ class _ModeTab extends StatelessWidget {
 
 class _CategoryChip extends StatelessWidget {
   const _CategoryChip({
+    super.key,
     required this.label,
     required this.selected,
     required this.onTap,
@@ -1514,14 +2113,17 @@ class _ProjectCard extends StatelessWidget {
 
 class _TemplateCard extends StatelessWidget {
   const _TemplateCard({
+    super.key,
     required this.template,
     required this.previewDoc,
     required this.onTap,
+    this.locked = false,
   });
 
   final ProjectTemplate template;
   final VectorDocument previewDoc;
   final VoidCallback onTap;
+  final bool locked;
 
   @override
   Widget build(BuildContext context) {
@@ -1581,7 +2183,15 @@ class _TemplateCard extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                              Icon(LucideIcons.plus, size: 16, color: _muted),
+                              if (template.isPro) ...[
+                                const _ProBadge(),
+                                const SizedBox(width: 6),
+                              ],
+                              Icon(
+                                locked ? LucideIcons.lock : LucideIcons.plus,
+                                size: 16,
+                                color: locked ? _accentSoft : _muted,
+                              ),
                             ],
                           ),
                           SizedBox(height: 6),
@@ -1620,16 +2230,55 @@ class _TemplateCard extends StatelessWidget {
                         ],
                       ),
                       Padding(
-                        padding: EdgeInsets.only(top: 6),
-                        child: Text(
-                          template.description,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            height: 1.4,
-                            color: _muted,
-                          ),
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (template.paletteId != null) ...[
+                              _PaletteDots(
+                                colors: proPaletteById(template.paletteId!).colors,
+                              ),
+                              const SizedBox(height: 4),
+                            ],
+                            Text(
+                              template.description,
+                              maxLines: template.isPro ? 1 : 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                height: 1.35,
+                                color: _muted,
+                              ),
+                            ),
+                            if (template.isPro) ...[
+                              const SizedBox(height: 5),
+                              Row(
+                                children: [
+                                  Icon(
+                                    LucideIcons.badgeCheck,
+                                    size: 11,
+                                    color: _accentSoft,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Expanded(
+                                    child: Text(
+                                      template.paletteId == null
+                                          ? 'Commercial use · No attribution'
+                                          : '${proPaletteById(template.paletteId!).name} · Commercial use, no attribution',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: _accentSoft,
+                                        height: 1.2,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     ],
@@ -1639,6 +2288,268 @@ class _TemplateCard extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _ProBadge extends StatelessWidget {
+  const _ProBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: _accent.withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: _accent.withValues(alpha: 0.45)),
+      ),
+      child: Text(
+        'PRO',
+        style: TextStyle(
+          fontSize: 9,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.8,
+          color: _accentSoft,
+          fontFamily: 'JetBrains Mono',
+          height: 1.1,
+        ),
+      ),
+    );
+  }
+}
+
+class _PaletteDots extends StatelessWidget {
+  const _PaletteDots({required this.colors, this.size = 11});
+
+  final List<String> colors;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        for (final hex in colors.take(6))
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: Container(
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                color: parseColor(hex),
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: ArsiranPalette.adapt(Color(0x33FFFFFF)),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _ProPackCard extends StatelessWidget {
+  const _ProPackCard({
+    super.key,
+    required this.pack,
+    required this.previewDoc,
+    required this.locked,
+    required this.onTap,
+  });
+
+  final ProVectorPack pack;
+  final VectorDocument previewDoc;
+  final bool locked;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = pack.palette;
+    return GlassSurface(
+      color: _panel,
+      borderRadius: BorderRadius.circular(16),
+      blurSigma: 16,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AspectRatio(
+                aspectRatio: 16 / 9,
+                child: Container(
+                  margin: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: ArsiranPalette.adapt(Color(0x14FFFFFF)),
+                    ),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: _DocumentThumbnail(
+                    doc: previewDoc,
+                    padding: 6,
+                    background: previewDoc.artboard.transparentBackground
+                        ? _surface
+                        : parseColor(previewDoc.artboard.backgroundColor),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            pack.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: ArsiranPalette.white,
+                              fontFamily: 'Plus Jakarta Sans',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        if (locked)
+                          Icon(LucideIcons.lock, size: 14, color: _accentSoft)
+                        else
+                          const _ProBadge(),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${pack.category}  ·  ${palette.name}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        color: _muted,
+                        fontFamily: 'JetBrains Mono',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        _PaletteDots(colors: palette.colors, size: 10),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            '${previewDoc.objects.length} editable elements',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.end,
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              color: _muted,
+                              fontFamily: 'JetBrains Mono',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SavedSizePresetChip extends StatelessWidget {
+  const _SavedSizePresetChip({
+    super.key,
+    required this.applyKey,
+    required this.deleteKey,
+    required this.name,
+    required this.detail,
+    required this.selected,
+    required this.onTap,
+    required this.onDelete,
+  });
+
+  final Key applyKey;
+  final Key deleteKey;
+  final String name;
+  final String detail;
+  final bool selected;
+  final VoidCallback onTap;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: BoxConstraints(maxWidth: 220),
+      decoration: BoxDecoration(
+        color: selected
+            ? ArsiranPalette.adapt(Color(0x2E4F7DF3))
+            : ArsiranPalette.adapt(Color(0x40000000)),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: selected ? _accent : ArsiranPalette.adapt(Color(0x14FFFFFF)),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: InkWell(
+              key: applyKey,
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(10),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(10, 7, 5, 7),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: ArsiranPalette.adapt(Color(0xFFE2E8F0)),
+                      ),
+                    ),
+                    Text(
+                      detail,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        color: _muted,
+                        fontFamily: 'JetBrains Mono',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          InkWell(
+            key: deleteKey,
+            onTap: onDelete,
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: EdgeInsets.all(7),
+              child: Icon(LucideIcons.x, size: 13, color: _muted),
+            ),
+          ),
+        ],
       ),
     );
   }

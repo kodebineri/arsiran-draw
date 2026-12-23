@@ -11,14 +11,15 @@ Arsiran Draw stores projects, palettes, and settings only on your device in the 
 
 ## Network features (used only on demand)
 
-The editor itself works offline. Network requests happen only when you open one of these libraries:
+The editor itself works offline. Network requests happen only for the following features:
 
-- **Free Assets** — Searches and downloads use Iconify (icons), Openverse and source hosts such as Wikimedia (vector designs and Creative Commons photos), and Picsum/Unsplash (photos). Search terms and standard connection data such as your IP address are sent to those providers to return results.
-- **Font Library** — Google Fonts is contacted for catalog metadata, previews, and font downloads. Downloaded fonts are cached locally in `arsiran_fonts/`.
+- **Free Assets** - Searches and downloads use Iconify (icons), Openverse and source hosts such as Wikimedia (vector designs and Creative Commons photos), and Picsum/Unsplash (photos). Search terms and standard connection data such as your IP address are sent to those providers to return results.
+- **Font Library** - Google Fonts is contacted for catalog metadata, previews, and font downloads. Downloaded fonts are cached locally in `arsiran_fonts/`.
+- **Arsiran Pro in-app purchase** - Payments are processed by Google Play on Android or the App Store on iOS. RevenueCat (RevenueCat, Inc.) validates purchases, restores entitlements, and reports entitlement status using an anonymous app user ID, purchase and entitlement information, app/device/platform details, and standard connection data such as your IP address. Purchase status is cached locally on your device. Your artwork, projects, and payment card details are not sent to RevenueCat. **Restore Purchases** and **Purchase Support** (RevenueCat Customer Center) use the same service.
 
-Third-party providers process requests under their own privacy policies and terms. Downloads may be unavailable offline or when a provider rate-limits requests.
+Third-party providers process requests under their own privacy policies and terms. Downloads and purchase checks may be unavailable offline or when a provider rate-limits requests.
 
-Third-party services referenced by optional features: Iconify (`iconify.design`), Openverse (`openverse.org`), Wikimedia Commons, Picsum (`picsum.photos`), Unsplash (`unsplash.com`), and Google Fonts (`fonts.google.com`).
+Third-party services referenced by optional features: Iconify (`iconify.design`), Openverse (`openverse.org`), Wikimedia Commons, Picsum (`picsum.photos`), Unsplash (`unsplash.com`), Google Fonts (`fonts.google.com`), RevenueCat (`revenuecat.com`), Google Play, and the Apple App Store.
 
 ## Asset attribution
 

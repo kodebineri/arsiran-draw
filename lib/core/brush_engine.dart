@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../models/vector.dart';
+import 'brush_presets.dart';
 import 'geometry.dart';
 import 'ids.dart';
 
@@ -445,4 +446,649 @@ List<Point> _jitterPoints(List<Point> pts, int seed, double amplitude) {
     out.add(Point(pts[i].x + ax * amplitude, pts[i].y + ay * amplitude));
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Pro brush engine
+// ---------------------------------------------------------------------------
+
+class _StrokeDynamics {
+  const _StrokeDynamics({
+    required this.rawPoints,
+    required this.rawCum,
+    required this.rawTotal,
+    required this.center,
+    required this.cum,
+    required this.total,
+    required this.pressure,
+    required this.speed,
+  });
+
+  final List<Point> rawPoints;
+  final List<double> rawCum;
+  final double rawTotal;
+  final List<Point> center;
+  final List<double> cum;
+  final double total;
+  final List<double> pressure;
+  final List<double> speed;
+}
+
+double _listAt(List<double> values, int index, double fallback) {
+  if (index >= 0 && index < values.length) {
+    final value = values[index];
+    return value.isFinite ? value : fallback;
+  }
+  if (values.isNotEmpty) return values.last;
+  return fallback;
+}
+
+double _average(List<double> values, double fallback) {
+  if (values.isEmpty) return fallback;
+  var sum = 0.0;
+  for (final value in values) {
+    sum += value;
+  }
+  return sum / values.length;
+}
+
+double _smooth(double t) {
+  final c = t.clamp(0.0, 1.0);
+  return c * c * (3 - 2 * c);
+}
+
+double _lerp(double a, double b, double t) => a + (b - a) * t;
+
+class _ProRandom {
+  _ProRandom(int seed) : _state = (seed & 0x7FFFFFFF) | 1;
+
+  int _state;
+
+  double next() {
+    _state = (_state * 1103515245 + 12345) & 0x7FFFFFFF;
+    return _state / 0x7FFFFFFF;
+  }
+}
+
+_StrokeDynamics _buildStrokeDynamics({
+  required List<Point> points,
+  required List<AnchorNode> nodes,
+  required List<double> pressures,
+  required List<double> speeds,
+}) {
+  final center = _sampleNodes(nodes, steps: 6);
+  final rawCum = <double>[0];
+  for (var i = 1; i < points.length; i++) {
+    rawCum.add(rawCum.last + dist(points[i - 1], points[i]));
+  }
+  final centerCum = <double>[0];
+  for (var i = 1; i < center.length; i++) {
+    centerCum.add(centerCum.last + dist(center[i - 1], center[i]));
+  }
+  final rawTotal = math.max(rawCum.last, 0.0001);
+  final total = math.max(centerCum.last, 0.0001);
+  final mappedPressure = <double>[];
+  final mappedSpeed = <double>[];
+  var segment = 0;
+  for (final distance in centerCum) {
+    final target = (distance / total) * rawTotal;
+    while (segment < rawCum.length - 2 && rawCum[segment + 1] < target) {
+      segment++;
+    }
+    final a = rawCum[segment];
+    final b = rawCum[math.min(segment + 1, rawCum.length - 1)];
+    final span = b - a;
+    final t = span <= 0.00001 ? 0.0 : ((target - a) / span).clamp(0.0, 1.0);
+    final p0 = _listAt(pressures, segment, 0.65);
+    final p1 = _listAt(pressures, segment + 1, 0.65);
+    final s0 = _listAt(speeds, segment, 0.25);
+    final s1 = _listAt(speeds, segment + 1, 0.25);
+    mappedPressure.add(_lerp(p0, p1, t).clamp(0.0, 1.0));
+    mappedSpeed.add(_lerp(s0, s1, t).clamp(0.0, 1.0));
+  }
+  return _StrokeDynamics(
+    rawPoints: points,
+    rawCum: rawCum,
+    rawTotal: rawTotal,
+    center: center,
+    cum: centerCum,
+    total: total,
+    pressure: mappedPressure,
+    speed: mappedSpeed,
+  );
+}
+
+double _strokeAngle(List<Point> center, int index) {
+  final prev = center[math.max(0, index - 1)];
+  final next = center[math.min(center.length - 1, index + 1)];
+  return math.atan2(next.y - prev.y, next.x - prev.x);
+}
+
+double _proWidthFactor(
+  ProBrushPreset preset,
+  double t,
+  double angleRad,
+  double pressure,
+  double speed, {
+  double? minWidthOverride,
+}) {
+  final minWidth = (minWidthOverride ?? preset.minWidth).clamp(0.02, 1.0);
+  var factor = 1.0;
+  final tin = preset.taperIn.clamp(0.0, 0.45);
+  final tout = preset.taperOut.clamp(0.0, 0.45);
+  if (tin > 0) {
+    factor *= _lerp(minWidth, 1.0, _smooth((t / tin).clamp(0.0, 1.0)));
+  }
+  if (tout > 0) {
+    factor *= _lerp(minWidth, 1.0, _smooth(((1 - t) / tout).clamp(0.0, 1.0)));
+  }
+  if (preset.pressureWidth > 0) {
+    final p = pressure.clamp(0.0, 1.0);
+    factor *= (1 - preset.pressureWidth) +
+        preset.pressureWidth * (0.35 + 0.95 * p);
+  }
+  if (preset.speedWidth > 0) {
+    final s = speed.clamp(0.0, 1.0);
+    factor *= 1 - preset.speedWidth * 0.5 * s;
+  }
+  if (preset.nibStrength > 0) {
+    final nib = preset.nibAngleDeg * math.pi / 180;
+    final nibFactor = math.sin(angleRad - nib).abs();
+    factor *= (1 - preset.nibStrength) +
+        preset.nibStrength * (0.22 + 0.78 * nibFactor);
+  }
+  if (preset.waveAmount > 0) {
+    factor *= 1 +
+        preset.waveAmount *
+            math.sin(t * preset.waveCycles * 2 * math.pi + preset.wavePhase);
+    factor = factor.clamp(0.15, 2.5);
+  }
+  return factor.clamp(0.02, 3.0);
+}
+
+List<Point> _offsetCenter(
+  List<Point> center,
+  List<double> cum,
+  double total, {
+  required double amount,
+  required double phase,
+}) {
+  if (amount <= 0) return center;
+  final out = <Point>[];
+  for (var i = 0; i < center.length; i++) {
+    final t = cum[i] / total;
+    final angle = _strokeAngle(center, i);
+    final nx = -math.sin(angle);
+    final ny = math.cos(angle);
+    final wave = math.sin(t * 2 * math.pi * 1.4 + phase) * 0.7 +
+        math.sin(t * 2 * math.pi * 3.1 + phase * 1.8) * 0.3;
+    final shift = amount * wave;
+    out.add(Point(center[i].x + nx * shift, center[i].y + ny * shift));
+  }
+  return out;
+}
+
+List<AnchorNode> _circleNodes(Point center, double radius) {
+  const k = 0.5522847498307936;
+  final r = math.max(0.12, radius);
+  final kr = r * k;
+  return [
+    AnchorNode(
+      id: uid('n'),
+      x: center.x,
+      y: center.y - r,
+      inHandle: Point(-kr, 0),
+      outHandle: Point(kr, 0),
+      mode: NodeHandleMode.symmetric,
+    ),
+    AnchorNode(
+      id: uid('n'),
+      x: center.x + r,
+      y: center.y,
+      inHandle: Point(0, -kr),
+      outHandle: Point(0, kr),
+      mode: NodeHandleMode.symmetric,
+    ),
+    AnchorNode(
+      id: uid('n'),
+      x: center.x,
+      y: center.y + r,
+      inHandle: Point(kr, 0),
+      outHandle: Point(-kr, 0),
+      mode: NodeHandleMode.symmetric,
+    ),
+    AnchorNode(
+      id: uid('n'),
+      x: center.x - r,
+      y: center.y,
+      inHandle: Point(0, kr),
+      outHandle: Point(0, -kr),
+      mode: NodeHandleMode.symmetric,
+    ),
+  ];
+}
+
+ObjectStyle _brushStrokeOnlyStyle(
+  ObjectStyle base, {
+  required double width,
+  required double opacity,
+}) =>
+    base.copyWith(
+      fillEnabled: false,
+      fillType: FillType.solid,
+      clearGradient: true,
+      clearFillImage: true,
+      strokeEnabled: true,
+      strokeColor: base.strokeColor,
+      strokeWidth: width,
+      strokeOpacity: opacity.clamp(0.0, 1.0),
+      strokeCap: StrokeCapType.round,
+      strokeJoin: StrokeJoinType.round,
+      strokeDash: StrokeDashType.solid,
+      shadowEnabled: false,
+    );
+
+ObjectStyle _brushFillOnlyStyle(
+  ObjectStyle base, {
+  required double opacity,
+}) =>
+    base.copyWith(
+      fillEnabled: true,
+      fillType: FillType.solid,
+      fillColor: base.strokeColor,
+      fillOpacity: opacity.clamp(0.0, 1.0),
+      clearGradient: true,
+      clearFillImage: true,
+      strokeEnabled: false,
+      shadowEnabled: false,
+    );
+
+PathObject? _buildDynamicsRibbon({
+  required _StrokeDynamics geo,
+  required ProBrushPreset preset,
+  required String layerId,
+  required String name,
+  required ObjectStyle style,
+  required double baseWidth,
+  required double opacity,
+  required double Function(int index, double t, double angleRad) widthAt,
+  required double jitter,
+  required double phase,
+  required bool roundedEnds,
+}) {
+  if (geo.center.length < 2) return null;
+  final points = jitter > 0
+      ? _offsetCenter(
+          geo.center,
+          geo.cum,
+          geo.total,
+          amount: baseWidth * jitter,
+          phase: phase,
+        )
+      : geo.center;
+  final left = <Point>[];
+  final right = <Point>[];
+  final widths = <double>[];
+  for (var i = 0; i < points.length; i++) {
+    final angle = _strokeAngle(geo.center, i);
+    final t = geo.cum[i] / geo.total;
+    final width = math.max(0.06, widthAt(i, t, angle));
+    widths.add(width);
+    final nx = -math.sin(angle);
+    final ny = math.cos(angle);
+    final half = width / 2;
+    left.add(Point(points[i].x + nx * half, points[i].y + ny * half));
+    right.add(Point(points[i].x - nx * half, points[i].y - ny * half));
+  }
+  final outline = <Point>[...left, ...right.reversed];
+  final simplified = simplifyRDP(outline, math.max(0.12, baseWidth * 0.02));
+  if (simplified.length < 3) return null;
+  final nodes = simplified
+      .map((p) => AnchorNode(id: uid('n'), x: p.x, y: p.y))
+      .toList();
+  final subpaths = <SubPath>[];
+  if (roundedEnds) {
+    final startWidth = widths.first;
+    final endWidth = widths.last;
+    if (startWidth > 0.2) {
+      subpaths.add(
+        SubPath(
+          nodes: _circleNodes(points.first, startWidth / 2),
+          closed: true,
+        ),
+      );
+    }
+    if (endWidth > 0.2) {
+      subpaths.add(
+        SubPath(nodes: _circleNodes(points.last, endWidth / 2), closed: true),
+      );
+    }
+  }
+  return PathObject(
+    id: uid('brush'),
+    name: name,
+    layerId: layerId,
+    visible: true,
+    locked: false,
+    nodes: nodes,
+    closed: true,
+    subpaths: subpaths,
+    style: _brushFillOnlyStyle(style, opacity: opacity),
+  );
+}
+
+List<VectorObject> _buildProFibers({
+  required _StrokeDynamics geo,
+  required ProBrushPreset preset,
+  required String layerId,
+  required ObjectStyle style,
+  required double baseWidth,
+  required double overallOpacity,
+  required int maxObjects,
+}) {
+  if (preset.fiberCount <= 0) return const [];
+  final objects = <VectorObject>[];
+  final rng = _ProRandom(preset.seed * 7919 + 104729);
+  final sampleCount =
+      (geo.total / math.max(1.8, baseWidth * 0.46)).round().clamp(7, 72);
+  for (var fiber = 0; fiber < preset.fiberCount; fiber++) {
+    if (objects.length >= maxObjects) break;
+    final phase = rng.next() * math.pi * 2;
+    final freq = 1.25 + fiber * 0.19 + rng.next() * 0.8;
+    final amplitude =
+        baseWidth * preset.jitter * (0.3 + 0.7 * rng.next()) + 0.05;
+    final fiberWidth = math.max(
+      0.45,
+      baseWidth * preset.fiberWidth * (0.65 + rng.next() * 0.7),
+    );
+    final threshold = (1 - preset.grain.clamp(0.0, 0.95)) * 0.72;
+    var run = <Point>[];
+    void flushRun() {
+      if (run.length >= 2) {
+        final smoothed = run.length > 2
+            ? fitFreehandStroke(run, 1.5, false)
+            : <AnchorNode>[
+                for (final p in run) AnchorNode(id: uid('n'), x: p.x, y: p.y),
+              ];
+        if (smoothed.length >= 2) {
+          objects.add(
+            PathObject(
+              id: uid('brush'),
+              name: '${preset.name} Grain',
+              layerId: layerId,
+              visible: true,
+              locked: false,
+              nodes: smoothed,
+              closed: false,
+              style: _brushStrokeOnlyStyle(
+                style,
+                width: fiberWidth,
+                opacity: overallOpacity * preset.fiberOpacity,
+              ),
+            ),
+          );
+        }
+      }
+      run = <Point>[];
+    }
+
+    for (var s = 0; s < sampleCount; s++) {
+      final t = 0.015 + (s / math.max(1, sampleCount - 1)) * 0.97;
+      // Locate the interpolated center sample.
+      final target = t * geo.total;
+      var idx = 0;
+      while (idx < geo.cum.length - 2 && geo.cum[idx + 1] < target) {
+        idx++;
+      }
+      final span = geo.cum[idx + 1] - geo.cum[idx];
+      final u = span <= 0.00001
+          ? 0.0
+          : ((target - geo.cum[idx]) / span).clamp(0.0, 1.0);
+      final p0 = geo.center[idx];
+      final p1 = geo.center[math.min(idx + 1, geo.center.length - 1)];
+      final point = Point(p0.x + (p1.x - p0.x) * u, p0.y + (p1.y - p0.y) * u);
+      final angle = _strokeAngle(geo.center, idx);
+      final nx = -math.sin(angle);
+      final ny = math.cos(angle);
+      final wave = math.sin(t * 2 * math.pi * freq + phase) * 0.72 +
+          math.sin(t * 2 * math.pi * freq * 2.3 + phase * 1.7) * 0.28;
+      final offset = amplitude * wave;
+      final sample = Point(point.x + nx * offset, point.y + ny * offset);
+      final pressure = geo.pressure[idx];
+      final keep = rng.next() > threshold * (1.25 - pressure * 0.35);
+      if (keep) {
+        run.add(sample);
+      } else {
+        flushRun();
+      }
+      if (objects.length >= maxObjects) break;
+    }
+    flushRun();
+  }
+  return objects;
+}
+
+PathObject? _buildProSpeckles({
+  required _StrokeDynamics geo,
+  required ProBrushPreset preset,
+  required String layerId,
+  required ObjectStyle style,
+  required double baseWidth,
+  required double overallOpacity,
+  required double pressureScaleOpacity,
+}) {
+  if (preset.speckleAmount <= 0 && preset.coreOpacity > 0.001) return null;
+  final rng = _ProRandom(preset.seed * 31337 + 7);
+  final scatter = preset.coreOpacity <= 0.001;
+  final count = scatter
+      ? (geo.total / math.max(1.6, baseWidth * preset.scatterSpacing))
+          .round()
+          .clamp(5, 88)
+      : (geo.total /
+              math.max(2.0, baseWidth * 0.62) *
+              preset.speckleAmount)
+          .round()
+          .clamp(0, 52);
+  if (count <= 0) return null;
+
+  final centers = <({Point center, double radius})>[];
+  for (var i = 0; i < count; i++) {
+    final t = scatter
+        ? 0.025 + (i + rng.next()) / count * 0.95
+        : 0.01 + rng.next() * 0.98;
+    final target = t.clamp(0.0, 1.0) * geo.total;
+    var idx = 0;
+    while (idx < geo.cum.length - 2 && geo.cum[idx + 1] < target) {
+      idx++;
+    }
+    final span = geo.cum[idx + 1] - geo.cum[idx];
+    final u = span <= 0.00001
+        ? 0.0
+        : ((target - geo.cum[idx]) / span).clamp(0.0, 1.0);
+    final p0 = geo.center[idx];
+    final p1 = geo.center[math.min(idx + 1, geo.center.length - 1)];
+    final basePoint = Point(p0.x + (p1.x - p0.x) * u, p0.y + (p1.y - p0.y) * u);
+    final angle = _strokeAngle(geo.center, idx);
+    final nx = -math.sin(angle);
+    final ny = math.cos(angle);
+    final pressure = geo.pressure[idx].clamp(0.0, 1.0);
+    final speed = geo.speed[idx].clamp(0.0, 1.0);
+    final r1 = rng.next();
+    final r2 = rng.next();
+    final double radius;
+    final double offset;
+    if (scatter) {
+      radius = math.max(
+            0.35,
+            baseWidth *
+                preset.scatterSize *
+                (0.22 + math.pow(r1, 1.8) * 1.2) *
+                (0.58 + 0.42 * pressure) *
+                (1 - 0.12 * speed),
+          ) +
+          0.2;
+      offset = baseWidth *
+          preset.scatterSpread *
+          (r2 * 2 - 1) *
+          (0.45 + 0.55 * rng.next());
+    } else {
+      radius = math.max(
+        0.32,
+        baseWidth *
+            preset.speckleSize *
+            (0.45 + r1 * 1.15) *
+            (0.65 + 0.35 * pressure) *
+            (1 - 0.1 * speed),
+      );
+      offset = baseWidth *
+          preset.scatterSpread *
+          (r2 < 0.5 ? -1 : 1) *
+          (0.1 + rng.next() * 0.75);
+    }
+    final c = Point(basePoint.x + nx * offset, basePoint.y + ny * offset);
+    centers.add((center: c, radius: radius));
+  }
+  if (centers.isEmpty) return null;
+
+  final firstNodes = _circleNodes(centers.first.center, centers.first.radius);
+  final subpaths = <SubPath>[
+    for (final item in centers.skip(1))
+      SubPath(nodes: _circleNodes(item.center, item.radius), closed: true),
+  ];
+  final opacity = (overallOpacity *
+          (preset.speckleOpacity > 0 ? preset.speckleOpacity : 1.0) *
+          pressureScaleOpacity)
+      .clamp(0.0, 1.0);
+  if (opacity <= 0.01) return null;
+  return PathObject(
+    id: uid('brush'),
+    name: '${preset.name} Speckles',
+    layerId: layerId,
+    visible: true,
+    locked: false,
+    nodes: firstNodes,
+    closed: true,
+    subpaths: subpaths,
+    style: _brushFillOnlyStyle(style, opacity: opacity),
+  );
+}
+
+/// Builds artist-grade Pro vector brush strokes. The returned objects are
+/// regular editable vector objects; no raster stamps are added to the document.
+List<VectorObject> buildProBrushStroke({
+  required List<Point> points,
+  required ProBrushPreset brush,
+  required double smoothing,
+  required ObjectStyle style,
+  required String layerId,
+  List<double> pressures = const [],
+  List<double> speeds = const [],
+}) {
+  if (points.length < 2) return const [];
+  final nodes = fitFreehandStroke(points, smoothing, false);
+  if (nodes.length < 2) return const [];
+  final geo = _buildStrokeDynamics(
+    points: points,
+    nodes: nodes,
+    pressures: pressures,
+    speeds: speeds,
+  );
+  if (geo.center.length < 2 || geo.total < 0.02) return const [];
+
+  final baseWidth = math.max(1.0, style.strokeWidth) * brush.widthScale;
+  final baseOpacity = style.strokeOpacity.clamp(0.0, 1.0);
+  final averagePressure = _average(geo.pressure, 0.65);
+  final averageSpeed = _average(geo.speed, 0.25);
+  final pressureOpacity = 1 -
+      brush.pressureOpacity +
+      brush.pressureOpacity * (0.4 + 0.6 * averagePressure);
+  final speedOpacity = 1 - brush.speedWidth * 0.18 * averageSpeed;
+  final overallOpacity =
+      (baseOpacity * brush.opacityScale * pressureOpacity * speedOpacity)
+          .clamp(0.0, 1.0);
+  if (overallOpacity <= 0.01) return const [];
+
+  final objects = <VectorObject>[];
+  double widthForIndex(
+    int index,
+    double t,
+    double angle, {
+    double scale = 1,
+    double? minWidth,
+  }) {
+    final factor = _proWidthFactor(
+      brush,
+      t,
+      angle,
+      geo.pressure[index],
+      geo.speed[index],
+      minWidthOverride: minWidth,
+    );
+    return baseWidth * scale * factor;
+  }
+
+  if (brush.coreOpacity > 0.001) {
+    final core = _buildDynamicsRibbon(
+      geo: geo,
+      preset: brush,
+      layerId: layerId,
+      name: '${brush.name} Stroke',
+      style: style,
+      baseWidth: baseWidth,
+      opacity: overallOpacity * brush.coreOpacity,
+      widthAt: (i, t, angle) => widthForIndex(i, t, angle),
+      jitter: brush.jitter * 0.2,
+      phase: brush.seed * 0.7,
+      roundedEnds: brush.roundedEnds,
+    );
+    if (core != null) objects.add(core);
+  }
+
+  for (var p = 0; p < brush.passes.length; p++) {
+    final pass = brush.passes[p];
+    final ribbon = _buildDynamicsRibbon(
+      geo: geo,
+      preset: brush,
+      layerId: layerId,
+      name: '${brush.name} Wash ${p + 1}',
+      style: style,
+      baseWidth: baseWidth,
+      opacity: overallOpacity * pass.opacity,
+      widthAt: (i, t, angle) => widthForIndex(
+        i,
+        t,
+        angle,
+        scale: pass.widthScale,
+        minWidth: pass.minWidth,
+      ),
+      jitter: pass.jitter,
+      phase: brush.seed * 0.41 + p * 1.87,
+      roundedEnds: brush.roundedEnds && pass.jitter == 0,
+    );
+    if (ribbon != null) objects.add(ribbon);
+  }
+
+  objects.addAll(
+    _buildProFibers(
+      geo: geo,
+      preset: brush,
+      layerId: layerId,
+      style: style,
+      baseWidth: baseWidth,
+      overallOpacity: overallOpacity,
+      maxObjects: 64,
+    ),
+  );
+
+  final speckles = _buildProSpeckles(
+    geo: geo,
+    preset: brush,
+    layerId: layerId,
+    style: style,
+    baseWidth: baseWidth,
+    overallOpacity: overallOpacity,
+    pressureScaleOpacity: 1.0,
+  );
+  if (speckles != null) objects.add(speckles);
+  return objects;
 }
