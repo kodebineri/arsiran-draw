@@ -17,6 +17,7 @@ import 'glass_surface.dart';
 import 'inspector_panel.dart' show showColorPickerDialog;
 import 'rename_dialog.dart';
 import 'settings_page.dart';
+import 'welcome_decoration.dart';
 
 Color get _bg => ArsiranPalette.adapt(Color(0xFF111317));
 Color get _panel => ArsiranPalette.adapt(Color(0xFF191C23));
@@ -329,11 +330,19 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     final savedColumn = _buildSavedProjects(projects, filteredProjects);
     return Scaffold(
       backgroundColor: _bg,
-      body: SafeArea(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            SingleChildScrollView(
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          const Positioned.fill(
+            child: WelcomeBackdropDecoration(
+              key: ValueKey('welcome-decoration'),
+            ),
+          ),
+          SafeArea(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                SingleChildScrollView(
               padding: EdgeInsets.only(top: 84, bottom: 32),
               child: Center(
                 child: ConstrainedBox(
@@ -397,13 +406,15 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 ),
               ),
             ),
-            Positioned(
-              top: 16,
-              right: pagePadding,
-              child: _buildFloatingActions(compact: compact),
+                Positioned(
+                  top: 16,
+                  right: pagePadding,
+                  child: _buildFloatingActions(compact: compact),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

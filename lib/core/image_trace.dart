@@ -19,7 +19,9 @@ class TraceSettings {
   /// Background tolerance / alpha cutoff (0..1).
   final double threshold;
 
-  /// Trace resolution and path simplification detail (0..1).
+  /// Edge smoothing and path simplification detail (0..1).
+  /// Lower values create smoother curves with fewer points; higher values keep
+  /// more source detail and small features.
   final double detail;
 }
 
@@ -46,7 +48,7 @@ List<PathObject> traceImageToPaths(
   if (source.width < 1 || source.height < 1) return const [];
   final detail = settings.detail.clamp(0.0, 1.0);
   final threshold = settings.threshold.clamp(0.0, 1.0);
-  final maxDim = maxDimension ?? (48 + detail * 208).round();
+  final maxDim = maxDimension ?? 384;
   final maxSide = math.max(source.width, source.height);
   final scale = maxSide > maxDim ? maxDim / maxSide : 1.0;
   final w = math.max(1, (source.width * scale).round());
@@ -81,32 +83,50 @@ List<PathObject> traceImageToPaths(
 
   final cellW = width / gw;
   final cellH = height / gh;
-  final simplifyTol =
-      ((cellW + cellH) / 2) * (0.55 + (1 - detail) * 2.0);
+  final simplifyTol = ((cellW + cellH) / 2) * (0.35 + (1 - detail) * 1.5);
+  final fieldBlurPasses = (1 + (1 - detail) * 1.8).round().clamp(1, 3);
+  final maskBlurPasses = (1 + (1 - detail) * 2.5).round().clamp(1, 4);
 
-  PathObject? buildFromMask(List<bool> mask, String fillColor, String label) {
-    final loops = _traceMaskLoops(mask, gw, gh);
+  PathObject? buildFromField({
+    required List<double> field,
+    required String fillColor,
+    required String label,
+    required double level,
+    required int blurPasses,
+  }) {
+    // Blur the scalar field before contouring. This turns binary/aliased pixel
+    // boundaries into smooth anti-aliased iso-contours instead of staircase
+    // pixel-grid polygons.
+    var smoothed = field;
+    for (var pass = 0; pass < blurPasses; pass++) {
+      smoothed = _blurField(smoothed, gw, gh);
+    }
+    final loops = _traceFieldLoopsClosed(
+      smoothed,
+      gw,
+      gh,
+      level.clamp(0.001, 0.999).toDouble(),
+    );
     if (loops.isEmpty) return null;
     final worldLoops = <List<Point>>[];
     for (final loop in loops) {
       final mapped = loop
-          .map((v) => Point(
-                x + v.$1 / gw * width,
-                y + v.$2 / gh * height,
-              ))
+          .map((v) => Point(x + v.x / gw * width, y + v.y / gh * height))
           .toList();
       final area = _polygonArea(mapped).abs();
-      if (area < 0.5) continue;
+      if (area < 0.35) continue;
       final simplified = _simplifyClosed(mapped, simplifyTol);
       if (simplified.length < 3) continue;
       worldLoops.add(simplified);
     }
     if (worldLoops.isEmpty) return null;
     final subpaths = worldLoops
-        .map((pts) => SubPath(
-              nodes: _smoothClosedNodes(pts),
-              closed: true,
-            ))
+        .map(
+          (pts) => SubPath(
+            nodes: _smoothClosedNodes(pts, detail: detail),
+            closed: true,
+          ),
+        )
         .toList();
     final main = subpaths.first;
     final style = baseStyle.copyWith(
@@ -132,30 +152,40 @@ List<PathObject> traceImageToPaths(
     );
   }
 
+  // Build a soft membership field whose 0.5 iso-level tracks [cutoff] in
+  // normalized [0, 1] space. Blurring this field smooths boundaries without
+  // growing or shrinking the selected area the way thresholding a raw blurred
+  // image would.
+  double thresholdField(double value, double cutoff) =>
+      (0.5 + (value - cutoff) * 4.0).clamp(0.0, 1.0).toDouble();
+
   if (alphaMaskOnly) {
-    final mask = List<bool>.filled(gw * gh, false);
+    final field = List<double>.filled(gw * gh, 0);
     final cutoff = math.max(8.0, threshold * 255);
+    final isoCutoff = math
+        .max(8.0 / 255.0, threshold)
+        .clamp(0.0, 0.999)
+        .toDouble();
     var any = false;
-    for (var i = 0; i < mask.length; i++) {
-      if (alphas[i] > cutoff) {
-        mask[i] = true;
-        any = true;
-      }
+    for (var i = 0; i < field.length; i++) {
+      field[i] = thresholdField(alphas[i] / 255.0, isoCutoff);
+      if (alphas[i] > cutoff) any = true;
     }
     if (!any) return const [];
-    final path = buildFromMask(mask, baseStyle.fillColor, name);
+    final path = buildFromField(
+      field: field,
+      fillColor: baseStyle.fillColor,
+      label: name,
+      level: 0.5,
+      blurPasses: fieldBlurPasses,
+    );
     return path == null ? const [] : [path];
   }
 
   if (settings.colors <= 1) {
     double bgR = 255, bgG = 255, bgB = 255;
     if (!hasTransparency) {
-      final corners = [
-        (0, 0),
-        (gw - 1, 0),
-        (0, gh - 1),
-        (gw - 1, gh - 1),
-      ];
+      final corners = [(0, 0), (gw - 1, 0), (0, gh - 1), (gw - 1, gh - 1)];
       var count = 0;
       var sr = 0.0, sg = 0.0, sb = 0.0;
       for (final (cx, cy) in corners) {
@@ -172,23 +202,30 @@ List<PathObject> traceImageToPaths(
         bgB = sb / count;
       }
     }
-    final mask = List<bool>.filled(gw * gh, false);
+    final field = List<double>.filled(gw * gh, 0);
     final colorLimit = threshold * 320;
+    final alphaCutoff = math
+        .max(16.0 / 255.0, threshold)
+        .clamp(0.0, 0.999)
+        .toDouble();
+    final colorCutoff = (threshold * 0.72).clamp(0.0, 0.999).toDouble();
     var any = false;
     var sumR = 0.0, sumG = 0.0, sumB = 0.0, sumCount = 0;
-    for (var i = 0; i < mask.length; i++) {
+    for (var i = 0; i < field.length; i++) {
       if (alphas[i] < 16) continue;
       bool include;
       if (hasTransparency) {
+        field[i] = thresholdField(alphas[i] / 255.0, alphaCutoff);
         include = alphas[i] > threshold * 255;
       } else {
         final dr = rs[i] - bgR;
         final dg = gs[i] - bgG;
         final db = bs[i] - bgB;
-        include = math.sqrt(dr * dr + dg * dg + db * db) > colorLimit;
+        final distance = math.sqrt(dr * dr + dg * dg + db * db);
+        field[i] = thresholdField(distance / 441.673, colorCutoff);
+        include = distance > colorLimit;
       }
       if (include) {
-        mask[i] = true;
         any = true;
         sumR += rs[i];
         sumG += gs[i];
@@ -200,7 +237,13 @@ List<PathObject> traceImageToPaths(
     final fillColor = useAverageColor && sumCount > 0
         ? _rgbHex(sumR / sumCount, sumG / sumCount, sumB / sumCount)
         : baseStyle.fillColor;
-    final path = buildFromMask(mask, fillColor, name);
+    final path = buildFromField(
+      field: field,
+      fillColor: fillColor,
+      label: name,
+      level: 0.5,
+      blurPasses: fieldBlurPasses,
+    );
     return path == null ? const [] : [path];
   }
 
@@ -225,7 +268,11 @@ List<PathObject> traceImageToPaths(
   final centers = <List<double>>[];
   for (var c = 0; c < k; c++) {
     final pick = sample[(c * (sample.length - 1) / math.max(1, k - 1)).round()];
-    centers.add([rs[pick].toDouble(), gs[pick].toDouble(), bs[pick].toDouble()]);
+    centers.add([
+      rs[pick].toDouble(),
+      gs[pick].toDouble(),
+      bs[pick].toDouble(),
+    ]);
   }
   final labels = List<int>.filled(alphas.length, -1);
   for (var iter = 0; iter < 6; iter++) {
@@ -261,75 +308,96 @@ List<PathObject> traceImageToPaths(
       }
     }
   }
+  // Remove isolated label speckles and jagged single-pixel color fringes before
+  // contouring. A strict 3x3 majority vote only changes pixels surrounded by a
+  // different label, so stable color regions keep their shape.
+  var smoothLabels = labels;
+  final labelPasses = 1 + ((1 - detail) * 1.2).round().clamp(0, 1);
+  for (var pass = 0; pass < labelPasses; pass++) {
+    smoothLabels = _modeFilterLabels(smoothLabels, gw, gh, k);
+  }
   final counts = List<int>.filled(k, 0);
   for (final idx in included) {
-    counts[labels[idx]]++;
+    counts[smoothLabels[idx]]++;
   }
   final order = List<int>.generate(k, (i) => i)
     ..sort((a, b) => counts[b].compareTo(counts[a]));
   final results = <PathObject>[];
+  if (k > 1) {
+    // Dominant-color underlay over the whole traced silhouette. Adjacent color
+    // layers are simplified/smoothed independently, so this prevents tiny
+    // hairline gaps between layers from exposing the white canvas.
+    final baseIndex = order.first;
+    final baseField = List<double>.filled(alphas.length, 0);
+    for (final idx in included) {
+      baseField[idx] = 1;
+    }
+    final basePath = buildFromField(
+      field: baseField,
+      fillColor: _rgbHex(
+        centers[baseIndex][0],
+        centers[baseIndex][1],
+        centers[baseIndex][2],
+      ),
+      label: '$name Base',
+      level: 0.5,
+      blurPasses: maskBlurPasses,
+    );
+    if (basePath != null) results.add(basePath);
+  }
   for (final c in order) {
     if (counts[c] <= 0) continue;
     if (counts[c] < math.max(2, included.length * 0.003)) continue;
-    final mask = List<bool>.filled(alphas.length, false);
+    final field = List<double>.filled(alphas.length, 0);
     for (final idx in included) {
-      if (labels[idx] == c) mask[idx] = true;
+      if (smoothLabels[idx] == c) field[idx] = 1;
     }
-    final path = buildFromMask(
-      mask,
-      _rgbHex(centers[c][0], centers[c][1], centers[c][2]),
-      k == 1 ? name : '$name ${c + 1}',
+    final path = buildFromField(
+      field: field,
+      fillColor: _rgbHex(centers[c][0], centers[c][1], centers[c][2]),
+      label: k == 1 ? name : '$name ${c + 1}',
+      level: 0.5,
+      blurPasses: maskBlurPasses,
     );
     if (path != null) results.add(path);
   }
   return results;
 }
 
-List<List<(int, int)>> _traceMaskLoops(List<bool> mask, int w, int h) {
-  bool filled(int x, int y) =>
-      x >= 0 && x < w && y >= 0 && y < h && mask[y * w + x];
-  int vertexKey(int x, int y) => y * (w + 1) + x;
-  final edges = <int, List<int>>{};
-  void addEdge(int x1, int y1, int x2, int y2) {
-    edges.putIfAbsent(vertexKey(x1, y1), () => []).add(vertexKey(x2, y2));
-  }
-
+List<int> _modeFilterLabels(List<int> labels, int w, int h, int k) {
+  if (k <= 1 || w < 3 || h < 3) return labels;
+  final out = List<int>.from(labels);
+  final counts = List<int>.filled(k, 0);
   for (var y = 0; y < h; y++) {
     for (var x = 0; x < w; x++) {
-      if (!filled(x, y)) continue;
-      if (!filled(x, y - 1)) addEdge(x, y, x + 1, y);
-      if (!filled(x + 1, y)) addEdge(x + 1, y, x + 1, y + 1);
-      if (!filled(x, y + 1)) addEdge(x + 1, y + 1, x, y + 1);
-      if (!filled(x - 1, y)) addEdge(x, y + 1, x, y);
-    }
-  }
-
-  final loops = <List<(int, int)>>[];
-  final vertexCount = (w + 1) * (h + 1);
-  var guardIterations = 0;
-  while (edges.isNotEmpty && guardIterations++ < 100000) {
-    final start = edges.keys.first;
-    var current = start;
-    final points = <(int, int)>[];
-    var closed = false;
-    var steps = 0;
-    while (steps++ < vertexCount * 4) {
-      final outgoing = edges[current];
-      if (outgoing == null || outgoing.isEmpty) break;
-      final next = outgoing.removeLast();
-      if (outgoing.isEmpty) edges.remove(current);
-      final cx = current % (w + 1);
-      final cy = current ~/ (w + 1);
-      points.add((cx, cy));
-      if (next == start) {
-        closed = true;
-        break;
+      final idx = y * w + x;
+      final current = labels[idx];
+      if (current < 0 || current >= k) continue;
+      for (var c = 0; c < k; c++) {
+        counts[c] = 0;
       }
-      current = next;
+      for (var dy = -1; dy <= 1; dy++) {
+        final ny = y + dy;
+        if (ny < 0 || ny >= h) continue;
+        for (var dx = -1; dx <= 1; dx++) {
+          final nx = x + dx;
+          if (nx < 0 || nx >= w) continue;
+          final neighbor = labels[ny * w + nx];
+          if (neighbor >= 0 && neighbor < k) counts[neighbor]++;
+        }
+      }
+      var best = current;
+      var bestCount = counts[current];
+      for (var c = 0; c < k; c++) {
+        if (counts[c] > bestCount) {
+          bestCount = counts[c];
+          best = c;
+        }
+      }
+      out[idx] = best;
     }
-    if (closed && points.length >= 3) loops.add(points);
   }
-  return loops;
+  return out;
 }
 
 double _polygonArea(List<Point> pts) {
@@ -346,9 +414,7 @@ double _pointLineDistance(Point p, Point a, Point b) {
   final dx = b.x - a.x;
   final dy = b.y - a.y;
   if (dx == 0 && dy == 0) {
-    return math.sqrt(
-      math.pow(p.x - a.x, 2) + math.pow(p.y - a.y, 2),
-    );
+    return math.sqrt(math.pow(p.x - a.x, 2) + math.pow(p.y - a.y, 2));
   }
   final t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy);
   final px = a.x + t * dx;
@@ -382,7 +448,8 @@ List<Point> _simplifyClosed(List<Point> pts, double tolerance) {
   var far = 0;
   var best = -1.0;
   for (var i = 1; i < pts.length; i++) {
-    final d = math.pow(pts[i].x - pts.first.x, 2) +
+    final d =
+        math.pow(pts[i].x - pts.first.x, 2) +
         math.pow(pts[i].y - pts.first.y, 2);
     if (d > best) {
       best = d.toDouble();
@@ -401,13 +468,15 @@ List<Point> _simplifyClosed(List<Point> pts, double tolerance) {
   return result;
 }
 
-List<AnchorNode> _smoothClosedNodes(List<Point> pts) {
+List<AnchorNode> _smoothClosedNodes(List<Point> pts, {double detail = 0.65}) {
   final n = pts.length;
   if (n < 3) {
-    return pts
-        .map((p) => AnchorNode(id: uid('n'), x: p.x, y: p.y))
-        .toList();
+    return pts.map((p) => AnchorNode(id: uid('n'), x: p.x, y: p.y)).toList();
   }
+  // High detail preserves sharper corners; lower detail rounds more of them
+  // for gentler, lower-node curves. Pixel stair-step contours have already
+  // been removed by the blurred iso-contour extraction.
+  final cornerThreshold = 78.0 - detail.clamp(0.0, 1.0) * 24.0;
   final corner = List<bool>.filled(n, false);
   for (var i = 0; i < n; i++) {
     final prev = pts[(i - 1 + n) % n];
@@ -425,15 +494,13 @@ List<AnchorNode> _smoothClosedNodes(List<Point> pts) {
     }
     final cosA = ((ax * bx + ay * by) / (la * lb)).clamp(-1.0, 1.0);
     final deflection = math.acos(cosA) * 180 / math.pi;
-    if (deflection > 52) corner[i] = true;
+    if (deflection > cornerThreshold) corner[i] = true;
   }
   final nodes = <AnchorNode>[];
   for (var i = 0; i < n; i++) {
     final cur = pts[i];
     final prev = pts[(i - 1 + n) % n];
     final next = pts[(i + 1) % n];
-    final prevCorner = corner[(i - 1 + n) % n];
-    final nextCorner = corner[(i + 1) % n];
     if (corner[i]) {
       nodes.add(AnchorNode(id: uid('n'), x: cur.x, y: cur.y));
       continue;
@@ -453,21 +520,26 @@ List<AnchorNode> _smoothClosedNodes(List<Point> pts) {
     final nextDist = math.sqrt(
       math.pow(next.x - cur.x, 2) + math.pow(next.y - cur.y, 2),
     );
+    // Catmull-Rom style tangent handle length: proportional to the local
+    // tangent chord and clamped against uneven neighbor spacing so curves stay
+    // smooth without looping back on themselves.
     final baseLen = tLen / 6;
-    final inLen = prevCorner ? 0.0 : math.min(baseLen, prevDist / 3);
-    final outLen = nextCorner ? 0.0 : math.min(baseLen, nextDist / 3);
+    final inLen = math.min(baseLen, prevDist * 0.4);
+    final outLen = math.min(baseLen, nextDist * 0.4);
     final inHandle = inLen > 0.05 ? Point(-ux * inLen, -uy * inLen) : null;
     final outHandle = outLen > 0.05 ? Point(ux * outLen, uy * outLen) : null;
-    nodes.add(AnchorNode(
-      id: uid('n'),
-      x: cur.x,
-      y: cur.y,
-      inHandle: inHandle,
-      outHandle: outHandle,
-      mode: inHandle != null && outHandle != null
-          ? NodeHandleMode.symmetric
-          : NodeHandleMode.corner,
-    ));
+    nodes.add(
+      AnchorNode(
+        id: uid('n'),
+        x: cur.x,
+        y: cur.y,
+        inHandle: inHandle,
+        outHandle: outHandle,
+        mode: inHandle != null && outHandle != null
+            ? NodeHandleMode.symmetric
+            : NodeHandleMode.corner,
+      ),
+    );
   }
   return nodes;
 }
@@ -510,10 +582,12 @@ PathObject? traceAlphaMaskToPath({
   final worldLoops = <List<Point>>[];
   for (final loop in loops) {
     final mapped = loop
-        .map((p) => Point(
-              x + p.x / pixelWidth * width,
-              y + p.y / pixelHeight * height,
-            ))
+        .map(
+          (p) => Point(
+            x + p.x / pixelWidth * width,
+            y + p.y / pixelHeight * height,
+          ),
+        )
         .toList();
     if (_polygonArea(mapped).abs() < 0.02) continue;
     final simplified = _simplifyClosed(mapped, simplifyTol);
@@ -544,7 +618,102 @@ List<List<Point>> _traceAlphaLoops(
   int h,
   double level,
 ) {
-  double sample(int x, int y) => alpha[y * w + x] / 255.0;
+  final field = List<double>.filled(alpha.length, 0);
+  for (var i = 0; i < alpha.length; i++) {
+    field[i] = alpha[i] / 255.0;
+  }
+  return _traceFieldLoops(field, w, h, level);
+}
+
+/// Traces closed iso-contours of a normalized scalar field. The field is
+/// padded with replicated border values (so full-bleed shapes keep their edge)
+/// then a zero ring (so contours always close), and temporary overflow points
+/// are clamped back to the image bounds.
+List<List<Point>> _traceFieldLoopsClosed(
+  List<double> source,
+  int w,
+  int h,
+  double level,
+) {
+  const replicate = 2;
+  const border = 1;
+  const offset = replicate + border;
+  final pw = w + offset * 2;
+  final ph = h + offset * 2;
+  final padded = List<double>.filled(pw * ph, 0);
+  for (var py = 0; py < ph; py++) {
+    final yIn = py >= offset - replicate && py < offset + h + replicate;
+    if (!yIn) continue;
+    final sy = (py - offset).clamp(0, h - 1).toInt();
+    final row = py * pw;
+    for (var px = 0; px < pw; px++) {
+      final xIn = px >= offset - replicate && px < offset + w + replicate;
+      if (!xIn) continue;
+      final sx = (px - offset).clamp(0, w - 1).toInt();
+      padded[row + px] = source[sy * w + sx];
+    }
+  }
+  final loops = _traceFieldLoops(padded, pw, ph, level);
+  final result = <List<Point>>[];
+  for (final loop in loops) {
+    final cleaned = <Point>[];
+    for (final point in loop) {
+      final x = (point.x - offset).clamp(0.0, w.toDouble()).toDouble();
+      final y = (point.y - offset).clamp(0.0, h.toDouble()).toDouble();
+      if (cleaned.isNotEmpty) {
+        final last = cleaned.last;
+        if ((last.x - x).abs() < 1e-9 && (last.y - y).abs() < 1e-9) {
+          continue;
+        }
+      }
+      cleaned.add(Point(x, y));
+    }
+    if (cleaned.length > 1) {
+      final first = cleaned.first;
+      final last = cleaned.last;
+      if ((first.x - last.x).abs() < 1e-9 && (first.y - last.y).abs() < 1e-9) {
+        cleaned.removeLast();
+      }
+    }
+    if (cleaned.length >= 3) result.add(cleaned);
+  }
+  return result;
+}
+
+/// Three-by-three binomial blur (separable, edge-clamped). One pass is roughly
+/// sigma 1 px; repeating passes increases smoothing without costly kernels.
+List<double> _blurField(List<double> src, int w, int h) {
+  if (w < 1 || h < 1) return src;
+  final temp = List<double>.filled(w * h, 0);
+  for (var y = 0; y < h; y++) {
+    final row = y * w;
+    for (var x = 0; x < w; x++) {
+      final left = src[row + (x > 0 ? x - 1 : 0)];
+      final center = src[row + x];
+      final right = src[row + (x < w - 1 ? x + 1 : w - 1)];
+      temp[row + x] = (left + 2 * center + right) * 0.25;
+    }
+  }
+  final result = List<double>.filled(w * h, 0);
+  for (var y = 0; y < h; y++) {
+    final upRow = (y > 0 ? y - 1 : 0) * w;
+    final row = y * w;
+    final downRow = (y < h - 1 ? y + 1 : h - 1) * w;
+    for (var x = 0; x < w; x++) {
+      result[row + x] =
+          (temp[upRow + x] + 2 * temp[row + x] + temp[downRow + x]) * 0.25;
+    }
+  }
+  return result;
+}
+
+List<List<Point>> _traceFieldLoops(
+  List<double> field,
+  int w,
+  int h,
+  double level,
+) {
+  double sample(int x, int y) => field[y * w + x];
   final edgePoints = <int, Point>{};
   final adjacency = <int, List<int>>{};
 

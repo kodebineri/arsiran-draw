@@ -26,24 +26,24 @@ const List<(String key, String label, String hex)> _accentPresets = [
 ];
 
 IconData _lengthUnitIcon(LengthUnit? unit) => switch (unit) {
-      null => LucideIcons.circleHelp,
-      LengthUnit.px => LucideIcons.grid3x3,
-      LengthUnit.dp => LucideIcons.tablet,
-      LengthUnit.cm => LucideIcons.ruler,
-      LengthUnit.mm => LucideIcons.ratio,
-      LengthUnit.inch => LucideIcons.maximize,
-    };
+  null => LucideIcons.circleHelp,
+  LengthUnit.px => LucideIcons.grid3x3,
+  LengthUnit.dp => LucideIcons.tablet,
+  LengthUnit.cm => LucideIcons.ruler,
+  LengthUnit.mm => LucideIcons.ratio,
+  LengthUnit.inch => LucideIcons.maximize,
+};
 
 IconData _dpiIcon(int? dpi) =>
     dpi == null ? LucideIcons.circleHelp : LucideIcons.gauge;
 
 IconData _themeIcon(AppThemePreference mode) => switch (mode) {
-      AppThemePreference.system => LucideIcons.sunMoon,
-      AppThemePreference.dark => LucideIcons.moon,
-      AppThemePreference.light => LucideIcons.sun,
-      AppThemePreference.liquidDark => LucideIcons.glasses,
-      AppThemePreference.liquidLight => LucideIcons.glasses,
-    };
+  AppThemePreference.system => LucideIcons.sunMoon,
+  AppThemePreference.dark => LucideIcons.moon,
+  AppThemePreference.light => LucideIcons.sun,
+  AppThemePreference.liquidDark => LucideIcons.glasses,
+  AppThemePreference.liquidLight => LucideIcons.glasses,
+};
 
 IconData _toolbarItemIcon(String id) => switch (id) {
   'select' => LucideIcons.mousePointer2,
@@ -123,7 +123,7 @@ Future<void> showAboutArsiranDialog(BuildContext context) {
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    'Arsiran Draw is a tablet-first vector illustration studio for Android and iOS, built with Flutter.',
+                    'Draw with a stylus. Edit every curve. Export SVG, PDF & PNG offline. Made with ❤️ by Kodebineri Software',
                     style: TextStyle(
                       color: text,
                       fontSize: 12,
@@ -232,13 +232,17 @@ class SettingsPage extends StatelessWidget {
                           height: 42,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: ArsiranPalette.adapt(const Color(0x14FFFFFF)),
+                            color: ArsiranPalette.adapt(
+                              const Color(0x14FFFFFF),
+                            ),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Icon(
                             LucideIcons.arrowLeft,
                             size: 18,
-                            color: ArsiranPalette.adapt(const Color(0xFFCBD5E1)),
+                            color: ArsiranPalette.adapt(
+                              const Color(0xFFCBD5E1),
+                            ),
                           ),
                         ),
                       ),
@@ -357,17 +361,17 @@ class SettingsPage extends StatelessWidget {
                                 border: border,
                                 icon: LucideIcons.gem,
                                 title: 'Arsiran Pro',
-                                subtitle:
-                                    'Unlock Arsiran Pro with a one-time purchase. Purchases are handled by Google Play or the App Store and can be restored on any device signed in to the same store account.',
-                                child: _ProSettingsPanel(controller: controller),
+                                subtitle: 'Unlock Arsiran Pro with a one-time purchase. Purchases are handled by Google Play or the App Store and can be restored on any device signed in to the same store account.',
+                                child: _ProSettingsPanel(
+                                  controller: controller,
+                                ),
                               ),
                             _SettingsSection(
                               panel: panel,
                               border: border,
                               icon: LucideIcons.grid3x3,
                               title: 'Grid Size',
-                              subtitle:
-                                  'Spacing in pixels for the canvas grid and grid snapping. Changes apply immediately to the editor.',
+                              subtitle: 'Spacing in pixels for the canvas grid and grid snapping. Changes apply immediately to the editor.',
                               child: _GridSizeSetting(
                                 controller: controller,
                                 value: settings.gridSize,
@@ -502,9 +506,9 @@ class SettingsPage extends StatelessWidget {
                                               : _toolbarItemIcon(id),
                                           iconBuilder: id == 'spiral'
                                               ? (color) => SpiralIcon(
-                                                    size: 12,
-                                                    color: color,
-                                                  )
+                                                  size: 12,
+                                                  color: color,
+                                                )
                                               : null,
                                           label: toolbarItemLabel(id),
                                           selected: settings
@@ -527,8 +531,7 @@ class SettingsPage extends StatelessWidget {
                               border: border,
                               icon: LucideIcons.refreshCcw,
                               title: 'Reset Settings',
-                              subtitle:
-                                  'Restore every app setting to its default value: appearance, effects, toolbar, grid size, units, and resolution defaults.',
+                              subtitle: 'Restore every app setting to its default value: appearance, effects, toolbar, grid size, units, and resolution defaults.',
                               child: Wrap(
                                 spacing: 8,
                                 runSpacing: 8,
@@ -574,7 +577,8 @@ class SettingsPage extends StatelessWidget {
                                     icon: LucideIcons.info,
                                     title: 'About Arsiran Draw',
                                     subtitle: 'Version 1.0.0, licenses, and third-party notices',
-                                    onTap: () => showAboutArsiranDialog(context),
+                                    onTap: () =>
+                                        showAboutArsiranDialog(context),
                                   ),
                                 ],
                               ),
@@ -726,9 +730,7 @@ class _ProSettingsPanel extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      unlocked
-                          ? 'Arsiran Pro Owned'
-                          : 'Arsiran Pro Locked',
+                      unlocked ? 'Arsiran Pro Owned' : 'Arsiran Pro Locked',
                       key: const ValueKey('settings-brush-bundle-status'),
                       style: TextStyle(
                         color: text,
@@ -1061,10 +1063,7 @@ class _AccentSwatchButton extends StatelessWidget {
 }
 
 class _GridSizeSetting extends StatefulWidget {
-  const _GridSizeSetting({
-    required this.controller,
-    required this.value,
-  });
+  const _GridSizeSetting({required this.controller, required this.value});
 
   final StudioController controller;
   final double value;
@@ -1149,8 +1148,9 @@ class _GridSizeSettingState extends State<_GridSizeSetting> {
                 key: const ValueKey('settings-grid-size-field'),
                 controller: _textController,
                 focusNode: _focusNode,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 textInputAction: TextInputAction.done,
                 style: TextStyle(
                   fontSize: 12.5,
@@ -1232,8 +1232,9 @@ class _SettingsToolbarCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = ArsiranPalette.accent;
-    final iconColor =
-        selected ? ArsiranPalette.onAccent : ArsiranPalette.mutedText;
+    final iconColor = selected
+        ? ArsiranPalette.onAccent
+        : ArsiranPalette.mutedText;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),

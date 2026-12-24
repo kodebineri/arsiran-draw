@@ -1708,6 +1708,170 @@ binary-private-data''';
     expect(bounds.height, closeTo(120, 12));
   });
 
+  test('image tracer produces smooth handled curves for a curved silhouette', () {
+    final source = img.Image(width: 64, height: 64);
+    img.fill(source, color: img.ColorRgb8(255, 255, 255));
+    for (var y = 0; y < 64; y++) {
+      for (var x = 0; x < 64; x++) {
+        final dx = (x + 0.5 - 32) / 25;
+        final dy = (y + 0.5 - 32) / 18;
+        if (dx * dx + dy * dy <= 1) {
+          source.setPixelRgb(x, y, 20, 40, 60);
+        }
+      }
+    }
+    final paths = traceImageToPaths(
+      source,
+      layerId: 'layer',
+      name: 'Ellipse Trace',
+      baseStyle: const ObjectStyle(fillColor: '#4F7DF3'),
+      x: 0,
+      y: 0,
+      width: 640,
+      height: 640,
+      settings: const TraceSettings(colors: 1, threshold: 0.35, detail: 0.65),
+      useAverageColor: true,
+    );
+    expect(paths, isNotEmpty);
+    final path = paths.first;
+    final nodes = <AnchorNode>[
+      ...path.nodes,
+      for (final sub in path.subpaths) ...sub.nodes,
+    ];
+    final smooth = nodes
+        .where((n) => n.inHandle != null && n.outHandle != null)
+        .length;
+    final corners = nodes
+        .where((n) => n.mode == NodeHandleMode.corner)
+        .length;
+    expect(nodes.length, greaterThanOrEqualTo(8));
+    expect(smooth, greaterThanOrEqualTo((nodes.length * 0.85).floor()));
+    expect(corners, lessThanOrEqualTo(1));
+    final bounds = getObjectBounds(path);
+    expect(bounds.x, closeTo(70, 12));
+    expect(bounds.y, closeTo(140, 12));
+    expect(bounds.width, closeTo(500, 15));
+    expect(bounds.height, closeTo(360, 15));
+  });
+
+  test('image tracer detail controls node density while keeping curves smooth',
+      () {
+    final source = img.Image(width: 64, height: 64);
+    img.fill(source, color: img.ColorRgb8(255, 255, 255));
+    for (var y = 0; y < 64; y++) {
+      for (var x = 0; x < 64; x++) {
+        final dx = (x + 0.5 - 32) / 25;
+        final dy = (y + 0.5 - 32) / 18;
+        if (dx * dx + dy * dy <= 1) {
+          source.setPixelRgb(x, y, 20, 40, 60);
+        }
+      }
+    }
+
+    List<AnchorNode> nodesFor(double detail) {
+      final paths = traceImageToPaths(
+        source,
+        layerId: 'layer',
+        name: 'Ellipse Trace',
+        baseStyle: const ObjectStyle(fillColor: '#4F7DF3'),
+        x: 0,
+        y: 0,
+        width: 640,
+        height: 640,
+        settings: TraceSettings(
+          colors: 1,
+          threshold: 0.35,
+          detail: detail,
+        ),
+      );
+      final path = paths.first;
+      return [
+        ...path.nodes,
+        for (final sub in path.subpaths) ...sub.nodes,
+      ];
+    }
+
+    final low = nodesFor(0.15);
+    final high = nodesFor(0.95);
+    expect(low.length, lessThan(high.length));
+    expect(low.where((n) => n.mode == NodeHandleMode.corner).length,
+        lessThanOrEqualTo(1));
+    final smoothHigh = high
+        .where((n) => n.inHandle != null && n.outHandle != null)
+        .length;
+    expect(smoothHigh, greaterThanOrEqualTo((high.length * 0.8).floor()));
+  });
+
+  test('multi-color preview trace matches full-resolution canvas trace', () {
+    final source = img.Image(width: 600, height: 300);
+    img.fill(source, color: img.ColorRgb8(255, 255, 255));
+    for (var y = 0; y < 300; y++) {
+      for (var x = 0; x < 600; x++) {
+        final dx = (x - 300) / 200;
+        final dy = (y - 170) / 90;
+        final body = dx * dx + dy * dy <= 1;
+        final horn =
+            x > 360 && x < 520 && (y - 120).abs() < (520 - x) * 0.18;
+        if (body) source.setPixelRgb(x, y, 60, 110, 70);
+        if (horn) source.setPixelRgb(x, y, 180, 165, 120);
+      }
+    }
+    const settings = TraceSettings(colors: 4, threshold: 0.35, detail: 0.65);
+    final prepared = img.copyResize(
+      source,
+      width: 384,
+      height: 192,
+      interpolation: img.Interpolation.average,
+    );
+    final previewPaths = traceImageToPaths(
+      prepared,
+      layerId: 'layer',
+      name: 'Dino',
+      baseStyle: const ObjectStyle(fillColor: '#4F7DF3'),
+      x: 0,
+      y: 0,
+      width: 384,
+      height: 192,
+      settings: settings,
+      useAverageColor: true,
+    );
+    final finalPaths = traceImageToPaths(
+      source,
+      layerId: 'layer',
+      name: 'Dino',
+      baseStyle: const ObjectStyle(fillColor: '#4F7DF3'),
+      x: 0,
+      y: 0,
+      width: 960,
+      height: 480,
+      settings: settings,
+      useAverageColor: true,
+    );
+    expect(previewPaths.length, greaterThan(1));
+    expect(previewPaths.any((p) => p.name.endsWith('Base')), isTrue);
+    expect(finalPaths.length, previewPaths.length);
+    for (var i = 0; i < previewPaths.length; i++) {
+      final previewBounds = getObjectBounds(previewPaths[i]);
+      final finalBounds = getObjectBounds(finalPaths[i]);
+      expect(
+        finalBounds.x / 960,
+        closeTo(previewBounds.x / 384, 0.02),
+      );
+      expect(
+        finalBounds.y / 480,
+        closeTo(previewBounds.y / 192, 0.02),
+      );
+      expect(
+        finalBounds.width / 960,
+        closeTo(previewBounds.width / 384, 0.02),
+      );
+      expect(
+        finalBounds.height / 480,
+        closeTo(previewBounds.height / 192, 0.02),
+      );
+    }
+  });
+
   testWidgets('controller traces embedded image into vector paths',
       (tester) async {
     final controller = StudioController(store: _MemoryProjectStore());

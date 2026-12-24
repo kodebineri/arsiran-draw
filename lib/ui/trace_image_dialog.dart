@@ -44,7 +44,9 @@ img.Image? _preparePreviewImage(Uint8List bytes) {
     if (decoded == null || decoded.width < 1 || decoded.height < 1) {
       return null;
     }
-    const maxPreviewSide = 256;
+    // Match the tracer's fixed working resolution so the live preview and the
+    // final canvas trace use identical geometry.
+    const maxPreviewSide = 384;
     final maxSide = math.max(decoded.width, decoded.height);
     if (maxSide <= maxPreviewSide) return decoded;
     final scale = maxPreviewSide / maxSide;
@@ -549,7 +551,7 @@ class _TraceImageDialogState extends State<_TraceImageDialog> {
                       ),
                       _slider(
                         key: const ValueKey('trace-detail'),
-                        label: 'Detail & Simplification',
+                        label: 'Detail & Smoothing',
                         valueLabel: '${(_detail * 100).round()}%',
                         value: _detail,
                         min: 0,
@@ -560,7 +562,7 @@ class _TraceImageDialogState extends State<_TraceImageDialog> {
                       ),
                       SizedBox(height: 4),
                       Text(
-                        'Higher detail keeps more edge points. The original image is replaced by the traced paths and can be restored with Undo.',
+                        'Lower detail smooths edges into fewer curve points. Higher detail follows the original image more closely and keeps small features. The original image is replaced by the traced paths and can be restored with Undo.',
                         style: TextStyle(
                           fontSize: 10.5,
                           height: 1.4,
