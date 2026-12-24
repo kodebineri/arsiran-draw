@@ -640,14 +640,16 @@ void main() {
     final controller = StudioController(store: _MemoryProjectStore());
     addTearDown(controller.dispose);
     await controller.init();
-    await controller.createCustomProject(
-      name: 'Huge CM Canvas',
-      width: pxFromUnit(300, LengthUnit.cm, dpi: 300),
-      height: pxFromUnit(100, LengthUnit.cm, dpi: 300),
-      backgroundColor: '#FFFFFF',
-      transparentBackground: false,
-      unit: LengthUnit.cm,
-      dpi: 300,
+    await controller.openDocument(
+      createBlankDocument(
+        pxFromUnit(300, LengthUnit.cm, dpi: 300),
+        pxFromUnit(100, LengthUnit.cm, dpi: 300),
+      ).copyWith(
+        artboard: createBlankDocument(
+          pxFromUnit(300, LengthUnit.cm, dpi: 300),
+          pxFromUnit(100, LengthUnit.cm, dpi: 300),
+        ).artboard.copyWith(unit: LengthUnit.cm, dpi: 300),
+      ),
     );
     final fitZoom = controller.viewport.zoom;
     expect(fitZoom, lessThan(0.1));

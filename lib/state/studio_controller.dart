@@ -14,6 +14,7 @@ import '../core/file_service.dart';
 import '../core/font_manager.dart';
 import '../core/free_assets.dart';
 import '../core/geometry.dart';
+import '../core/free_limits.dart';
 import '../core/group_mask.dart';
 import '../core/ids.dart';
 import '../core/import_types.dart';
@@ -87,6 +88,7 @@ class StudioController extends ChangeNotifier {
         _settingsStore = settingsStore ?? SettingsStore(),
         _billing = billingService ?? createDefaultBillingService() {
     _billing.addListener(_handleBillingChanged);
+    _syncFontEntitlement();
   }
 
   final ProjectStore _store;
@@ -459,11 +461,13 @@ class StudioController extends ChangeNotifier {
     initialized = true;
     notifyListeners();
     await _billing.initialize();
+    _syncFontEntitlement();
     if (!_disposed) notifyListeners();
   }
 
   void _handleBillingChanged() {
     if (_disposed) return;
+    _syncFontEntitlement();
     notifyListeners();
   }
 
@@ -471,6 +475,41 @@ class StudioController extends ChangeNotifier {
   bool get billingBusy => _billing.isBusy;
   bool get brushBundleUnlocked => _billing.brushBundleUnlocked;
   BrushBundleOffer? get brushBundleOffer => _billing.offer;
+
+  /// Whether the active store entitlement removes all free-tier caps.
+  bool get isProUnlocked => brushBundleUnlocked;
+
+  /// Maximum canvas side in pixels for the active tier.
+  double get maxCanvasPixels =>
+      brushBundleUnlocked ? maxArtboardPixels : kFreeMaxCanvasPixels;
+
+  /// Maximum export DPI for the active tier.
+  double get maxExportDpi =>
+      brushBundleUnlocked ? kMaxExportDpi : kFreeMaxExportDpi;
+
+  /// Maximum number of custom palettes in a document, or null for unlimited.
+  int? get customPaletteLimit =>
+      brushBundleUnlocked ? null : kFreeMaxPalettes;
+
+  /// Maximum number of pages in a document, or null for unlimited.
+  int? get pageLimit => brushBundleUnlocked ? null : kFreeMaxPages;
+
+  /// Maximum number of imported custom fonts, or null for unlimited.
+  int? get customFontLimit =>
+      brushBundleUnlocked ? null : kFreeMaxCustomFonts;
+
+  bool get canAddPage =>
+      brushBundleUnlocked || doc.pages.length < kFreeMaxPages;
+
+  bool get canAddPalette =>
+      brushBundleUnlocked || doc.palettes.length < kFreeMaxPalettes;
+
+  void _syncFontEntitlement() {
+    FontManager.instance.setProUnlocked(
+      brushBundleUnlocked,
+      owner: this,
+    );
+  }
 
   /// Registers the branded Pro sheet presenter (owned by the app shell).
   void setProUpgradePresenter(ProUpgradePresenter? presenter) {
@@ -514,6 +553,13 @@ class StudioController extends ChangeNotifier {
     }
     await presentBrushBundlePaywall();
     return brushBundleUnlocked;
+  }
+
+  /// Shared gate for free-tier caps. Returns true when the action may proceed.
+  Future<bool> ensureProFeatureUnlocked(String reason) async {
+    if (brushBundleUnlocked) return true;
+    final unlocked = await ensureBrushBundleUnlocked(reason: reason);
+    return unlocked && !_disposed;
   }
 
   Future<BillingActionResult> _runBillingAction(
@@ -582,12 +628,22 @@ class StudioController extends ChangeNotifier {
         ),
       );
 
-  Future<void> setDefaultDpi(int? dpi) => updateSettings(
-        settings.copyWith(
-          defaultDpi: dpi,
-          clearDefaultDpi: dpi == null,
-        ),
-      );
+  Future<void> setDefaultDpi(int? dpi) async {
+    if (dpi != null &&
+        dpi > kFreeMaxExportDpi &&
+        !await ensureProFeatureUnlocked(
+          'Free resolution is limited to ${kFreeMaxExportDpi.round()} DPI. '
+          'Unlock higher resolution with Arsiran Pro.',
+        )) {
+      return;
+    }
+    await updateSettings(
+      settings.copyWith(
+        defaultDpi: dpi,
+        clearDefaultDpi: dpi == null,
+      ),
+    );
+  }
 
   Future<void> setThemePreference(AppThemePreference theme) =>
       updateSettings(settings.copyWith(theme: theme));
@@ -998,6 +1054,13 @@ class StudioController extends ChangeNotifier {
       );
       return;
     }
+    if ((width > kFreeMaxCanvasPixels || height > kFreeMaxCanvasPixels) &&
+        !await ensureProFeatureUnlocked(
+          'Free canvases are limited to ${kFreeMaxCanvasPixels.round()} px per '
+          'side. Unlock larger canvas sizes with Arsiran Pro.',
+        )) {
+      return;
+    }
     final base = createBlankDocument(width, height);
     final fresh = base.copyWith(
       name: name.trim().isEmpty ? 'Untitled Artwork' : name.trim(),
@@ -1024,16 +1087,29 @@ class StudioController extends ChangeNotifier {
     historyFuture = [];
   }
 
-  void createPage({
+  Future<bool> createPage({
     required String name,
     required double width,
     required double height,
-  }) {
+  }) async {
     final synced = doc.syncActivePage();
-    final safeWidth =
-        width.clamp(minArtboardPixels, maxArtboardPixels).toDouble();
-    final safeHeight =
-        height.clamp(minArtboardPixels, maxArtboardPixels).toDouble();
+    if (synced.pages.length >= kFreeMaxPages &&
+        !await ensureProFeatureUnlocked(
+          'Free projects support up to $kFreeMaxPages pages. Unlock unlimited '
+          'pages with Arsiran Pro.',
+        )) {
+      return false;
+    }
+    if ((width > kFreeMaxCanvasPixels || height > kFreeMaxCanvasPixels) &&
+        !await ensureProFeatureUnlocked(
+          'Free canvases are limited to ${kFreeMaxCanvasPixels.round()} px per '
+          'side. Unlock larger canvas sizes with Arsiran Pro.',
+        )) {
+      return false;
+    }
+    final maxSide = maxCanvasPixels;
+    final safeWidth = width.clamp(minArtboardPixels, maxSide).toDouble();
+    final safeHeight = height.clamp(minArtboardPixels, maxSide).toDouble();
     final layerId = uid('layer');
     final trimmed = name.trim();
     final page = DocumentPage(
@@ -1064,6 +1140,7 @@ class StudioController extends ChangeNotifier {
     );
     fitToScreen(doc);
     showToast('${page.name} created');
+    return true;
   }
 
   void selectPage(int index) {
@@ -1710,18 +1787,28 @@ class StudioController extends ChangeNotifier {
       );
       if (!unlocked) return;
     }
+    final exportDpi = _effectiveExportDpi(dpi);
     final label = _effectiveExportLabel(format, options);
     try {
       final saved = await _files.saveDocument(
         doc,
         format,
-        exportDpi: dpi,
+        exportDpi: exportDpi,
         options: options,
       );
       if (saved) showToast('Saved $label to device');
     } catch (_) {
       showToast('Could not export $label');
     }
+  }
+
+  /// Caps free exports at [kFreeMaxExportDpi]; Pro keeps the requested DPI.
+  double? _effectiveExportDpi(double? dpi) {
+    if (brushBundleUnlocked) return dpi;
+    final requested = dpi ?? doc.artboard.dpi;
+    final safe = sanitizeDpi(requested);
+    if (safe <= kFreeMaxExportDpi) return safe;
+    return kFreeMaxExportDpi;
   }
 
   Future<void> shareArtwork(
@@ -1735,12 +1822,13 @@ class StudioController extends ChangeNotifier {
       );
       if (!unlocked) return;
     }
+    final exportDpi = _effectiveExportDpi(dpi);
     final label = _effectiveExportLabel(format, options);
     try {
       await _files.shareDocument(
         doc,
         format,
-        exportDpi: dpi,
+        exportDpi: exportDpi,
         options: options,
       );
     } catch (_) {
@@ -1961,9 +2049,17 @@ class StudioController extends ChangeNotifier {
     ));
   }
 
-  void addPalette(ColorPalette palette) {
+  Future<bool> addPalette(ColorPalette palette) async {
+    if (doc.palettes.length >= kFreeMaxPalettes &&
+        !await ensureProFeatureUnlocked(
+          'Free projects include up to $kFreeMaxPalettes custom palettes. '
+          'Unlock unlimited palettes with Arsiran Pro.',
+        )) {
+      return false;
+    }
     commitDoc(doc.copyWith(palettes: [...doc.palettes, palette]));
     showToast('Palette created');
+    return true;
   }
 
   void updatePalette(ColorPalette palette) {
@@ -3625,6 +3721,7 @@ class StudioController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    FontManager.instance.clearProUnlocked(this);
     _toastTimer?.cancel();
     _autosaveTimer?.cancel();
     _billing.removeListener(_handleBillingChanged);

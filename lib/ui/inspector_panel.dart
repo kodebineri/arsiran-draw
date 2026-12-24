@@ -3068,6 +3068,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               ),
               SizedBox(height: 6),
               _FontFamilyPickerButton(
+                controller: c,
                 currentFamily: obj.fontFamily,
                 onSelected: (family) =>
                     update((b) => b.copyWith(fontFamily: family)),
@@ -3323,6 +3324,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               ),
               SizedBox(height: 6),
               _FontFamilyPickerButton(
+                controller: c,
                 currentFamily: obj.fontFamily,
                 onSelected: (family) {
                   final current = c.doc.objects
@@ -5362,58 +5364,61 @@ class _ProBrushPresetCard extends StatelessWidget {
     return Tooltip(
       message: preset.description,
       waitDuration: const Duration(milliseconds: 500),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(6, 5, 6, 6),
-          decoration: BoxDecoration(
-            color: selected
-                ? ArsiranPalette.adapt(Color(0x334F7DF3))
-                : ArsiranPalette.adapt(Color(0x0DFFFFFF)),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
+      child: Opacity(
+        opacity: locked ? 0.55 : 1,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(6, 5, 6, 6),
+            decoration: BoxDecoration(
               color: selected
-                  ? _accentSoft
-                  : ArsiranPalette.adapt(Color(0x14FFFFFF)),
-            ),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(
-                height: 34,
-                child: ProBrushPreview(
-                  preset: preset,
-                  color: previewColor,
-                  baseStrokeWidth: 4.1,
-                ),
+                  ? ArsiranPalette.adapt(Color(0x334F7DF3))
+                  : ArsiranPalette.adapt(Color(0x0DFFFFFF)),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: selected
+                    ? _accentSoft
+                    : ArsiranPalette.adapt(Color(0x14FFFFFF)),
               ),
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      preset.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight:
-                            selected ? FontWeight.w600 : FontWeight.w500,
-                        color: selected ? ArsiranPalette.white : _slate300,
-                        fontFamily: 'Plus Jakarta Sans',
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  height: 34,
+                  child: ProBrushPreview(
+                    preset: preset,
+                    color: previewColor,
+                    baseStrokeWidth: 4.1,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        preset.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight:
+                              selected ? FontWeight.w600 : FontWeight.w500,
+                          color: selected ? ArsiranPalette.white : _slate300,
+                          fontFamily: 'Plus Jakarta Sans',
+                        ),
                       ),
                     ),
-                  ),
-                  if (locked) ...[
-                    const SizedBox(width: 3),
-                    Icon(LucideIcons.lock, size: 10, color: _slate400),
+                    if (locked) ...[
+                      const SizedBox(width: 3),
+                      Icon(LucideIcons.crown, size: 10, color: _slate400),
+                    ],
                   ],
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -5604,10 +5609,12 @@ class _ArrangeButton extends StatelessWidget {
 
 class _FontFamilyPickerButton extends StatelessWidget {
   const _FontFamilyPickerButton({
+    required this.controller,
     required this.currentFamily,
     required this.onSelected,
   });
 
+  final StudioController controller;
   final String currentFamily;
   final ValueChanged<String> onSelected;
 
@@ -5622,6 +5629,7 @@ class _FontFamilyPickerButton extends StatelessWidget {
         final chosen = await showFontCatalogDialog(
           context,
           currentFamily: currentFamily,
+          controller: controller,
         );
         if (chosen != null && context.mounted) onSelected(chosen);
       },

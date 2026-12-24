@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app_palette.dart';
 
 import '../core/boolean_ops.dart';
+import '../core/free_limits.dart';
 import '../core/brush_engine.dart' show brushTypeLabel;
 import '../core/group_mask.dart';
 import '../core/renderer.dart' show parseColor, resolvedGradient;
@@ -687,6 +688,28 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
       if (!mounted) return;
       return;
     }
+    final controller = widget.controller;
+    final currentDpi = sanitizeDpi(doc.artboard.dpi);
+    if ((dpi - currentDpi).abs() > 0.01 &&
+        dpi > kFreeMaxExportDpi &&
+        !controller.isProUnlocked) {
+      final unlocked = await controller.ensureProFeatureUnlocked(
+        'Free resolution is limited to ${kFreeMaxExportDpi.round()} DPI. '
+        'Unlock higher resolution with Arsiran Pro.',
+      );
+      if (!unlocked || !mounted) return;
+    }
+    final widthLimit = math.max(kFreeMaxCanvasPixels, doc.artboard.width);
+    final heightLimit = math.max(kFreeMaxCanvasPixels, doc.artboard.height);
+    if ((widthPxRaw > widthLimit + 0.5 ||
+            heightPxRaw > heightLimit + 0.5) &&
+        !controller.isProUnlocked) {
+      final unlocked = await controller.ensureProFeatureUnlocked(
+        'Free canvases are limited to ${kFreeMaxCanvasPixels.round()} px per '
+        'side. Unlock larger canvas sizes with Arsiran Pro.',
+      );
+      if (!unlocked || !mounted) return;
+    }
     final widthPx = widthPxRaw.roundToDouble();
     final heightPx = heightPxRaw.roundToDouble();
     final bg = _bgController.text.trim();
@@ -822,15 +845,64 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
                 ),
               ),
               SizedBox(height: 4),
-              Text(
-                'Max per side: ${formatArtboardLimitValue(maxArtboardPixels, _unit, dpi: dpi)} (${maxArtboardPixels.round()} px)',
-                key: ValueKey('document-max-size-hint'),
-                style: TextStyle(
-                  fontSize: 10.5,
-                  color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
-                  fontFamily: 'Plus Jakarta Sans',
+              if (widget.controller.isProUnlocked)
+                Text(
+                  'Max per side: ${formatArtboardLimitValue(maxArtboardPixels, _unit, dpi: dpi)} (${maxArtboardPixels.round()} px)',
+                  key: ValueKey('document-max-size-hint'),
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                )
+              else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      LucideIcons.crown,
+                      size: 12,
+                      color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
+                    ),
+                    SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        'Free max per side: ${formatArtboardLimitValue(kFreeMaxCanvasPixels, _unit, dpi: dpi)} (${kFreeMaxCanvasPixels.round()} px) · Upgrade to Pro for larger canvases',
+                        key: ValueKey('document-max-size-hint'),
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
+                          fontFamily: 'Plus Jakarta Sans',
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
+              if (!widget.controller.isProUnlocked) ...[
+                SizedBox(height: 3),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      LucideIcons.crown,
+                      size: 12,
+                      color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
+                    ),
+                    SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        'Free exports up to ${kFreeMaxExportDpi.round()} DPI · Upgrade to Pro for higher DPI',
+                        key: ValueKey('document-dpi-limit-hint'),
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
+                          fontFamily: 'Plus Jakarta Sans',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               SizedBox(height: 14),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

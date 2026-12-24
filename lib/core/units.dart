@@ -19,6 +19,8 @@ String formatArtboardLimitValue(
 String artboardSizeLimitSummary({
   LengthUnit unit = LengthUnit.px,
   double dpi = defaultDpi,
+  double maxPixels = maxArtboardPixels,
+  String? freeLimitNote,
 }) {
   final safeDpi = sanitizeDpi(dpi);
   final minValue = formatArtboardLimitValue(
@@ -27,12 +29,15 @@ String artboardSizeLimitSummary({
     dpi: safeDpi,
   );
   final maxValue = formatArtboardLimitValue(
-    maxArtboardPixels,
+    maxPixels,
     unit,
     dpi: safeDpi,
   );
-  return 'Supported canvas size: ${minArtboardPixels.round()}–${maxArtboardPixels.round()} px per side. '
-      'At ${safeDpi.round()} DPI that is $minValue to $maxValue per side.';
+  final note = freeLimitNote == null || freeLimitNote.trim().isEmpty
+      ? ''
+      : ' ${freeLimitNote.trim()}';
+  return 'Supported canvas size: ${minArtboardPixels.round()}–${maxPixels.round()} px per side. '
+      'At ${safeDpi.round()} DPI that is $minValue to $maxValue per side.$note';
 }
 
 extension LengthUnitInfo on LengthUnit {

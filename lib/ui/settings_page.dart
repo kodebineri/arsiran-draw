@@ -1,6 +1,7 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/free_limits.dart';
 import '../core/renderer.dart' show parseColor;
 import '../core/settings_store.dart';
 import '../core/toolbar_items.dart';
@@ -332,26 +333,92 @@ class SettingsPage extends StatelessWidget {
                               icon: LucideIcons.image,
                               title: 'Default Resolution',
                               subtitle: 'Starting DPI for new custom canvases. Choose "Ask every time" to keep the current form default.',
-                              child: Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  _SettingsToolbarCard(
-                                    key: const ValueKey('settings-dpi-ask'),
-                                    icon: _dpiIcon(null),
-                                    label: 'Ask every time',
-                                    selected: settings.defaultDpi == null,
-                                    onTap: () => controller.setDefaultDpi(null),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      _SettingsToolbarCard(
+                                        key: const ValueKey('settings-dpi-ask'),
+                                        icon: _dpiIcon(null),
+                                        label: 'Ask every time',
+                                        selected: settings.defaultDpi == null,
+                                        onTap: () =>
+                                            controller.setDefaultDpi(null),
+                                      ),
+                                      for (final dpi in supportedSettingDpis)
+                                        Builder(
+                                          builder: (context) {
+                                            final locked =
+                                                dpi > kFreeMaxExportDpi &&
+                                                    !controller.isProUnlocked;
+                                            return _SettingsToolbarCard(
+                                              key: ValueKey(
+                                                'settings-dpi-$dpi',
+                                              ),
+                                              icon: _dpiIcon(dpi),
+                                              label: '$dpi DPI',
+                                              selected:
+                                                  settings.defaultDpi == dpi,
+                                              locked: locked,
+                                              onTap: () async {
+                                                if (locked) {
+                                                  final unlocked =
+                                                      await controller
+                                                          .ensureProFeatureUnlocked(
+                                                            'Free resolution '
+                                                            'is limited to '
+                                                            '${kFreeMaxExportDpi.round()} DPI. '
+                                                            'Unlock higher '
+                                                            'resolution with '
+                                                            'Arsiran Pro.',
+                                                          );
+                                                  if (!unlocked) return;
+                                                }
+                                                await controller.setDefaultDpi(
+                                                  dpi,
+                                                );
+                                              },
+                                            );
+                                          },
+                                        ),
+                                    ],
                                   ),
-                                  for (final dpi in supportedSettingDpis)
-                                    _SettingsToolbarCard(
-                                      key: ValueKey('settings-dpi-$dpi'),
-                                      icon: _dpiIcon(dpi),
-                                      label: '$dpi DPI',
-                                      selected: settings.defaultDpi == dpi,
-                                      onTap: () =>
-                                          controller.setDefaultDpi(dpi),
+                                  if (!controller.isProUnlocked) ...[
+                                    const SizedBox(height: 8),
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Icon(
+                                          LucideIcons.crown,
+                                          size: 12,
+                                          color: ArsiranPalette.accentSoft,
+                                        ),
+                                        const SizedBox(width: 5),
+                                        Expanded(
+                                          child: Text(
+                                            'Free: up to '
+                                            '${kFreeMaxExportDpi.round()} DPI '
+                                            '· Upgrade to Arsiran Pro for '
+                                            '300-1200 DPI',
+                                            key: const ValueKey(
+                                              'settings-dpi-limit-hint',
+                                            ),
+                                            style: TextStyle(
+                                              color:
+                                                  ArsiranPalette.accentSoft,
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w600,
+                                              fontFamily: 'Plus Jakarta Sans',
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
+                                  ],
                                 ],
                               ),
                             ),
@@ -359,7 +426,7 @@ class SettingsPage extends StatelessWidget {
                               _SettingsSection(
                                 panel: panel,
                                 border: border,
-                                icon: LucideIcons.gem,
+                                icon: LucideIcons.crown,
                                 title: 'Arsiran Pro',
                                 subtitle: 'Unlock Arsiran Pro with a one-time purchase. Purchases are handled by Google Play or the App Store and can be restored on any device signed in to the same store account.',
                                 child: _ProSettingsPanel(
@@ -719,7 +786,7 @@ class _ProSettingsPanel extends StatelessWidget {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(
-                  unlocked ? LucideIcons.badgeCheck : LucideIcons.lock,
+                  unlocked ? LucideIcons.badgeCheck : LucideIcons.crown,
                   size: 18,
                   color: unlocked ? accentSoft : muted,
                 ),
@@ -1221,6 +1288,7 @@ class _SettingsToolbarCard extends StatelessWidget {
     required this.onTap,
     this.icon,
     this.iconBuilder,
+    this.locked = false,
   });
 
   final IconData? icon;
@@ -1228,6 +1296,7 @@ class _SettingsToolbarCard extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final bool locked;
 
   @override
   Widget build(BuildContext context) {
@@ -1235,64 +1304,75 @@ class _SettingsToolbarCard extends StatelessWidget {
     final iconColor = selected
         ? ArsiranPalette.onAccent
         : ArsiranPalette.mutedText;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        height: 42,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          color: selected
-              ? accent.withValues(alpha: 0.16)
-              : ArsiranPalette.adapt(const Color(0x14FFFFFF)),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: selected ? accent : ArsiranPalette.border,
-            width: selected ? 1.5 : 1,
+    return Opacity(
+      opacity: locked ? 0.55 : 1,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          height: 42,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: selected
+                ? accent.withValues(alpha: 0.16)
+                : ArsiranPalette.adapt(const Color(0x14FFFFFF)),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: selected ? accent : ArsiranPalette.border,
+              width: selected ? 1.5 : 1,
+            ),
           ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 22,
-              height: 22,
-              decoration: BoxDecoration(
-                color: selected
-                    ? accent
-                    : ArsiranPalette.adapt(const Color(0x1FFFFFFF)),
-                shape: BoxShape.circle,
-                border: Border.all(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
                   color: selected
                       ? accent
-                      : ArsiranPalette.adapt(const Color(0x33FFFFFF)),
+                      : ArsiranPalette.adapt(const Color(0x1FFFFFFF)),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: selected
+                        ? accent
+                        : ArsiranPalette.adapt(const Color(0x33FFFFFF)),
+                  ),
+                ),
+                child: iconBuilder != null
+                    ? iconBuilder!(iconColor)
+                    : Icon(
+                        icon ?? LucideIcons.settings,
+                        size: 12,
+                        color: iconColor,
+                      ),
+              ),
+              const SizedBox(width: 7),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: selected
+                      ? ArsiranPalette.primaryText
+                      : ArsiranPalette.secondaryText,
+                  fontFamily: 'Plus Jakarta Sans',
                 ),
               ),
-              child: iconBuilder != null
-                  ? iconBuilder!(iconColor)
-                  : Icon(
-                      icon ?? LucideIcons.settings,
-                      size: 12,
-                      color: iconColor,
-                    ),
-            ),
-            const SizedBox(width: 7),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: selected
-                    ? ArsiranPalette.primaryText
-                    : ArsiranPalette.secondaryText,
-                fontFamily: 'Plus Jakarta Sans',
-              ),
-            ),
-            if (selected) ...[
-              const SizedBox(width: 5),
-              Icon(LucideIcons.check, size: 13, color: accent),
+              if (locked) ...[
+                const SizedBox(width: 4),
+                Icon(
+                  LucideIcons.crown,
+                  size: 11,
+                  color: ArsiranPalette.accentSoft,
+                ),
+              ],
+              if (selected) ...[
+                const SizedBox(width: 5),
+                Icon(LucideIcons.check, size: 13, color: accent),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

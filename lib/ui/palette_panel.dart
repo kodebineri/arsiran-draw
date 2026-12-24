@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app_palette.dart';
 
 import '../core/color_palette.dart';
+import '../core/free_limits.dart';
 import '../core/ids.dart';
 import '../core/renderer.dart' show parseColor;
 import '../models/vector.dart';
@@ -67,12 +68,20 @@ class PaletteManagerPanel extends StatelessWidget {
   final StudioController controller;
 
   Future<void> _createPalette(BuildContext context) async {
+    if (!controller.canAddPalette &&
+        !await controller.ensureProFeatureUnlocked(
+          'Free projects include up to $kFreeMaxPalettes custom palettes. '
+          'Unlock unlimited palettes with Arsiran Pro.',
+        )) {
+      return;
+    }
+    if (!context.mounted) return;
     final draft = await _showPaletteEditorDialog(
       context,
       defaultName: 'Palette ${controller.doc.palettes.length + 1}',
     );
     if (draft == null) return;
-    controller.addPalette(
+    await controller.addPalette(
       ColorPalette(
         id: uid('pal'),
         name: draft.name,
@@ -148,15 +157,42 @@ class PaletteManagerPanel extends StatelessWidget {
                       fontFamily: 'Plus Jakarta Sans',
                     ),
                   ),
+                  if (!controller.isProUnlocked) ...[
+                    SizedBox(height: 3),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(LucideIcons.crown, size: 12, color: _accentSoft),
+                        SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            'Free: $kFreeMaxPalettes palettes · '
+                            '${palettes.length}/$kFreeMaxPalettes used · '
+                            'Upgrade to Pro for unlimited',
+                            key: ValueKey('palette-limit-hint'),
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: _accentSoft,
+                              fontFamily: 'Plus Jakarta Sans',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),
             SizedBox(width: 8),
             _PaletteActionButton(
               key: ValueKey('new-palette-button'),
-              icon: LucideIcons.plus,
+              icon: controller.canAddPalette
+                  ? LucideIcons.plus
+                  : LucideIcons.crown,
               label: 'New Palette',
               emphasized: true,
+              locked: !controller.canAddPalette,
               onTap: () => _createPalette(context),
             ),
           ],
@@ -408,6 +444,7 @@ class _PaletteActionButton extends StatelessWidget {
     this.emphasized = false,
     this.danger = false,
     this.disabled = false,
+    this.locked = false,
   });
 
   final IconData icon;
@@ -416,18 +453,21 @@ class _PaletteActionButton extends StatelessWidget {
   final bool emphasized;
   final bool danger;
   final bool disabled;
+  final bool locked;
 
   @override
   Widget build(BuildContext context) {
     final foreground = disabled
         ? _muted.withValues(alpha: 0.5)
-        : emphasized
-            ? ArsiranPalette.onAccent
-            : danger
-                ? ArsiranPalette.adapt(Color(0xFFFDA4AF))
-                : _slate300;
+        : locked
+            ? _muted
+            : emphasized
+                ? ArsiranPalette.onAccent
+                : danger
+                    ? ArsiranPalette.adapt(Color(0xFFFDA4AF))
+                    : _slate300;
     return Opacity(
-      opacity: disabled ? 0.5 : 1,
+      opacity: disabled ? 0.5 : (locked ? 0.55 : 1),
       child: InkWell(
         onTap: disabled ? null : onTap,
         borderRadius: BorderRadius.circular(8),
@@ -435,17 +475,24 @@ class _PaletteActionButton extends StatelessWidget {
           height: 32,
           padding: EdgeInsets.symmetric(horizontal: 9),
           decoration: BoxDecoration(
-            color: emphasized
+            color: emphasized && !locked
                 ? _accent
                 : danger
                     ? ArsiranPalette.adapt(Color(0x26F43F5E))
                     : ArsiranPalette.adapt(Color(0x14FFFFFF)),
             borderRadius: BorderRadius.circular(8),
+            border: locked
+                ? Border.all(color: ArsiranPalette.adapt(Color(0x1FFFFFFF)))
+                : null,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 13, color: foreground),
+              Icon(
+                icon,
+                size: 13,
+                color: locked ? _accentSoft : foreground,
+              ),
               SizedBox(width: 4),
               Text(
                 label,

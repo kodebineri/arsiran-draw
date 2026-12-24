@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'app_palette.dart';
 
+import '../core/free_limits.dart';
 import '../core/units.dart';
 import '../models/vector.dart';
 import '../state/studio_controller.dart';
@@ -26,6 +27,7 @@ class PageNavigator extends StatelessWidget {
     final pageNumber = index + 1;
     final activeName =
         c.doc.pages.isNotEmpty ? c.doc.pages[index].name : 'Page $pageNumber';
+    final pageLocked = !c.isProUnlocked && !c.canAddPage;
     return GlassSurface(
       height: 40,
       padding: EdgeInsets.all(3),
@@ -120,9 +122,14 @@ class PageNavigator extends StatelessWidget {
           SizedBox(width: 2),
           _PageNavIcon(
             key: ValueKey('new-page-button'),
-            icon: LucideIcons.plus,
-            tooltip: 'New page',
-            highlighted: true,
+            icon: pageLocked ? LucideIcons.crown : LucideIcons.plus,
+            tooltip: pageLocked
+                ? 'Free limit: $kFreeMaxPages pages — upgrade to Pro'
+                : (c.isProUnlocked
+                    ? 'New page'
+                    : 'New page · Free: $kFreeMaxPages pages'),
+            highlighted: !pageLocked,
+            locked: pageLocked,
             onTap: () => showNewPageDialog(context, c),
           ),
         ],
@@ -139,6 +146,7 @@ class _PageNavIcon extends StatelessWidget {
     required this.onTap,
     this.enabled = true,
     this.highlighted = false,
+    this.locked = false,
   });
 
   final IconData icon;
@@ -146,13 +154,14 @@ class _PageNavIcon extends StatelessWidget {
   final VoidCallback onTap;
   final bool enabled;
   final bool highlighted;
+  final bool locked;
 
   @override
   Widget build(BuildContext context) {
     return Tooltip(
       message: tooltip,
       child: Opacity(
-        opacity: enabled ? 1 : 0.35,
+        opacity: !enabled ? 0.35 : (locked ? 0.5 : 1),
         child: InkWell(
           onTap: enabled ? onTap : null,
           borderRadius: BorderRadius.circular(8),
@@ -167,7 +176,9 @@ class _PageNavIcon extends StatelessWidget {
             child: Icon(
               icon,
               size: 15,
-              color: highlighted ? ArsiranPalette.onAccent : _slate300,
+              color: highlighted
+                  ? ArsiranPalette.onAccent
+                  : (locked ? _accentSoft : _slate300),
             ),
           ),
         ),
@@ -192,12 +203,20 @@ Future<void> showNewPageDialog(
   BuildContext context,
   StudioController controller,
 ) async {
+  if (!controller.canAddPage &&
+      !await controller.ensureProFeatureUnlocked(
+        'Free projects support up to $kFreeMaxPages pages. Unlock unlimited '
+        'pages with Arsiran Pro.',
+      )) {
+    return;
+  }
+  if (!context.mounted) return;
   final spec = await showDialog<_NewPageSpec>(
     context: context,
     builder: (_) => _NewPageDialog(controller: controller),
   );
   if (spec == null) return;
-  controller.createPage(
+  await controller.createPage(
     name: spec.name,
     width: spec.width,
     height: spec.height,
@@ -290,6 +309,14 @@ class _NewPageDialogState extends State<_NewPageDialog> {
       );
       if (!mounted) return;
       return;
+    }
+    if ((width > kFreeMaxCanvasPixels || height > kFreeMaxCanvasPixels) &&
+        !widget.controller.isProUnlocked) {
+      final unlocked = await widget.controller.ensureProFeatureUnlocked(
+        'Free canvases are limited to ${kFreeMaxCanvasPixels.round()} px per '
+        'side. Unlock larger canvas sizes with Arsiran Pro.',
+      );
+      if (!unlocked || !mounted) return;
     }
     final name = _nameController.text.trim();
     Navigator.of(context).pop(
@@ -529,6 +556,47 @@ class _PagesDialog extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (!controller.isProUnlocked) ...[
+                    Container(
+                      key: ValueKey('pages-free-limit-hint'),
+                      width: double.infinity,
+                      margin: EdgeInsets.only(bottom: 10),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: ArsiranPalette.adapt(Color(0x1A4F7DF3)),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: ArsiranPalette.adapt(Color(0x334F7DF3)),
+                        ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            LucideIcons.crown,
+                            size: 12,
+                            color: _accentSoft,
+                          ),
+                          SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              'Free: $kFreeMaxPages pages · Upgrade to Arsiran '
+                              'Pro for unlimited pages',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                color: _accentSoft,
+                                fontFamily: 'Plus Jakarta Sans',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   for (var index = 0; index < pages.length; index++)
                     Padding(
                       padding: EdgeInsets.only(bottom: 8),

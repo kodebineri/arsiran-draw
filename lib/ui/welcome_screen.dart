@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app_palette.dart';
 
 import '../pro_bridge/pro_api.dart';
+import '../core/free_limits.dart';
 import '../core/project_store.dart';
 import '../core/renderer.dart';
 import '../core/settings_store.dart';
@@ -199,6 +200,16 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       reason: 'Save custom canvas size presets with Arsiran Pro.',
     );
     if (!unlocked || !mounted) return;
+    if (widthPxRaw > c.maxCanvasPixels || heightPxRaw > c.maxCanvasPixels) {
+      await showArtboardSizeLimitDialog(
+        context,
+        unit: _customUnit,
+        dpi: dpi,
+        detail: 'The requested canvas size is outside the supported range.',
+      );
+      if (!mounted) return;
+      return;
+    }
     final name = await showRenameDialog(
       context,
       title: 'Save Size Preset',
@@ -969,7 +980,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             child: Row(
               children: [
                 Icon(
-                  proLocked ? LucideIcons.lock : LucideIcons.badgeCheck,
+                  proLocked ? LucideIcons.crown : LucideIcons.badgeCheck,
                   size: 18,
                   color: _accentSoft,
                 ),
@@ -1272,27 +1283,36 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     ),
                   ),
                   SizedBox(width: 8),
-                  TextButton.icon(
-                    key: ValueKey('custom-size-save'),
-                    onPressed: _saveCustomSizePreset,
-                    style: TextButton.styleFrom(
-                      foregroundColor: _accentSoft,
-                      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                      minimumSize: Size(0, 30),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
+                  Opacity(
+                    opacity: proLocked ? 0.6 : 1,
+                    child: TextButton.icon(
+                      key: ValueKey('custom-size-save'),
+                      onPressed: _saveCustomSizePreset,
+                      style: TextButton.styleFrom(
+                        foregroundColor:
+                            proLocked ? _muted : _accentSoft,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 5,
+                        ),
+                        minimumSize: Size(0, 30),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
                       ),
-                    ),
-                    icon: Icon(
-                      proLocked ? LucideIcons.lock : LucideIcons.bookmarkPlus,
-                      size: 13,
-                    ),
-                    label: Text(
-                      'Save Size · Pro',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
+                      icon: Icon(
+                        proLocked
+                            ? LucideIcons.crown
+                            : LucideIcons.bookmarkPlus,
+                        size: 13,
+                      ),
+                      label: Text(
+                        'Save Size · Pro',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),
@@ -1563,7 +1583,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       ),
                       SizedBox(height: 2),
                       Text(
-                        'Max per side: ${formatArtboardLimitValue(maxArtboardPixels, _customUnit, dpi: dpi)} (${maxArtboardPixels.round()} px)',
+                        c.isProUnlocked
+                            ? 'Max per side: ${formatArtboardLimitValue(maxArtboardPixels, _customUnit, dpi: dpi)} (${maxArtboardPixels.round()} px)'
+                            : 'Free max per side: ${formatArtboardLimitValue(kFreeMaxCanvasPixels, _customUnit, dpi: dpi)} (${kFreeMaxCanvasPixels.round()} px) · Upgrade to Pro for larger canvases',
                         key: ValueKey('custom-max-size-hint'),
                         textAlign: TextAlign.center,
                         style: TextStyle(
@@ -1605,6 +1627,16 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       if (!mounted) return;
                       return;
                     }
+                    if ((widthPxRaw > kFreeMaxCanvasPixels ||
+                            heightPxRaw > kFreeMaxCanvasPixels) &&
+                        !c.isProUnlocked) {
+                      final unlocked = await c.ensureProFeatureUnlocked(
+                        'Free canvases are limited to '
+                        '${kFreeMaxCanvasPixels.round()} px per side. Unlock '
+                        'larger canvas sizes with Arsiran Pro.',
+                      );
+                      if (!unlocked || !mounted) return;
+                    }
                     final widthPx = pxDimensionFromUnit(
                       widthValue,
                       _customUnit,
@@ -1615,7 +1647,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       _customUnit,
                       dpi: dpi,
                     );
-                    c.createCustomProject(
+                    await c.createCustomProject(
                       name: _nameController.text.trim(),
                       width: widthPx,
                       height: heightPx,
@@ -2138,15 +2170,17 @@ class _TemplateCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GlassSurface(
-      color: _panel,
-      borderRadius: BorderRadius.circular(16),
-      blurSigma: 16,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          child: Column(
+    return Opacity(
+      opacity: locked ? 0.62 : 1,
+      child: GlassSurface(
+        color: _panel,
+        borderRadius: BorderRadius.circular(16),
+        blurSigma: 16,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               AspectRatio(
@@ -2199,7 +2233,7 @@ class _TemplateCard extends StatelessWidget {
                                 const SizedBox(width: 6),
                               ],
                               Icon(
-                                locked ? LucideIcons.lock : LucideIcons.plus,
+                                locked ? LucideIcons.crown : LucideIcons.plus,
                                 size: 16,
                                 color: locked ? _accentSoft : _muted,
                               ),
@@ -2300,6 +2334,7 @@ class _TemplateCard extends StatelessWidget {
           ),
         ),
       ),
+      ),
     );
   }
 }
@@ -2316,16 +2351,27 @@ class _ProBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(6),
         border: Border.all(color: _accent.withValues(alpha: 0.45)),
       ),
-      child: Text(
-        'PRO',
-        style: TextStyle(
-          fontSize: 9,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.8,
-          color: _accentSoft,
-          fontFamily: 'JetBrains Mono',
-          height: 1.1,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            LucideIcons.crown,
+            size: 9,
+            color: _accentSoft,
+          ),
+          const SizedBox(width: 3),
+          Text(
+            'PRO',
+            style: TextStyle(
+              fontSize: 9,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.8,
+              color: _accentSoft,
+              fontFamily: 'JetBrains Mono',
+              height: 1.1,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -2378,16 +2424,18 @@ class _ProPackCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = pack.palette;
-    return GlassSurface(
-      color: _panel,
-      borderRadius: BorderRadius.circular(16),
-      blurSigma: 16,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: Column(
+    return Opacity(
+      opacity: locked ? 0.62 : 1,
+      child: GlassSurface(
+        color: _panel,
+        borderRadius: BorderRadius.circular(16),
+        blurSigma: 16,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(16),
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               AspectRatio(
@@ -2432,7 +2480,7 @@ class _ProPackCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 6),
                         if (locked)
-                          Icon(LucideIcons.lock, size: 14, color: _accentSoft)
+                          Icon(LucideIcons.crown, size: 14, color: _accentSoft)
                         else
                           const _ProBadge(),
                       ],
@@ -2474,6 +2522,7 @@ class _ProPackCard extends StatelessWidget {
             ],
           ),
         ),
+      ),
       ),
     );
   }

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'free_limits.dart';
 import 'text_layout.dart';
 
 enum FontCategory { sans, serif, display, handwriting, mono }
@@ -232,6 +233,8 @@ class FontManager extends ChangeNotifier {
   final List<FontCatalogEntry> _cachedFonts = [];
   final List<FontCatalogEntry> _googleFonts = [];
   final Set<String> _previewLoading = {};
+  bool _proUnlocked = false;
+  Object? _proOwner;
   final Set<String> _previewLoaded = {};
   final Map<String, String> _previewErrors = {};
   final List<FontCatalogEntry> _previewQueue = [];
@@ -267,6 +270,34 @@ class FontManager extends ChangeNotifier {
   }
 
   List<FontCatalogEntry> get customFonts => List.unmodifiable(_customFonts);
+
+  /// Whether the active entitlement removes the free custom-font import cap.
+  bool get proUnlocked => _proUnlocked;
+
+  /// Synchronizes entitlement state from the owning controller so custom font
+  /// imports can be capped in the free tier.
+  void setProUnlocked(bool unlocked, {Object? owner}) {
+    _proUnlocked = unlocked;
+    _proOwner = owner;
+  }
+
+  /// Clears entitlement only when [owner] is still the active controller.
+  void clearProUnlocked(Object owner) {
+    if (!identical(_proOwner, owner)) return;
+    _proUnlocked = false;
+    _proOwner = null;
+  }
+
+  bool get canImportCustomFont =>
+      _proUnlocked || _customFonts.length < kFreeMaxCustomFonts;
+
+  @visibleForTesting
+  void resetCustomFontsForTesting() {
+    _customFonts.clear();
+    _proUnlocked = false;
+    _proOwner = null;
+    notifyListeners();
+  }
 
   /// Families that have actual font data loaded right now (bundled, custom,
   /// cached/downloaded). Google catalog-only entries are excluded.
@@ -736,6 +767,12 @@ class FontManager extends ChangeNotifier {
     }
     if (bytes.isEmpty) {
       throw const FormatException('The selected font file is empty');
+    }
+    if (!_proUnlocked && _customFonts.length >= kFreeMaxCustomFonts) {
+      throw const FormatException(
+        'Free version supports 1 custom font. Upgrade to Arsiran Pro for '
+        'unlimited custom fonts.',
+      );
     }
 
     final loader = FontLoader(cleanName);

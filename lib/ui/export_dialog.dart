@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app_palette.dart';
 
 import '../pro_bridge/pro_api.dart';
+import '../core/free_limits.dart';
 import '../core/units.dart';
 import '../models/vector.dart';
 import '../state/studio_controller.dart';
@@ -70,10 +71,21 @@ class _ExportDialogState extends State<_ExportDialog> {
   StudioController? get _controller => widget.controller;
   bool get _proUnlocked => _controller?.brushBundleUnlocked ?? false;
 
+  /// Legacy standalone dialog calls (no controller) keep the full DPI range;
+  /// the editor always passes the controller so free-tier limits apply.
+  bool get _unlimited => _controller == null || _proUnlocked;
+
+  double get _maxDpi => _unlimited ? kMaxExportDpi : kFreeMaxExportDpi;
+
+  double get _effectiveProjectDpi {
+    final projectDpi = sanitizeDpi(widget.doc.artboard.dpi);
+    return projectDpi > _maxDpi ? _maxDpi : projectDpi;
+  }
+
   @override
   void initState() {
     super.initState();
-    final initialDpi = sanitizeDpi(widget.doc.artboard.dpi);
+    final initialDpi = _effectiveProjectDpi;
     final initialDims = exportPixelDimensions(widget.doc.artboard, initialDpi);
     _dpiController = TextEditingController(
       text: formatDimensionValue(initialDpi),
@@ -98,6 +110,11 @@ class _ExportDialogState extends State<_ExportDialog> {
       return null;
     }
     return value;
+  }
+
+  bool get _dpiOverLimit {
+    final parsed = _parsedDpi;
+    return parsed != null && parsed > _maxDpi;
   }
 
   int? _parseOutputDimension(String raw) {
@@ -158,6 +175,20 @@ class _ExportDialogState extends State<_ExportDialog> {
       _customOutputSize = false;
       _syncOutputSizeFromDpi(value);
     });
+  }
+
+  Future<void> _chooseDpi(double value) async {
+    if (value > _maxDpi + 1e-6) {
+      if (!await _ensurePro(
+        'Free exports are limited to ${kFreeMaxExportDpi.round()} DPI. Unlock '
+        'higher export DPI with Arsiran Pro.',
+      )) {
+        return;
+      }
+    }
+    if (!mounted) return;
+    if (value > _maxDpi + 1e-6) return;
+    _setDpi(value);
   }
 
   void _onDpiChanged(String _) {
@@ -309,6 +340,7 @@ class _ExportDialogState extends State<_ExportDialog> {
   bool get _canSubmit {
     if (_format == ExportFormat.json) return true;
     if (_parsedDpi == null) return false;
+    if (_dpiOverLimit) return false;
     if (_parsedOutputSize == null) return false;
     if (_format == ExportFormat.pdf && _printReadyPdf) {
       if (!_usesTrimGuides && _parsedBleedMm == null) return false;
@@ -399,10 +431,11 @@ class _ExportDialogState extends State<_ExportDialog> {
   }
 
   void _submit(ExportAction action) {
+    final dpi = _parsedDpi ?? _effectiveProjectDpi;
     Navigator.of(context).pop(
       ExportRequest(
         format: _format,
-        dpi: _parsedDpi ?? sanitizeDpi(widget.doc.artboard.dpi),
+        dpi: dpi > _maxDpi ? _maxDpi : dpi,
         action: action,
         options: _effectiveOptions(),
       ),
@@ -412,7 +445,7 @@ class _ExportDialogState extends State<_ExportDialog> {
   @override
   Widget build(BuildContext context) {
     final artboard = widget.doc.artboard;
-    final dpi = _parsedDpi ?? sanitizeDpi(artboard.dpi);
+    final dpi = _parsedDpi ?? _effectiveProjectDpi;
     final parsedOutput = _parsedOutputSize;
     final dims = parsedOutput == null
         ? exportPixelDimensions(artboard, dpi)
@@ -572,7 +605,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                         onChanged: _onDpiChanged,
                         style: TextStyle(
                           fontSize: 12.5,
-                          color: _parsedDpi == null
+                          color: _parsedDpi == null || _dpiOverLimit
                               ? ArsiranPalette.adapt(Color(0xFFFDA4AF))
                               : ArsiranPalette.white,
                           fontFamily: 'JetBrains Mono',
@@ -593,7 +626,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(10),
                             borderSide: BorderSide(
-                              color: _parsedDpi == null
+                              color: _parsedDpi == null || _dpiOverLimit
                                   ? ArsiranPalette.adapt(Color(0xAAFB7185))
                                   : ArsiranPalette.adapt(Color(0x1FFFFFFF)),
                             ),
@@ -601,7 +634,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(10),
                             borderSide: BorderSide(
-                              color: _parsedDpi == null
+                              color: _parsedDpi == null || _dpiOverLimit
                                   ? ArsiranPalette.adapt(Color(0xFFFB7185))
                                   : ArsiranPalette.adapt(Color(0xFF4F7DF3)),
                             ),
@@ -611,6 +644,34 @@ class _ExportDialogState extends State<_ExportDialog> {
                     ),
                   ],
                 ),
+                if (!_unlimited) ...[
+                  SizedBox(height: 6),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        LucideIcons.crown,
+                        size: 12,
+                        color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
+                      ),
+                      SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          'Free: up to ${kFreeMaxExportDpi.round()} DPI · '
+                          'Upgrade to Arsiran Pro for up to '
+                          '${kMaxExportDpi.round()} DPI',
+                          key: ValueKey('export-dpi-limit-hint'),
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
+                            fontFamily: 'Plus Jakarta Sans',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
                 SizedBox(height: 8),
                 LayoutBuilder(
                   builder: (context, constraints) {
@@ -630,6 +691,21 @@ class _ExportDialogState extends State<_ExportDialog> {
                     padding: EdgeInsets.only(top: 6),
                     child: Text(
                       'Enter a DPI between 36 and 2400.',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: ArsiranPalette.adapt(Color(0xFFFDA4AF)),
+                        fontFamily: 'Plus Jakarta Sans',
+                      ),
+                    ),
+                  )
+                else if (_dpiOverLimit)
+                  Padding(
+                    padding: EdgeInsets.only(top: 6),
+                    child: Text(
+                      'Free exports are limited to '
+                      '${kFreeMaxExportDpi.round()} DPI. Upgrade to Arsiran Pro '
+                      'for higher export DPI.',
+                      key: ValueKey('export-dpi-limit-message'),
                       style: TextStyle(
                         fontSize: 11,
                         color: ArsiranPalette.adapt(Color(0xFFFDA4AF)),
@@ -835,7 +911,7 @@ class _ExportDialogState extends State<_ExportDialog> {
         children: [
           if (locked) ...[
             Icon(
-              LucideIcons.lock,
+              LucideIcons.crown,
               size: 9,
               color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
             ),
@@ -892,53 +968,57 @@ class _ExportDialogState extends State<_ExportDialog> {
     bool pro = false,
     bool locked = false,
   }) {
-    return InkWell(
-      key: key,
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: 2, vertical: 6),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          title,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: ArsiranPalette.adapt(Color(0xFFE2E8F0)),
-                            fontFamily: 'Plus Jakarta Sans',
+    final disabledLook = pro && locked;
+    return Opacity(
+      opacity: disabledLook ? 0.55 : 1,
+      child: InkWell(
+        key: key,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            title,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: ArsiranPalette.adapt(Color(0xFFE2E8F0)),
+                              fontFamily: 'Plus Jakarta Sans',
+                            ),
                           ),
                         ),
-                      ),
-                      if (pro) ...[
-                        SizedBox(width: 6),
-                        _proPill(locked: locked),
+                        if (pro) ...[
+                          SizedBox(width: 6),
+                          _proPill(locked: locked),
+                        ],
                       ],
-                    ],
-                  ),
-                  SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      height: 1.3,
-                      color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
-                      fontFamily: 'Plus Jakarta Sans',
                     ),
-                  ),
-                ],
+                    SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        height: 1.3,
+                        color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
+                        fontFamily: 'Plus Jakarta Sans',
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            SizedBox(width: 10),
-            _toggleSwitch(value: value),
-          ],
+              SizedBox(width: 10),
+              _toggleSwitch(value: value),
+            ],
+          ),
         ),
       ),
     );
@@ -1273,33 +1353,38 @@ class _ExportDialogState extends State<_ExportDialog> {
                 ),
               ),
               SizedBox(width: 8),
-              TextButton.icon(
-                key: ValueKey('export-preset-save'),
-                onPressed: controller != null && dpiValid
-                    ? _saveExportPreset
-                    : null,
-                style: TextButton.styleFrom(
-                  foregroundColor: ArsiranPalette.accentSoft,
-                  disabledForegroundColor: ArsiranPalette.mutedText,
-                  padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                  minimumSize: Size(0, 32),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
+              Opacity(
+                opacity: controller != null && locked ? 0.65 : 1,
+                child: TextButton.icon(
+                  key: ValueKey('export-preset-save'),
+                  onPressed: controller != null && dpiValid
+                      ? _saveExportPreset
+                      : null,
+                  style: TextButton.styleFrom(
+                    foregroundColor: controller != null && locked
+                        ? ArsiranPalette.mutedText
+                        : ArsiranPalette.accentSoft,
+                    disabledForegroundColor: ArsiranPalette.mutedText,
+                    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    minimumSize: Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                   ),
-                ),
-                icon: Icon(
-                  controller != null && !locked
-                      ? LucideIcons.bookmarkPlus
-                      : LucideIcons.lock,
-                  size: 13,
-                ),
-                label: Text(
-                  'Save As...',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    fontFamily: 'Plus Jakarta Sans',
+                  icon: Icon(
+                    controller != null && !locked
+                        ? LucideIcons.bookmarkPlus
+                        : LucideIcons.crown,
+                    size: 13,
+                  ),
+                  label: Text(
+                    'Save As...',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      fontFamily: 'Plus Jakarta Sans',
+                    ),
                   ),
                 ),
               ),
@@ -1555,8 +1640,7 @@ class _ExportDialogState extends State<_ExportDialog> {
               if (_customOutputSize)
                 TextButton(
                   key: const ValueKey('export-size-follow-dpi'),
-                  onPressed: () =>
-                      _setDpi(_parsedDpi ?? sanitizeDpi(widget.doc.artboard.dpi)),
+                  onPressed: () => _chooseDpi(_effectiveProjectDpi),
                   style: TextButton.styleFrom(
                     foregroundColor: ArsiranPalette.accentSoft,
                     padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -1731,80 +1815,90 @@ class _ExportDialogState extends State<_ExportDialog> {
 
   Widget _dpiCard(double width, double value, String hint) {
     final selected = _parsedDpi == value;
+    final locked = value > _maxDpi + 1e-6;
     final dims = exportPixelDimensions(widget.doc.artboard, value);
-    return SizedBox(
-      width: width,
-      child: InkWell(
-        key: ValueKey('export-dpi-card-${value.round()}'),
-        onTap: () => _setDpi(value),
-        borderRadius: BorderRadius.circular(11),
-        child: Container(
-          height: 68,
-          padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            color: selected
-                ? ArsiranPalette.adapt(Color(0x264F7DF3))
-                : ArsiranPalette.adapt(Color(0x40000000)),
-            borderRadius: BorderRadius.circular(11),
-            border: Border.all(
+    return Opacity(
+      opacity: locked ? 0.55 : 1,
+      child: SizedBox(
+        width: width,
+        child: InkWell(
+          key: ValueKey('export-dpi-card-${value.round()}'),
+          onTap: () => _chooseDpi(value),
+          borderRadius: BorderRadius.circular(11),
+          child: Container(
+            height: 68,
+            padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
               color: selected
-                  ? ArsiranPalette.adapt(Color(0xAA4F7DF3))
-                  : ArsiranPalette.adapt(Color(0x1FFFFFFF)),
+                  ? ArsiranPalette.adapt(Color(0x264F7DF3))
+                  : ArsiranPalette.adapt(Color(0x40000000)),
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(
+                color: selected
+                    ? ArsiranPalette.adapt(Color(0xAA4F7DF3))
+                    : ArsiranPalette.adapt(Color(0x1FFFFFFF)),
+              ),
             ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '${value.round()} DPI',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: selected
-                            ? ArsiranPalette.white
-                            : ArsiranPalette.adapt(Color(0xFFE2E8F0)),
-                        fontFamily: 'JetBrains Mono',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${value.round()} DPI',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: selected
+                              ? ArsiranPalette.white
+                              : ArsiranPalette.adapt(Color(0xFFE2E8F0)),
+                          fontFamily: 'JetBrains Mono',
+                        ),
                       ),
                     ),
+                    if (selected)
+                      Icon(
+                        LucideIcons.check,
+                        size: 13,
+                        color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
+                      )
+                    else if (locked)
+                      Icon(
+                        LucideIcons.crown,
+                        size: 11,
+                        color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
+                      ),
+                  ],
+                ),
+                SizedBox(height: 2),
+                Text(
+                  hint,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 9.5,
+                    color: selected
+                        ? ArsiranPalette.adapt(Color(0xFFE2E8F0))
+                        : ArsiranPalette.adapt(Color(0xFF94A3B8)),
+                    fontFamily: 'Plus Jakarta Sans',
                   ),
-                  if (selected)
-                    Icon(
-                      LucideIcons.check,
-                      size: 13,
-                      color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
-                    ),
-                ],
-              ),
-              SizedBox(height: 2),
-              Text(
-                hint,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 9.5,
-                  color: selected
-                      ? ArsiranPalette.adapt(Color(0xFFE2E8F0))
-                      : ArsiranPalette.adapt(Color(0xFF94A3B8)),
-                  fontFamily: 'Plus Jakarta Sans',
                 ),
-              ),
-              Text(
-                '${dims.width} × ${dims.height} px',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 8.5,
-                  color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
-                  fontFamily: 'JetBrains Mono',
+                Text(
+                  '${dims.width} × ${dims.height} px',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 8.5,
+                    color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
+                    fontFamily: 'JetBrains Mono',
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import 'app_palette.dart';
 
 import '../core/font_manager.dart';
+import '../core/free_limits.dart';
 import '../models/vector.dart';
+import '../state/studio_controller.dart';
 import 'privacy_dialog.dart';
 import 'rename_dialog.dart';
 
@@ -14,12 +16,14 @@ Future<String?> showFontCatalogDialog(
   BuildContext context, {
   required String currentFamily,
   List<AssetAttribution> attributions = const [],
+  StudioController? controller,
 }) {
   return showDialog<String>(
     context: context,
     builder: (_) => _FontCatalogDialog(
       currentFamily: currentFamily,
       attributions: attributions,
+      controller: controller,
     ),
   );
 }
@@ -28,10 +32,12 @@ class _FontCatalogDialog extends StatefulWidget {
   const _FontCatalogDialog({
     required this.currentFamily,
     required this.attributions,
+    this.controller,
   });
 
   final String currentFamily;
   final List<AssetAttribution> attributions;
+  final StudioController? controller;
 
   @override
   State<_FontCatalogDialog> createState() => _FontCatalogDialogState();
@@ -64,6 +70,23 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
 
   Future<void> _addCustomFont() async {
     setState(() => _importError = null);
+    final manager = FontManager.instance;
+    if (!manager.canImportCustomFont) {
+      final controller = widget.controller;
+      if (controller == null) {
+        setState(() {
+          _importError =
+              'Free version supports $kFreeMaxCustomFonts custom font. '
+              'Upgrade to Arsiran Pro for unlimited custom fonts.';
+        });
+        return;
+      }
+      final unlocked = await controller.ensureProFeatureUnlocked(
+        'Free version supports up to $kFreeMaxCustomFonts custom font. '
+        'Unlock unlimited custom fonts with Arsiran Pro.',
+      );
+      if (!unlocked || !mounted) return;
+    }
     try {
       final file = await FilePicker.pickFile(
         dialogTitle: 'Choose a TTF or OTF font',
@@ -253,34 +276,60 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
             ),
           ),
           SizedBox(width: 12),
-          InkWell(
-            key: ValueKey('add-custom-font'),
-            onTap: _addCustomFont,
-            borderRadius: BorderRadius.circular(10),
-            child: Container(
-              height: 36,
-              padding: EdgeInsets.symmetric(horizontal: 11),
-              decoration: BoxDecoration(
-                color: ArsiranPalette.adapt(Color(0xFF4F7DF3)),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(LucideIcons.plus, size: 15, color: ArsiranPalette.onAccent),
-                  SizedBox(width: 5),
-                  Text(
-                    'Add Font',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: ArsiranPalette.onAccent,
-                      fontFamily: 'Plus Jakarta Sans',
+          ListenableBuilder(
+            listenable: widget.controller == null
+                ? manager
+                : Listenable.merge([manager, widget.controller!]),
+            builder: (context, _) {
+              final canAdd = manager.canImportCustomFont;
+              return Opacity(
+                opacity: canAdd ? 1 : 0.6,
+                child: InkWell(
+                  key: ValueKey('add-custom-font'),
+                  onTap: _addCustomFont,
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    height: 36,
+                    padding: EdgeInsets.symmetric(horizontal: 11),
+                    decoration: BoxDecoration(
+                      color: canAdd
+                          ? ArsiranPalette.adapt(Color(0xFF4F7DF3))
+                          : ArsiranPalette.adapt(Color(0x264F7DF3)),
+                      borderRadius: BorderRadius.circular(10),
+                      border: canAdd
+                          ? null
+                          : Border.all(
+                              color: ArsiranPalette.adapt(Color(0x664F7DF3)),
+                            ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          canAdd ? LucideIcons.plus : LucideIcons.crown,
+                          size: 15,
+                          color: canAdd
+                              ? ArsiranPalette.onAccent
+                              : ArsiranPalette.adapt(Color(0xFF7DA2FF)),
+                        ),
+                        SizedBox(width: 5),
+                        Text(
+                          'Add Font',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: canAdd
+                                ? ArsiranPalette.onAccent
+                                : ArsiranPalette.adapt(Color(0xFF7DA2FF)),
+                            fontFamily: 'Plus Jakarta Sans',
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
-            ),
+                ),
+              );
+            },
           ),
         ],
       ),
@@ -322,9 +371,62 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
             ),
             SizedBox(height: 8),
             ListenableBuilder(
-              listenable: manager,
-              builder: (context, _) =>
-                  _buildGoogleFontsStatus(manager),
+              listenable: widget.controller == null
+                  ? manager
+                  : Listenable.merge([manager, widget.controller!]),
+              builder: (context, _) {
+                final controller = widget.controller;
+                final proUnlocked =
+                    controller?.isProUnlocked ?? manager.proUnlocked;
+                if (proUnlocked) {
+                  return _buildGoogleFontsStatus(manager);
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      key: ValueKey('font-free-limit-hint'),
+                      width: double.infinity,
+                      margin: EdgeInsets.only(bottom: 8),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: ArsiranPalette.adapt(Color(0x1A4F7DF3)),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: ArsiranPalette.adapt(Color(0x334F7DF3)),
+                        ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            LucideIcons.crown,
+                            size: 12,
+                            color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
+                          ),
+                          SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              'Free: $kFreeMaxCustomFonts custom font · '
+                              'Upgrade to Arsiran Pro for unlimited custom fonts',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
+                                fontFamily: 'Plus Jakarta Sans',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    _buildGoogleFontsStatus(manager),
+                  ],
+                );
+              },
             ),
             if (_importError != null)
               Container(

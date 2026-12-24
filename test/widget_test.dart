@@ -2373,7 +2373,11 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final controller = StudioController(store: _MemoryProjectStore());
+    final billing = _FakeBillingService()..brushBundleUnlocked = true;
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      billingService: billing,
+    );
     addTearDown(controller.dispose);
     await controller.init();
     await tester.pumpWidget(ArsiranApp(controller: controller));
@@ -4181,7 +4185,8 @@ void main() {
       dpi: 600,
       action: ExportAction.save,
     );
-    expect(files.saved, [(ExportFormat.png, 600.0)]);
+    // The free tier caps export DPI at 150.
+    expect(files.saved, [(ExportFormat.png, 150.0)]);
     expect(files.shared, isEmpty);
 
     await controller.exportArtwork(
@@ -4603,9 +4608,18 @@ void main() {
   });
 
   test('RevenueCat config selects Test Store in debug and requires keys in release', () {
-    expect(RevenueCatConfig.entitlementId, 'arsiran-draw-pro');
-    expect(RevenueCatConfig.lifetimePackageId, 'lifetime');
-    expect(RevenueCatConfig.lifetimeProductId, 'lifetime');
+    expect(
+      RevenueCatConfig.entitlementId,
+      arsiranProPackage ? 'entitlement_pro_lifetime' : 'arsiran-draw-pro',
+    );
+    expect(
+      RevenueCatConfig.lifetimePackageId,
+      arsiranProPackage ? 'offering_pro_lifetime' : 'lifetime',
+    );
+    expect(
+      RevenueCatConfig.lifetimeProductId,
+      arsiranProPackage ? 'product_pro_lifetime' : 'lifetime',
+    );
     expect(
       RevenueCatConfig.apiKeyFor(TargetPlatform.android, debugOverride: true),
       RevenueCatConfig.testStoreApiKey,
