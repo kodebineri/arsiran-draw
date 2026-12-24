@@ -5,14 +5,27 @@ Tablet-first vector illustration studio built with Flutter for Android tablets a
 ## Features
 
 - Font library with 15 bundled families, a searchable download-on-demand Google Fonts catalog cached on-device, and custom TTF/OTF font import
+- Animated splash screen and first-launch 5-slide onboarding with fox mascot and interactive app previews
 - Saved projects and starter templates with live vector previews
 - Custom artboards with presets, length units (px/dp/cm/mm/in), rotation units (deg/rad), DPI, background color, and transparency
 - Separate Document Settings and Export dialogs
 - SVG, PDF, PNG, JPG, `.arsiran.json`, and HTML export, plus project/image/SVG/PDF/AI/EPS/PSD import
-- Vector tools: select, node editing, pen, pencil, shapes, lines, text, fill, eyedropper, and pan
+- Vector tools: select, node editing, perspective, pen, pencil, brush, shapes, lines, text, buttons, connectors, fill, eyedropper, and pan
 - Multi-touch pinch zoom/pan, stylus-only drawing mode, magnetic snapping, and grid snapping
-- Layers, groups, boolean operations, clipping masks, gradients, stroke controls, and blend modes
+- Layers, groups, boolean operations, clipping masks, fills/gradients/pattern fills, stroke controls, effects, and blend modes
 - Undo/redo history and automatic local project persistence
+- Themes: Liquid Glass Dark (default), Liquid Glass Light, System, Dark, and Light, with optional custom accent colors and reduced-effects mode
+
+## Free vs Arsiran Pro
+
+The full vector editor, local project saving, imports, Free Assets, font library, and watermark-free SVG/PDF/PNG/JPG/HTML/JSON export are available free. Free projects have these limits:
+
+- 3 pages per project and 3 custom palettes per document
+- 1 custom font import (15 bundled fonts and Google Fonts downloads stay free)
+- 4096 px maximum canvas side
+- 150 DPI maximum export resolution (new custom canvases start at 150 DPI on Free; entering a higher resolution prompts for Pro)
+
+Arsiran Pro is an optional one-time purchase that removes those limits (up to the 65536 px app ceiling and 2400 DPI, with raster exports capped at 8192 px per side) and adds 30 Pro brushes, 16 pattern fills, 30 job templates, 8 vector packs, 8 palettes, and Pro export/production tools. Pro-locked controls use crown markers, and the Studio header shows a PRO badge while Pro is active. Existing content never becomes locked or deleted when the entitlement is inactive.
 
 ## Standalone free build
 
@@ -61,6 +74,8 @@ Build a release APK (configure signing first for Play Store distribution):
 flutter build apk --release
 ```
 
+Debug builds on Android/iOS use the RevenueCat Test Store key. Release builds require production RevenueCat keys via `--dart-define=REVENUECAT_ANDROID_API_KEY=goog_...` / `--dart-define=REVENUECAT_IOS_API_KEY=appl_...`; the app keeps billing disabled when no release key is configured. The animated brand splash is a Flutter screen; native Android/iOS launch screens intentionally show only the matching `#0E0D1B` background so no static logo frame appears before it.
+
 ## Quality checks
 
 ```bash
@@ -82,5 +97,5 @@ Public GitHub copies for store listings: [Privacy](https://github.com/kodebineri
 - `lib/models/vector.dart` - document, layer, object, style, and tool models with `.arsiran.json` serialization
 - `lib/core/` — geometry, text layout, snapping, booleans, rendering, SVG export, templates, persistence, file pick/save
 - `lib/state/studio_controller.dart` — application state, history, selection, layers, and editing actions
-- `lib/ui/` — welcome screen, studio shell, vector canvas, inspector, and layers panel
-- `android/`, `ios/` — platform projects
+- `lib/ui/` — animated splash, onboarding, welcome screen, Studio shell, vector canvas, glass surfaces, inspector, settings, and panels
+- `android/`, `ios/` — platform projects (plain dark native launch screens; Flutter renders the animated splash)

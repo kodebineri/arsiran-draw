@@ -15,6 +15,7 @@ import 'state/studio_controller.dart';
 import 'ui/app_palette.dart';
 import 'ui/liquid_glass_background.dart';
 import 'ui/missing_fonts_dialog.dart';
+import 'ui/onboarding_screen.dart';
 import 'pro_bridge/pro_api.dart';
 import 'ui/splash_screen.dart';
 import 'ui/studio_screen.dart';
@@ -231,7 +232,7 @@ class _ArsiranAppState extends State<ArsiranApp> {
               secondary: accentSoft,
               onSecondary: ArsiranPalette.onColor(accentSoft),
               surface: liquid
-                  ? const Color(0xFF14223B)
+                  ? const Color(0xFF12161F)
                   : const Color(0xFF191C23),
             )
           : ColorScheme.light(
@@ -271,12 +272,12 @@ class _ArsiranAppState extends State<ArsiranApp> {
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
           color: liquid
-              ? (dark ? const Color(0xE614223B) : const Color(0xE6FFFFFF))
+              ? (dark ? const Color(0xEB12161F) : const Color(0xF5FFFFFF))
               : (dark ? const Color(0xFF0D0F14) : Colors.white),
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
             color: liquid
-                ? (dark ? const Color(0x4DC4ECFF) : const Color(0x262F5A94))
+                ? (dark ? const Color(0x26FFFFFF) : const Color(0x1F1B2230))
                 : (dark ? const Color(0x26FFFFFF) : const Color(0x1F0F172A)),
           ),
         ),
@@ -315,6 +316,8 @@ class _ArsiranAppState extends State<ArsiranApp> {
             color: Color(0xFF111317),
             child: Center(child: CircularProgressIndicator()),
           )
+        else if (controller.showOnboarding)
+          OnboardingScreen(controller: controller)
         else if (controller.showWelcome)
           WelcomeScreen(controller: controller)
         else

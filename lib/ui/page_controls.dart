@@ -36,7 +36,7 @@ class PageNavigator extends StatelessWidget {
       border: Border.all(
         color: ArsiranPalette.adapt(
           ArsiranPalette.isLiquid
-              ? Color(0x66FFFFFF)
+              ? Color(0x24FFFFFF)
               : Color(0x26FFFFFF),
         ),
       ),

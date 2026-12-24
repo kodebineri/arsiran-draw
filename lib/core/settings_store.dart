@@ -35,11 +35,12 @@ class AppSettings {
   const AppSettings({
     this.defaultUnit,
     this.defaultDpi,
-    this.theme = AppThemePreference.dark,
+    this.theme = AppThemePreference.liquidDark,
     this.accentColor,
     this.visualEffects = true,
     this.toolbarItems,
     this.gridSize = defaultGridSize,
+    this.onboardingSeen = false,
     this.exportPresets = const [],
     this.customCanvasPresets = const [],
   });
@@ -66,6 +67,9 @@ class AppSettings {
   /// Spacing in pixels for the canvas grid and grid snapping.
   final double gridSize;
 
+  /// Whether the first-launch onboarding walkthrough has been completed.
+  final bool onboardingSeen;
+
   /// Saved Pro export presets (format, DPI, batch/print/SVG options).
   final List<ExportPreset> exportPresets;
 
@@ -90,6 +94,7 @@ class AppSettings {
     List<String>? toolbarItems,
     bool resetToolbarItems = false,
     double? gridSize,
+    bool? onboardingSeen,
     List<ExportPreset>? exportPresets,
     List<CustomCanvasPreset>? customCanvasPresets,
   }) =>
@@ -108,6 +113,7 @@ class AppSettings {
                 ? this.toolbarItems
                 : normalizeToolbarItemIds(toolbarItems)),
         gridSize: gridSize == null ? this.gridSize : normalizeGridSize(gridSize),
+        onboardingSeen: onboardingSeen ?? this.onboardingSeen,
         exportPresets: exportPresets == null
             ? this.exportPresets
             : normalizeExportPresets(exportPresets),
@@ -127,6 +133,7 @@ class AppSettings {
         'visualEffects': visualEffects,
         if (toolbarItems != null) 'toolbarItems': visibleToolbarItems,
         'gridSize': gridSize,
+        if (onboardingSeen) 'onboardingSeen': true,
         if (exportPresets.isNotEmpty)
           'exportPresets': exportPresets.map((preset) => preset.toJson()).toList(),
         if (customCanvasPresets.isNotEmpty)
@@ -156,7 +163,7 @@ class AppSettings {
     final themeValue = (json['theme'] as String?)?.trim();
     final theme = AppThemePreference.values.firstWhere(
       (mode) => mode.name == themeValue,
-      orElse: () => AppThemePreference.dark,
+      orElse: () => AppThemePreference.liquidDark,
     );
     final rawAccent = json['accentColor'];
     final rawVisualEffects = json['visualEffects'];
@@ -204,6 +211,7 @@ class AppSettings {
       gridSize: normalizeGridSize(
         json['gridSize'] is num ? (json['gridSize'] as num).toDouble() : null,
       ),
+      onboardingSeen: json['onboardingSeen'] == true,
       exportPresets: exportPresets,
       customCanvasPresets: customCanvasPresets,
     );

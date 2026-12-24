@@ -628,7 +628,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
             left: BorderSide(
               color: ArsiranPalette.adapt(
                 ArsiranPalette.isLiquid
-                    ? Color(0x66FFFFFF)
+                    ? Color(0x24FFFFFF)
                     : Color(0x1AFFFFFF),
               ),
             ),
@@ -959,6 +959,9 @@ class _InspectorPanelState extends State<InspectorPanel> {
                           },
                         ),
                     ],
+                    trailingIconFor: (label) => label == 'Pattern'
+                        ? LucideIcons.crown
+                        : null,
                   ),
                   SizedBox(height: 12),
                   if (fillType == FillType.solid)
@@ -4816,6 +4819,7 @@ class _SegmentedGrid extends StatelessWidget {
     this.neutralSelected = false,
     this.outerRadius = 8,
     this.iconFor,
+    this.trailingIconFor,
   });
 
   final int columns;
@@ -4824,6 +4828,7 @@ class _SegmentedGrid extends StatelessWidget {
   final bool neutralSelected;
   final double outerRadius;
   final IconData? Function(String)? iconFor;
+  final IconData? Function(String)? trailingIconFor;
 
   @override
   Widget build(BuildContext context) {
@@ -4837,6 +4842,7 @@ class _SegmentedGrid extends StatelessWidget {
         }
         final (label, selected, onTap) = items[i + col];
         final icon = iconFor?.call(label);
+        final trailingIcon = trailingIconFor?.call(label);
         final activeBg = neutralSelected && selected
             ? ArsiranPalette.adapt(Color(0x26FFFFFF))
             : _accent;
@@ -4856,6 +4862,33 @@ class _SegmentedGrid extends StatelessWidget {
                 ),
                 child: icon != null
                     ? Icon(icon, size: 16, color: selected ? activeFg : _slate400)
+                    : trailingIcon != null
+                    ? Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: selectedLabelStyle ? 12 : 12,
+                                fontWeight: selectedLabelStyle
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                                color: selected ? activeFg : _slate400,
+                                fontFamily: 'Plus Jakarta Sans',
+                              ),
+                            ),
+                          ),
+                          SizedBox(width: 3),
+                          Icon(
+                            trailingIcon,
+                            size: 11,
+                            color: selected ? activeFg : ArsiranPalette.pro,
+                          ),
+                        ],
+                      )
                     : Text(
                         label,
                         maxLines: 1,

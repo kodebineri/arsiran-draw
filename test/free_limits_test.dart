@@ -9,6 +9,7 @@ import 'package:arsiran_draw/models/vector.dart';
 import 'package:arsiran_draw/pro_bridge/pro_api.dart';
 import 'package:arsiran_draw/state/studio_controller.dart';
 import 'package:arsiran_draw/ui/export_dialog.dart';
+import 'package:arsiran_draw/ui/studio_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -279,6 +280,48 @@ void main() {
     expect(free.doc.artboard.height, 5000);
   });
 
+  test('free tier custom projects default to 150 DPI and gate 300 DPI',
+      () async {
+    final freeBilling = _FakeBillingService();
+    final free = await _controller(freeBilling);
+    addTearDown(free.dispose);
+    await free.createCustomProject(
+      name: 'Free Default',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    expect(free.doc.artboard.dpi, kFreeMaxExportDpi);
+
+    await free.returnToWelcome();
+    await free.createCustomProject(
+      name: 'Free 300 DPI',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+      dpi: 300,
+    );
+    expect(freeBilling.paywallCalls, greaterThan(0));
+    expect(free.doc.name, 'Free Default');
+    expect(free.showWelcome, isTrue);
+
+    final proBilling = _FakeBillingService(brushBundleUnlocked: true);
+    final pro = await _controller(proBilling);
+    addTearDown(pro.dispose);
+    await pro.createCustomProject(
+      name: 'Pro 300 DPI',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+      dpi: 300,
+    );
+    expect(pro.doc.name, 'Pro 300 DPI');
+    expect(pro.doc.artboard.dpi, 300);
+  });
+
   test('free tier caps export DPI at 150 while Pro allows more', () async {
     final freeFiles = _FakeExportFileService();
     final free = await _controller(
@@ -345,6 +388,47 @@ void main() {
     expect(second.isCustom, isTrue);
     FontManager.instance.clearProUnlocked('test');
     expect(FontManager.instance.proUnlocked, isFalse);
+  });
+
+  testWidgets('studio header shows PRO badge only while Pro plan is active',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final billing = _FakeBillingService();
+    final controller = await _controller(billing);
+    addTearDown(controller.dispose);
+    await controller.createCustomProject(
+      name: 'Header Check',
+      width: 600,
+      height: 400,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('header-pro-badge')), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    billing.brushBundleUnlocked = true;
+    billing.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('header-pro-badge')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    billing.brushBundleUnlocked = false;
+    billing.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('header-pro-badge')), findsNothing);
   });
 
   testWidgets('export dialog defaults free exports to 150 DPI and blocks higher',

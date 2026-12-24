@@ -118,7 +118,7 @@ class ArsiranPalette {
     final custom = _customAccent;
     if (custom == null) {
       if (liquid) {
-        return dark ? const Color(0xFF5CC8FF) : const Color(0xFF2F7BF6);
+        return dark ? const Color(0xFF86B4FF) : const Color(0xFF3568D8);
       }
       return defaultAccent;
     }
@@ -132,7 +132,7 @@ class ArsiranPalette {
     final custom = _customAccent;
     if (custom == null) {
       if (liquid) {
-        return dark ? const Color(0xFF8EDBFF) : const Color(0xFF5AA9FF);
+        return dark ? const Color(0xFFB8D2FF) : const Color(0xFF5C88E8);
       }
       return dark ? _defaultAccentSoftDark : _defaultAccentSoftLight;
     }
@@ -150,7 +150,7 @@ class ArsiranPalette {
   static Color get dialogSurface {
     if (isLiquid) {
       return isDark
-          ? const Color(0xF714223B)
+          ? const Color(0xF7141720)
           : const Color(0xFAFFFFFF);
     }
     return adapt(const Color(0xFF191C23));
@@ -160,10 +160,53 @@ class ArsiranPalette {
   static Color get secondaryText => adapt(const Color(0xFFE2E8F0));
   static Color get mutedText => adapt(const Color(0xFF94A3B8));
   static Color get border => adapt(const Color(0x1AFFFFFF));
-  static Color get accent =>
+  static Color get accent => 
       accentForTheme(dark: isDark, liquid: isLiquid);
   static Color get accentSoft =>
       accentSoftForTheme(dark: isDark, liquid: isLiquid);
+
+  /// Warm gold used for Arsiran Pro markers, cards, and primary CTA.
+  static Color get pro {
+    switch (_preference) {
+      case AppThemePreference.liquidDark:
+        return const Color(0xFFFBBF49);
+      case AppThemePreference.liquidLight:
+        return const Color(0xFFA85E08);
+      case AppThemePreference.dark:
+        return const Color(0xFFF5B942);
+      case AppThemePreference.light:
+        return const Color(0xFFB4690E);
+      case AppThemePreference.system:
+        return _brightness == Brightness.dark
+            ? const Color(0xFFF5B942)
+            : const Color(0xFFB4690E);
+    }
+  }
+
+  static Color get proSoft =>
+      pro.withValues(alpha: isLiquid ? 0.15 : (isDark ? 0.14 : 0.12));
+
+  static Color get proBorder =>
+      pro.withValues(alpha: isLiquid ? 0.45 : (isDark ? 0.42 : 0.38));
+
+  /// Top-left tint for the Pro upgrade sheet backdrop. Dark themes keep a
+  /// deep indigo wash; light themes use a soft accent-tinted white so the
+  /// sheet remains readable instead of inheriting a raw dark literal.
+  static Color get proSheetTint {
+    if (isDark) return adapt(const Color(0xFF1B2042));
+    return Color.lerp(dialogSurface, accent, 0.10)!;
+  }
+
+  /// Surface color for onboarding speech bubbles across all themes.
+  static Color get onboardingBubble {
+    if (isLiquid) {
+      return isDark ? const Color(0xDB1C2134) : const Color(0xEBFFFFFF);
+    }
+    return isDark ? const Color(0xFF20242E) : const Color(0xFFFFFFFF);
+  }
+
+  /// Stronger neutral border used for bubbles and step dots.
+  static Color get borderStrong => adapt(const Color(0x29FFFFFF));
 
   static const Map<int, Color> _lightColors = {
     // Core editor surfaces — soft cool slate rather than stark pure white.
@@ -238,126 +281,128 @@ class ArsiranPalette {
     0xFF10B981: Color(0xFF047857),
   };
 
-  // Liquid Glass — dark: frosted deep-navy surfaces over a luminous aurora.
+  // Liquid Glass — dark "Obsidian": neutral charcoal glass panes over a
+  // restrained cool/warm light bloom. Accent is a soft ice blue rather than
+  // saturated neon cyan.
   static const Map<int, Color> _liquidDarkColors = {
-    0xFF111317: Color(0x99060A17),
-    0xFF191C23: Color(0xC214223B),
-    0xFF0D0F14: Color(0x99102036),
-    0xFF242830: Color(0xCC1A2B45),
-    0xFF323742: Color(0xCC2A4160),
-    0xFF0F172A: Color(0xFF0A1427),
-    0xFF475569: Color(0xFF8FA4C4),
-    0xFF64748B: Color(0xFF8EA4C4),
-    0xFF94A3B8: Color(0xFF9BB0D0),
-    0xFFCBD5E1: Color(0xFFD6E3F8),
-    0xFFE2E8F0: Color(0xFFECF4FF),
-    0xFFF8FAFC: Color(0xFFF5FAFF),
-    0xFFFFFFFF: Color(0xFFF5FAFF),
-    0xFF7DA2FF: Color(0xFF8EDBFF),
-    0xFF4F7DF3: Color(0xFF5CC8FF),
-    0x1F4F7DF3: Color(0x1F5CC8FF),
-    0x224F7DF3: Color(0x225CC8FF),
-    0x264F7DF3: Color(0x265CC8FF),
-    0x294F7DF3: Color(0x295CC8FF),
-    0x2E4F7DF3: Color(0x2E5CC8FF),
-    0x334F7DF3: Color(0x335CC8FF),
-    0x404F7DF3: Color(0x405CC8FF),
-    0x4D4F7DF3: Color(0x4D5CC8FF),
-    0x664F7DF3: Color(0x665CC8FF),
-    0x804F7DF3: Color(0x805CC8FF),
-    0x994F7DF3: Color(0x995CC8FF),
-    0xAA4F7DF3: Color(0xAA5CC8FF),
-    0x0AFFFFFF: Color(0x1AC9EFFF),
-    0x0DFFFFFF: Color(0x20C9EFFF),
-    0x0FFFFFFF: Color(0x24C9EFFF),
-    0x12FFFFFF: Color(0x28C9EFFF),
-    0x14FFFFFF: Color(0x33BDE8FF),
-    0x1AFFFFFF: Color(0x3DC4ECFF),
-    0x1FFFFFFF: Color(0x42C4ECFF),
-    0x24FFFFFF: Color(0x4DC4ECFF),
-    0x26FFFFFF: Color(0x52C4ECFF),
-    0x29FFFFFF: Color(0x57C4ECFF),
-    0x2EFFFFFF: Color(0x5CC4ECFF),
-    0x33FFFFFF: Color(0x66C4ECFF),
-    0x40FFFFFF: Color(0x80C4ECFF),
-    0x66FFFFFF: Color(0xA6C4ECFF),
-    0x99FFFFFF: Color(0xCCC4ECFF),
-    0xCCFFFFFF: Color(0xF0E2F5FF),
+    0xFF111317: Color(0xD906080D),
+    0xFF191C23: Color(0xA0121620),
+    0xFF0D0F14: Color(0xB30D1118),
+    0xFF242830: Color(0xC2181D28),
+    0xFF323742: Color(0xD9262D3B),
+    0xFF0F172A: Color(0xFF070A10),
+    0xFF475569: Color(0xFF8E9BB0),
+    0xFF64748B: Color(0xFF7F8CA1),
+    0xFF94A3B8: Color(0xFF98A5B8),
+    0xFFCBD5E1: Color(0xFFD4DAE5),
+    0xFFE2E8F0: Color(0xFFE7ECF4),
+    0xFFF8FAFC: Color(0xFFF4F6FA),
+    0xFFFFFFFF: Color(0xFFF8FAFD),
+    0xFF7DA2FF: Color(0xFFB8D2FF),
+    0xFF4F7DF3: Color(0xFF86B4FF),
+    0x1F4F7DF3: Color(0x1F86B4FF),
+    0x224F7DF3: Color(0x2286B4FF),
+    0x264F7DF3: Color(0x2686B4FF),
+    0x294F7DF3: Color(0x2986B4FF),
+    0x2E4F7DF3: Color(0x2E86B4FF),
+    0x334F7DF3: Color(0x3386B4FF),
+    0x404F7DF3: Color(0x4086B4FF),
+    0x4D4F7DF3: Color(0x4D86B4FF),
+    0x664F7DF3: Color(0x6686B4FF),
+    0x804F7DF3: Color(0x8086B4FF),
+    0x994F7DF3: Color(0x9986B4FF),
+    0xAA4F7DF3: Color(0xAA86B4FF),
+    0x0AFFFFFF: Color(0x0FFFFFFF),
+    0x0DFFFFFF: Color(0x14FFFFFF),
+    0x0FFFFFFF: Color(0x17FFFFFF),
+    0x12FFFFFF: Color(0x1AFFFFFF),
+    0x14FFFFFF: Color(0x1EFFFFFF),
+    0x1AFFFFFF: Color(0x24FFFFFF),
+    0x1FFFFFFF: Color(0x29FFFFFF),
+    0x24FFFFFF: Color(0x2EFFFFFF),
+    0x26FFFFFF: Color(0x30FFFFFF),
+    0x29FFFFFF: Color(0x33FFFFFF),
+    0x2EFFFFFF: Color(0x3BFFFFFF),
+    0x33FFFFFF: Color(0x40FFFFFF),
+    0x40FFFFFF: Color(0x4DFFFFFF),
+    0x66FFFFFF: Color(0x7AFFFFFF),
+    0x99FFFFFF: Color(0xA6FFFFFF),
+    0xCCFFFFFF: Color(0xE0FFFFFF),
     0x00191C23: Color(0x00000000),
-    0xF2191C23: Color(0xE614223B),
-    0xE2191C23: Color(0xE614223B),
+    0xF2191C23: Color(0xD9161A24),
+    0xE2191C23: Color(0xCC12161F),
     0x00000000: Color(0x00000000),
-    0x22000000: Color(0x33081224),
-    0x33000000: Color(0x4410182E),
-    0x40000000: Color(0x5910182E),
-    0x4D000000: Color(0x6610182E),
-    0x66000000: Color(0x8010182E),
-    0x73000000: Color(0x8C10182E),
-    0x80000000: Color(0x9910182E),
-    0x99000000: Color(0xB310182E),
-    0xCC000000: Color(0xCC0A1224),
+    0x22000000: Color(0x2606090F),
+    0x33000000: Color(0x38080B12),
+    0x40000000: Color(0x45090D14),
+    0x4D000000: Color(0x520A0E16),
+    0x66000000: Color(0x660C111A),
+    0x73000000: Color(0x730D121C),
+    0x80000000: Color(0x800E131E),
+    0x99000000: Color(0x99101521),
+    0xCC000000: Color(0xCC0A0E16),
   };
 
-  // Liquid Glass - light: frosted, cool-tinted panes over a luminous pastel
-  // aurora. Panels stay translucent enough for the backdrop colors and blur
-  // to show through instead of collapsing into flat pearl white.
+  // Liquid Glass - light "Porcelain": neutral warm-white frosted panes over a
+  // quiet powder-blue / warm-porcelain backdrop. Ink and borders stay neutral
+  // instead of blue-tinted.
   static const Map<int, Color> _liquidLightColors = {
-    0xFF111317: Color(0x1FEEF5FF),
-    0xFF191C23: Color(0xA6F7FBFF),
-    0xFF0D0F14: Color(0x99EFF7FF),
-    0xFF242830: Color(0xCCE3EEFF),
-    0xFF323742: Color(0xFFEFF7FF),
-    0xFF0F172A: Color(0xFF1B2A44),
-    0xFF475569: Color(0xFF7B8FAB),
-    0xFF64748B: Color(0xFF5E7494),
-    0xFF94A3B8: Color(0xFF62799A),
-    0xFFCBD5E1: Color(0xFF425573),
-    0xFFE2E8F0: Color(0xFF17243C),
-    0xFFF8FAFC: Color(0xFF0E1A30),
-    0xFFFFFFFF: Color(0xFF14213A),
-    0xFF7DA2FF: Color(0xFF5AA9FF),
-    0xFF4F7DF3: Color(0xFF2F7BF6),
-    0x1F4F7DF3: Color(0x1F2F7BF6),
-    0x224F7DF3: Color(0x222F7BF6),
-    0x264F7DF3: Color(0x262F7BF6),
-    0x294F7DF3: Color(0x292F7BF6),
-    0x2E4F7DF3: Color(0x2E2F7BF6),
-    0x334F7DF3: Color(0x332F7BF6),
-    0x404F7DF3: Color(0x402F7BF6),
-    0x4D4F7DF3: Color(0x4D2F7BF6),
-    0x664F7DF3: Color(0x662F7BF6),
-    0x804F7DF3: Color(0x802F7BF6),
-    0x994F7DF3: Color(0x992F7BF6),
-    0xAA4F7DF3: Color(0xAA2F7BF6),
-    0x0AFFFFFF: Color(0x0F2F5A94),
-    0x0DFFFFFF: Color(0x122F5A94),
-    0x0FFFFFFF: Color(0x142F5A94),
-    0x12FFFFFF: Color(0x162F5A94),
-    0x14FFFFFF: Color(0x1A2F5A94),
-    0x1AFFFFFF: Color(0x202F5A94),
-    0x1FFFFFFF: Color(0x262F5A94),
-    0x24FFFFFF: Color(0x2B2F5A94),
-    0x26FFFFFF: Color(0x2D2F5A94),
-    0x29FFFFFF: Color(0x302F5A94),
-    0x2EFFFFFF: Color(0x352F5A94),
-    0x33FFFFFF: Color(0x382F5A94),
-    0x40FFFFFF: Color(0x452F5A94),
-    0x66FFFFFF: Color(0x662F5A94),
-    0x99FFFFFF: Color(0x902F5A94),
-    0xCCFFFFFF: Color(0xBF1E3A66),
+    0xFF111317: Color(0x1AF6F5F2),
+    0xFF191C23: Color(0xA6FCFCFD),
+    0xFF0D0F14: Color(0x8FF7F8FA),
+    0xFF242830: Color(0xC2F1F2F5),
+    0xFF323742: Color(0xFFF4F5F7),
+    0xFF0F172A: Color(0xFF141821),
+    0xFF475569: Color(0xFF6B7383),
+    0xFF64748B: Color(0xFF586275),
+    0xFF94A3B8: Color(0xFF6C7688),
+    0xFFCBD5E1: Color(0xFF4A5468),
+    0xFFE2E8F0: Color(0xFF1D2432),
+    0xFFF8FAFC: Color(0xFF131924),
+    0xFFFFFFFF: Color(0xFF131924),
+    0xFF7DA2FF: Color(0xFF5C88E8),
+    0xFF4F7DF3: Color(0xFF3568D8),
+    0x1F4F7DF3: Color(0x1F3568D8),
+    0x224F7DF3: Color(0x223568D8),
+    0x264F7DF3: Color(0x263568D8),
+    0x294F7DF3: Color(0x293568D8),
+    0x2E4F7DF3: Color(0x2E3568D8),
+    0x334F7DF3: Color(0x333568D8),
+    0x404F7DF3: Color(0x403568D8),
+    0x4D4F7DF3: Color(0x4D3568D8),
+    0x664F7DF3: Color(0x663568D8),
+    0x804F7DF3: Color(0x803568D8),
+    0x994F7DF3: Color(0x993568D8),
+    0xAA4F7DF3: Color(0xAA3568D8),
+    0x0AFFFFFF: Color(0x0B1B2230),
+    0x0DFFFFFF: Color(0x0E1B2230),
+    0x0FFFFFFF: Color(0x101B2230),
+    0x12FFFFFF: Color(0x131B2230),
+    0x14FFFFFF: Color(0x151B2230),
+    0x1AFFFFFF: Color(0x1B1B2230),
+    0x1FFFFFFF: Color(0x201B2230),
+    0x24FFFFFF: Color(0x251B2230),
+    0x26FFFFFF: Color(0x281B2230),
+    0x29FFFFFF: Color(0x2A1B2230),
+    0x2EFFFFFF: Color(0x301B2230),
+    0x33FFFFFF: Color(0x361B2230),
+    0x40FFFFFF: Color(0x431B2230),
+    0x66FFFFFF: Color(0x661B2230),
+    0x99FFFFFF: Color(0x991B2230),
+    0xCCFFFFFF: Color(0xCC1B2230),
     0x00191C23: Color(0x00FFFFFF),
-    0xF2191C23: Color(0xB8F7FBFF),
-    0xE2191C23: Color(0xB8F7FBFF),
+    0xF2191C23: Color(0xB8FBFCFD),
+    0xE2191C23: Color(0xB8FBFCFD),
     0x00000000: Color(0x00000000),
-    0x22000000: Color(0x0A2F5A94),
-    0x33000000: Color(0x0F2F5A94),
-    0x40000000: Color(0x1F2F5A94),
-    0x4D000000: Color(0x162F5A94),
-    0x66000000: Color(0x1F2F5A94),
-    0x73000000: Color(0x242F5A94),
-    0x80000000: Color(0x262F5A94),
-    0x99000000: Color(0x2B2F5A94),
-    0xCC000000: Color(0x402F5A94),
+    0x22000000: Color(0x0A1B2230),
+    0x33000000: Color(0x0F1B2230),
+    0x40000000: Color(0x141B2230),
+    0x4D000000: Color(0x171B2230),
+    0x66000000: Color(0x1F1B2230),
+    0x73000000: Color(0x241B2230),
+    0x80000000: Color(0x291B2230),
+    0x99000000: Color(0x331B2230),
+    0xCC000000: Color(0x4D1B2230),
   };
 
   static Color adapt(Color color) {

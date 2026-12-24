@@ -299,8 +299,11 @@ class _StudioScreenState extends State<StudioScreen> {
         blurSigma: 18,
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final showLabels = constraints.maxWidth >= 640;
+            final showLabels = constraints.maxWidth >= 800;
             final showBrand = constraints.maxWidth >= 900;
+            final showZoomControls = constraints.maxWidth >= 1180;
+            final showProBadge =
+                c.isProUnlocked && constraints.maxWidth >= 460;
             return Row(
               children: [
                 Expanded(
@@ -326,9 +329,18 @@ class _StudioScreenState extends State<StudioScreen> {
                             height: 1,
                           ),
                         ),
+                        if (showProBadge) ...[
+                          SizedBox(width: 6),
+                          const _HeaderProBadge(),
+                        ],
                         SizedBox(width: 8),
-                      ] else
+                      ] else ...[
                         SizedBox(width: 6),
+                        if (showProBadge) ...[
+                          const _HeaderProBadge(),
+                          SizedBox(width: 6),
+                        ],
+                      ],
                       Flexible(
                         child: _HeaderTextButton(
                           icon: LucideIcons.fileText,
@@ -407,45 +419,47 @@ class _StudioScreenState extends State<StudioScreen> {
                           );
                         },
                       ),
-                      _HeaderIconButton(
-                        icon: LucideIcons.zoomOut,
-                        tooltip: 'Zoom Out',
-                        compact: true,
-                        onTap: () => c.zoomBy(0.85),
-                      ),
-                      InkWell(
-                        onTap: () => c.fitToScreen(),
-                        borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          height: 40,
-                          constraints: BoxConstraints(minWidth: 54),
-                          padding: EdgeInsets.symmetric(horizontal: 8),
-                          alignment: Alignment.center,
-                          child: ValueListenableBuilder<double>(
-                            valueListenable: c.zoomNotifier,
-                            builder: (context, zoom, _) => Text(
-                              '${(zoom * 100).round()}%',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
-                                fontFamily: 'JetBrains Mono',
+                      if (showZoomControls) ...[
+                        _HeaderIconButton(
+                          icon: LucideIcons.zoomOut,
+                          tooltip: 'Zoom Out',
+                          compact: true,
+                          onTap: () => c.zoomBy(0.85),
+                        ),
+                        InkWell(
+                          onTap: () => c.fitToScreen(),
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            height: 40,
+                            constraints: BoxConstraints(minWidth: 54),
+                            padding: EdgeInsets.symmetric(horizontal: 8),
+                            alignment: Alignment.center,
+                            child: ValueListenableBuilder<double>(
+                              valueListenable: c.zoomNotifier,
+                              builder: (context, zoom, _) => Text(
+                                '${(zoom * 100).round()}%',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+                                  fontFamily: 'JetBrains Mono',
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                      _HeaderIconButton(
-                        icon: LucideIcons.zoomIn,
-                        tooltip: 'Zoom In',
-                        compact: true,
-                        onTap: () => c.zoomBy(1.18),
-                      ),
-                      _HeaderIconButton(
-                        icon: LucideIcons.maximize2,
-                        tooltip: 'Fit to Screen',
-                        compact: true,
-                        onTap: () => c.fitToScreen(),
-                      ),
+                        _HeaderIconButton(
+                          icon: LucideIcons.zoomIn,
+                          tooltip: 'Zoom In',
+                          compact: true,
+                          onTap: () => c.zoomBy(1.18),
+                        ),
+                        _HeaderIconButton(
+                          icon: LucideIcons.maximize2,
+                          tooltip: 'Fit to Screen',
+                          compact: true,
+                          onTap: c.fitToScreen,
+                        ),
+                      ],
                     ],
                   ],
                 ),
@@ -1041,6 +1055,45 @@ class _DocumentUnitButton extends StatelessWidget {
   }
 }
 
+class _HeaderProBadge extends StatelessWidget {
+  const _HeaderProBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    final pro = ArsiranPalette.pro;
+    return Tooltip(
+      message: 'Arsiran Pro active',
+      child: Container(
+        key: const ValueKey('header-pro-badge'),
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+        decoration: BoxDecoration(
+          color: ArsiranPalette.proSoft,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: ArsiranPalette.proBorder),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(LucideIcons.crown, size: 10, color: pro),
+            const SizedBox(width: 3),
+            Text(
+              'PRO',
+              style: TextStyle(
+                fontSize: 9.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.8,
+                color: pro,
+                fontFamily: 'JetBrains Mono',
+                height: 1.1,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _HeaderTextButton extends StatelessWidget {
   const _HeaderTextButton({
     required this.icon,
@@ -1251,7 +1304,7 @@ class _FillFloatingPanel extends StatelessWidget {
       borderRadius: BorderRadius.circular(16),
       border: Border.all(
         color: ArsiranPalette.adapt(
-          ArsiranPalette.isLiquid ? Color(0x66FFFFFF) : Color(0x1FFFFFFF),
+          ArsiranPalette.isLiquid ? Color(0x24FFFFFF) : Color(0x1FFFFFFF),
         ),
       ),
       boxShadow: [
@@ -1387,6 +1440,7 @@ class _FillFloatingPanel extends StatelessWidget {
                         key: ValueKey('fill-panel-style-${fillStyle.$1.name}'),
                         label: fillStyle.$2,
                         active: fillType == fillStyle.$1,
+                        pro: fillStyle.$1 == FillType.pattern,
                         onTap: () {
                           final type = fillStyle.$1;
                           if (type == FillType.image) {
@@ -1538,14 +1592,19 @@ class _FillStyleChip extends StatelessWidget {
     required this.label,
     required this.active,
     required this.onTap,
+    this.pro = false,
   });
 
   final String label;
   final bool active;
   final VoidCallback onTap;
+  final bool pro;
 
   @override
   Widget build(BuildContext context) {
+    final foreground = active
+        ? ArsiranPalette.onAccent
+        : ArsiranPalette.adapt(Color(0xFFCBD5E1));
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
@@ -1559,18 +1618,32 @@ class _FillStyleChip extends StatelessWidget {
             color: active ? _accent : ArsiranPalette.adapt(Color(0x1FFFFFFF)),
           ),
         ),
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 10.5,
-            fontWeight: FontWeight.w600,
-            color: active
-                ? ArsiranPalette.onAccent
-                : ArsiranPalette.adapt(Color(0xFFCBD5E1)),
-            fontFamily: 'Plus Jakarta Sans',
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                  color: foreground,
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+            ),
+            if (pro) ...[
+              const SizedBox(width: 3),
+              Icon(
+                LucideIcons.crown,
+                size: 10,
+                color: active ? foreground : ArsiranPalette.pro,
+              ),
+            ],
+          ],
         ),
       ),
     );
@@ -1665,7 +1738,7 @@ class _ToolRail extends StatelessWidget {
       border: Border(
         right: BorderSide(
           color: ArsiranPalette.adapt(
-            ArsiranPalette.isLiquid ? Color(0x66FFFFFF) : Color(0x1AFFFFFF),
+            ArsiranPalette.isLiquid ? Color(0x24FFFFFF) : Color(0x1AFFFFFF),
           ),
         ),
       ),
@@ -1987,7 +2060,7 @@ class _FloatingPill extends StatelessWidget {
             : groupBorder
             ? ArsiranPalette.adapt(Color(0x80A78BFA))
             : ArsiranPalette.adapt(
-                ArsiranPalette.isLiquid ? Color(0x66FFFFFF) : Color(0x1FFFFFFF),
+                ArsiranPalette.isLiquid ? Color(0x24FFFFFF) : Color(0x1FFFFFFF),
               ),
       ),
       boxShadow: [

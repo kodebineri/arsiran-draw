@@ -100,7 +100,14 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
   void _applySettingsDefaults(AppSettings settings) {
     final unit = settings.defaultUnit ?? LengthUnit.px;
-    final dpi = (settings.defaultDpi ?? defaultDpi.round()).toDouble();
+    final savedDpi = settings.defaultDpi;
+    final useSavedDpi =
+        savedDpi != null &&
+        (c.isProUnlocked || savedDpi <= kFreeMaxExportDpi);
+    final fallbackDpi = c.isProUnlocked
+        ? defaultDpi.round()
+        : kFreeMaxExportDpi.round();
+    final dpi = (useSavedDpi ? savedDpi : fallbackDpi).toDouble();
     _customUnit = unit;
     _dpiController.text = formatDimensionValue(dpi);
     _widthController.text = formatDimensionValue(
@@ -134,7 +141,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     _nameController = TextEditingController(text: 'Untitled Artwork');
     _widthController = TextEditingController(text: '1280');
     _heightController = TextEditingController(text: '800');
-    _dpiController = TextEditingController(text: '300');
+    _dpiController = TextEditingController(text: '150');
     _appliedSettings = c.settings;
     _applySettingsDefaults(c.settings);
   }
@@ -151,8 +158,15 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   double get _customWidth => double.tryParse(_widthController.text.trim()) ?? 0;
   double get _customHeight =>
       double.tryParse(_heightController.text.trim()) ?? 0;
-  double get _customDpi =>
-      sanitizeDpi(double.tryParse(_dpiController.text.trim()) ?? defaultDpi);
+  double get _customDpi {
+    final parsed = double.tryParse(_dpiController.text.trim());
+    if (parsed == null || !parsed.isFinite || parsed <= 0) {
+      return sanitizeDpi(
+        c.isProUnlocked ? defaultDpi : kFreeMaxExportDpi,
+      );
+    }
+    return sanitizeDpi(parsed);
+  }
 
   void _setCustomSize(num width, num height) {
     _widthController.text = formatDimensionValue(width.toDouble());
@@ -731,6 +745,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             color: _panel,
             borderRadius: BorderRadius.circular(16),
             blurSigma: 16,
+            matte: true,
             child: Row(
               children: [
                 Text(
@@ -1212,6 +1227,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               ),
             ],
           );
+          final dpiLocked = dpi > kFreeMaxExportDpi && proLocked;
           final dpiField = Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1232,6 +1248,39 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 fontSize: 14,
                 onChanged: (_) => setState(() {}),
               ),
+              if (!c.isProUnlocked) ...[
+                SizedBox(height: 4),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      LucideIcons.crown,
+                      size: 10,
+                      color: dpiLocked ? ArsiranPalette.pro : _muted,
+                    ),
+                    SizedBox(width: 3),
+                    Flexible(
+                      child: Text(
+                        dpiLocked
+                            ? '${dpi.round()} DPI needs Pro'
+                            : 'Free: up to ${kFreeMaxExportDpi.round()} DPI',
+                        key: ValueKey('custom-dpi-limit-hint'),
+                        maxLines: 2,
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          height: 1.2,
+                          fontWeight: FontWeight.w600,
+                          color: dpiLocked
+                              ? ArsiranPalette.pro
+                              : _muted,
+                          fontFamily: 'Plus Jakarta Sans',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ],
           );
           final controls = Column(
@@ -2025,6 +2074,7 @@ class _ProjectCard extends StatelessWidget {
       color: _panel,
       borderRadius: BorderRadius.circular(16),
       blurSigma: 16,
+      matte: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -2176,6 +2226,7 @@ class _TemplateCard extends StatelessWidget {
         color: _panel,
         borderRadius: BorderRadius.circular(16),
         blurSigma: 16,
+        matte: true,
         child: Material(
           color: Colors.transparent,
           child: InkWell(
@@ -2430,6 +2481,7 @@ class _ProPackCard extends StatelessWidget {
         color: _panel,
         borderRadius: BorderRadius.circular(16),
         blurSigma: 16,
+        matte: true,
         child: Material(
           color: Colors.transparent,
           child: InkWell(

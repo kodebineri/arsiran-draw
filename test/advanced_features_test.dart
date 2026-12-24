@@ -24,6 +24,7 @@ import 'package:arsiran_draw/core/text_layout.dart';
 import 'package:arsiran_draw/core/toolbar_items.dart';
 import 'package:arsiran_draw/core/units.dart';
 import 'package:arsiran_draw/models/vector.dart';
+import 'package:arsiran_draw/pro_bridge/pro_api.dart';
 import 'package:arsiran_draw/state/studio_controller.dart';
 import 'package:arsiran_draw/ui/app_palette.dart';
 import 'package:arsiran_draw/ui/privacy_dialog.dart';
@@ -33,6 +34,20 @@ import 'package:arsiran_draw/ui/trace_image_dialog.dart';
 import 'package:arsiran_draw/ui/transform_panel.dart';
 import 'package:arsiran_draw/ui/studio_screen.dart';
 import 'package:material_ui/material_ui.dart';
+
+class _UnlockedTestBillingService extends DisabledBillingService {
+  @override
+  bool get isPlatformSupported => true;
+
+  @override
+  bool get isAvailable => true;
+
+  @override
+  bool get isInitialized => true;
+
+  @override
+  bool get brushBundleUnlocked => true;
+}
 
 class _MemoryProjectStore extends ProjectStore {
   List<SavedProject> projects = [];
@@ -1556,7 +1571,7 @@ binary-private-data''';
     });
     expect(legacy.defaultUnit, LengthUnit.inch);
     expect(legacy.defaultDpi, isNull);
-    expect(legacy.theme, AppThemePreference.dark);
+    expect(legacy.theme, AppThemePreference.liquidDark);
     expect(legacy.accentColor, isNull);
 
     final cleared = const AppSettings(
@@ -1636,7 +1651,7 @@ binary-private-data''';
     expect(ArsiranPalette.hasCustomAccent, isFalse);
     expect(
       ArsiranPalette.accent.toARGB32(),
-      const Color(0xFF5CC8FF).toARGB32(),
+      const Color(0xFF86B4FF).toARGB32(),
     );
   });
 
@@ -2550,7 +2565,10 @@ binary-private-data''';
 
   testWidgets('precise transform displays and accepts document units',
       (tester) async {
-    final controller = StudioController(store: _MemoryProjectStore());
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      billingService: _UnlockedTestBillingService(),
+    );
     addTearDown(controller.dispose);
     await controller.init();
     await controller.createCustomProject(

@@ -1,3 +1,4 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../state/studio_controller.dart';
@@ -32,13 +33,21 @@ class PatternFillControls extends StatelessWidget {
           color: ArsiranPalette.adapt(const Color(0x14FFFFFF)),
         ),
       ),
-      child: Text(
-        'Pattern fills are part of Arsiran Pro.',
-        style: TextStyle(
-          fontSize: compact ? 10.5 : 11,
-          color: ArsiranPalette.mutedText,
-          fontFamily: 'Plus Jakarta Sans',
-        ),
+      child: Row(
+        children: [
+          Icon(LucideIcons.crown, size: 12, color: ArsiranPalette.pro),
+          const SizedBox(width: 5),
+          Expanded(
+            child: Text(
+              'Pattern fills are part of Arsiran Pro.',
+              style: TextStyle(
+                fontSize: compact ? 10.5 : 11,
+                color: ArsiranPalette.mutedText,
+                fontFamily: 'Plus Jakarta Sans',
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

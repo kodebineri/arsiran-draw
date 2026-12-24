@@ -454,6 +454,12 @@ class StudioController extends ChangeNotifier {
   Future<void> init() async {
     projects = await _store.loadSavedProjects();
     settings = await _settingsStore.loadSettings();
+    // Returning users with existing projects already know the app; don't show
+    // first-launch onboarding again after an update or migration.
+    if (projects.isNotEmpty && !settings.onboardingSeen) {
+      settings = settings.copyWith(onboardingSeen: true);
+      await _settingsStore.persistSettings(settings);
+    }
     gridSize = settings.gridSize;
     settingsNotifier.value = settings;
     doc = projects.isNotEmpty ? projects.first.doc : createBlankDocument();
@@ -616,9 +622,18 @@ class StudioController extends ChangeNotifier {
       AppSettings(
         exportPresets: settings.exportPresets,
         customCanvasPresets: settings.customCanvasPresets,
+        onboardingSeen: settings.onboardingSeen,
       ),
     );
     showToast('Settings reset to defaults');
+  }
+
+  /// True until the user completes the first-launch onboarding walkthrough.
+  bool get showOnboarding => showWelcome && !settings.onboardingSeen;
+
+  Future<void> completeOnboarding() async {
+    if (settings.onboardingSeen) return;
+    await updateSettings(settings.copyWith(onboardingSeen: true));
   }
 
   Future<void> setDefaultUnit(LengthUnit? unit) => updateSettings(
@@ -985,6 +1000,13 @@ class StudioController extends ChangeNotifier {
     activeTool = ToolId.select;
     hasActiveCanvas = true;
     showWelcome = false;
+    // Opening a file, template, or saved project directly means the user is
+    // already working, so don't replay onboarding on their next normal launch.
+    if (!settings.onboardingSeen) {
+      settings = settings.copyWith(onboardingSeen: true);
+      settingsNotifier.value = settings;
+      await _settingsStore.persistSettings(settings);
+    }
     projects = upsertSavedProject(projects, normalized);
     await _store.persistSavedProjects(projects);
     fitToScreen(doc);
@@ -1042,7 +1064,7 @@ class StudioController extends ChangeNotifier {
     required String backgroundColor,
     required bool transparentBackground,
     LengthUnit unit = LengthUnit.px,
-    double dpi = 300,
+    double? dpi,
     RotationUnit rotationUnit = RotationUnit.deg,
   }) async {
     if (width < minArtboardPixels ||
@@ -1054,12 +1076,25 @@ class StudioController extends ChangeNotifier {
       );
       return;
     }
-    if ((width > kFreeMaxCanvasPixels || height > kFreeMaxCanvasPixels) &&
-        !await ensureProFeatureUnlocked(
-          'Free canvases are limited to ${kFreeMaxCanvasPixels.round()} px per '
-          'side. Unlock larger canvas sizes with Arsiran Pro.',
-        )) {
-      return;
+    final tierDefaultDpi = brushBundleUnlocked
+        ? defaultDpi
+        : kFreeMaxExportDpi;
+    final requestedDpi =
+        dpi != null && dpi.isFinite && dpi > 0 ? sanitizeDpi(dpi) : sanitizeDpi(tierDefaultDpi);
+    final needsCanvasPro =
+        width > kFreeMaxCanvasPixels || height > kFreeMaxCanvasPixels;
+    final needsDpiPro = requestedDpi > kFreeMaxExportDpi;
+    if ((needsCanvasPro || needsDpiPro) && !brushBundleUnlocked) {
+      final reason = needsCanvasPro && needsDpiPro
+          ? 'Free canvases are limited to ${kFreeMaxCanvasPixels.round()} px '
+                'per side and ${kFreeMaxExportDpi.round()} DPI. Unlock larger '
+                'canvases and higher resolution with Arsiran Pro.'
+          : needsCanvasPro
+          ? 'Free canvases are limited to ${kFreeMaxCanvasPixels.round()} px per '
+                'side. Unlock larger canvas sizes with Arsiran Pro.'
+          : 'Free resolution is limited to ${kFreeMaxExportDpi.round()} DPI. '
+                'Unlock higher resolution with Arsiran Pro.';
+      if (!await ensureProFeatureUnlocked(reason)) return;
     }
     final base = createBlankDocument(width, height);
     final fresh = base.copyWith(
@@ -1068,7 +1103,7 @@ class StudioController extends ChangeNotifier {
         backgroundColor: backgroundColor,
         transparentBackground: transparentBackground,
         unit: unit,
-        dpi: sanitizeDpi(dpi),
+        dpi: requestedDpi,
         rotationUnit: rotationUnit,
       ),
     );

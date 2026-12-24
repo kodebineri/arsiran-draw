@@ -8,6 +8,7 @@ import 'package:arsiran_draw/pro_bridge/pro_api.dart';
 import 'package:arsiran_draw/core/boolean_ops.dart';
 import 'package:arsiran_draw/core/drag_drop_service.dart';
 import 'package:arsiran_draw/core/file_service.dart';
+import 'package:arsiran_draw/core/free_limits.dart';
 import 'package:arsiran_draw/core/font_manager.dart';
 import 'package:arsiran_draw/core/open_with_service.dart';
 import 'package:arsiran_draw/core/geometry.dart';
@@ -51,7 +52,10 @@ class _MemoryProjectStore extends ProjectStore {
 }
 
 class _MemorySettingsStore extends SettingsStore {
-  AppSettings settings = const AppSettings();
+  _MemorySettingsStore({AppSettings? initial})
+      : settings = initial ?? const AppSettings(onboardingSeen: true);
+
+  AppSettings settings;
 
   @override
   Future<AppSettings> loadSettings() async => settings;
@@ -536,7 +540,10 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final controller = StudioController(store: _MemoryProjectStore());
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+    );
     await controller.init();
     await tester.pumpWidget(ArsiranApp(controller: controller));
     await tester.pumpAndSettle();
@@ -582,7 +589,10 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final controller = StudioController(store: _MemoryProjectStore());
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+    );
     addTearDown(controller.dispose);
     await controller.init();
     await tester.pumpWidget(ArsiranApp(controller: controller));
@@ -639,7 +649,10 @@ void main() {
     await first.returnToWelcome();
     first.dispose();
 
-    final controller = StudioController(store: store);
+    final controller = StudioController(
+      store: store,
+      settingsStore: _MemorySettingsStore(),
+    );
     addTearDown(controller.dispose);
     await controller.init();
     await tester.pumpWidget(ArsiranApp(controller: controller));
@@ -666,7 +679,10 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final controller = StudioController(store: _MemoryProjectStore());
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+    );
     addTearDown(controller.dispose);
     await controller.init();
     await tester.pumpWidget(ArsiranApp(controller: controller));
@@ -721,7 +737,10 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final controller = StudioController(store: _MemoryProjectStore());
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+    );
     addTearDown(controller.dispose);
     await controller.init();
     await tester.pumpWidget(
@@ -1187,7 +1206,7 @@ void main() {
     await tapSetting('settings-reset-all');
     expect(controller.settings.defaultUnit, isNull);
     expect(controller.settings.defaultDpi, isNull);
-    expect(controller.settings.theme, AppThemePreference.dark);
+    expect(controller.settings.theme, AppThemePreference.liquidDark);
     expect(controller.settings.accentColor, isNull);
     expect(controller.settings.visualEffects, isTrue);
     expect(controller.settings.toolbarItems, isNull);
@@ -1195,7 +1214,7 @@ void main() {
     expect(controller.settings.gridSize, defaultGridSize);
     expect(controller.gridSize, defaultGridSize);
     expect(settingsStore.settings.gridSize, defaultGridSize);
-    expect(settingsStore.settings.theme, AppThemePreference.dark);
+    expect(settingsStore.settings.theme, AppThemePreference.liquidDark);
     expect(settingsStore.settings.accentColor, isNull);
     expect(settingsStore.settings.toolbarItems, isNull);
     expect(tester.takeException(), isNull);
@@ -2297,7 +2316,10 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final controller = StudioController(store: _MemoryProjectStore());
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+    );
     addTearDown(controller.dispose);
     await controller.init();
     await tester.pumpWidget(ArsiranApp(controller: controller));
@@ -2332,7 +2354,12 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final controller = StudioController(store: _MemoryProjectStore());
+    final billing = _FakeBillingService()..brushBundleUnlocked = true;
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+      billingService: billing,
+    );
     addTearDown(controller.dispose);
     await controller.init();
     await tester.pumpWidget(ArsiranApp(controller: controller));
@@ -2376,6 +2403,7 @@ void main() {
     final billing = _FakeBillingService()..brushBundleUnlocked = true;
     final controller = StudioController(
       store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
       billingService: billing,
     );
     addTearDown(controller.dispose);
@@ -2427,7 +2455,10 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final controller = StudioController(store: _MemoryProjectStore());
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+    );
     addTearDown(controller.dispose);
     await controller.init();
     await tester.pumpWidget(ArsiranApp(controller: controller));
@@ -2476,7 +2507,10 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final controller = StudioController(store: _MemoryProjectStore());
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+    );
     addTearDown(controller.dispose);
     await controller.init();
     await tester.pumpWidget(ArsiranApp(controller: controller));
@@ -2484,6 +2518,14 @@ void main() {
 
     await tester.tap(find.text('Custom Canvas').first);
     await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('custom-dpi-field')))
+          .controller!
+          .text,
+      '150',
+    );
+    expect(find.byKey(const ValueKey('custom-dpi-limit-hint')), findsOneWidget);
 
     final unitFinder = find.text('Length Unit');
     final quickFinder = find.text('Quick Dimensions');
@@ -2563,9 +2605,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(controller.doc.artboard.unit, LengthUnit.cm);
-    expect(controller.doc.artboard.dpi, 300);
-    expect(controller.doc.artboard.width, closeTo(2480, 1));
-    expect(controller.doc.artboard.height, closeTo(3508, 1));
+    expect(controller.doc.artboard.dpi, kFreeMaxExportDpi);
+    expect(controller.doc.artboard.width, closeTo(1240, 1));
+    expect(controller.doc.artboard.height, closeTo(1754, 1));
     await tester.pump(const Duration(seconds: 2));
   });
 
@@ -3343,7 +3385,10 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final controller = StudioController(store: _MemoryProjectStore());
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      billingService: _FakeBillingService()..brushBundleUnlocked = true,
+    );
     addTearDown(controller.dispose);
     await controller.init();
     await controller.createCustomProject(
@@ -4987,63 +5032,43 @@ void main() {
     expect(find.byKey(const ValueKey('pro-upgrade-sheet')), findsNothing);
   }, skip: !arsiranProPackage);
 
-  testWidgets('debug Pro sheet presents a RevenueCat Flow by checkpoint id', (
+  testWidgets('Pro sheet uses readable light surfaces in light themes', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.physicalSize = const Size(640, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-
-    final fake = _FakeBillingService(
-      offer: const BrushBundleOffer(
-        productIdentifier: 'lifetime',
-        title: 'Lifetime',
-        priceString: '\$9.99',
-      ),
-    );
+    ArsiranPalette.setThemePreference(AppThemePreference.light);
+    ArsiranPalette.setBrightness(Brightness.light);
+    addTearDown(() {
+      ArsiranPalette.setThemePreference(AppThemePreference.liquidDark);
+      ArsiranPalette.setBrightness(Brightness.dark);
+    });
     final controller = StudioController(
       store: _MemoryProjectStore(),
-      billingService: fake,
+      settingsStore: _MemorySettingsStore(),
+      billingService: _FakeBillingService(),
     );
     addTearDown(controller.dispose);
     await controller.init();
     await tester.pumpWidget(
       MaterialApp(
-        theme: ThemeData(brightness: Brightness.dark),
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: Center(
-              child: TextButton(
-                key: const ValueKey('open-pro-sheet-flow'),
-                onPressed: () {
-                  showProUpgradeSheet(context, controller);
-                },
-                child: const Text('Open Pro'),
-              ),
-            ),
-          ),
-        ),
+        theme: ThemeData(brightness: Brightness.light),
+        home: Scaffold(body: ProUpgradeSheet(controller: controller)),
       ),
     );
-    await tester.tap(find.byKey(const ValueKey('open-pro-sheet-flow')));
     await tester.pumpAndSettle();
-    final testFlowButton = find.byKey(
-      const ValueKey('pro-sheet-test-flow'),
-    );
-    expect(testFlowButton, findsOneWidget);
-    await tester.ensureVisible(testFlowButton);
-    await tester.pumpAndSettle();
-    await tester.tap(testFlowButton);
-    await tester.pumpAndSettle();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
-    expect(fake.flowCalls, ['unlock_pro_tool']);
+    final sheetFinder = find.byKey(const ValueKey('pro-upgrade-sheet'));
+    expect(sheetFinder, findsOneWidget);
+    final sheet = tester.widget<Container>(sheetFinder);
+    final decoration = sheet.decoration! as BoxDecoration;
+    final gradient = decoration.gradient! as LinearGradient;
     expect(
-      find.byKey(const ValueKey('pro-upgrade-sheet')),
-      findsNothing,
+      gradient.colors.every((color) => color.computeLuminance() > 0.7),
+      isTrue,
     );
-    await tester.pump(const Duration(seconds: 2));
+    expect(tester.takeException(), isNull);
   }, skip: !arsiranProPackage);
 
   test('billing is unavailable on unsupported platforms and defaults safely', () async {

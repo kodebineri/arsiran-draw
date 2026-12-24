@@ -708,6 +708,7 @@ class _SettingsSection extends StatelessWidget {
       borderRadius: BorderRadius.circular(16),
       border: ArsiranPalette.isLiquid ? null : Border.all(color: border),
       blurSigma: 16,
+      matte: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
