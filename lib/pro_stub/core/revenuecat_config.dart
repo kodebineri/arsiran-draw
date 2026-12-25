@@ -9,10 +9,9 @@ class RevenueCatConfig {
   static const String testStoreApiKey = 'test_free_build';
   static const String androidApiKey = '';
   static const String iosApiKey = '';
-  static const String entitlementId = 'arsiran-draw-pro';
-  static const String lifetimePackageId = 'lifetime';
-  static const String lifetimeProductId = 'lifetime';
-  static const String flowCheckpointId = 'unlock_pro_tool';
+  static const String entitlementId = 'entitlement_pro_lifetime';
+  static const String lifetimePackageId = 'offering_pro_lifetime';
+  static const String lifetimeProductId = 'product_pro_lifetime';
 
   static String? apiKeyFor(TargetPlatform platform, {bool? debugOverride}) {
     if (platform != TargetPlatform.android && platform != TargetPlatform.iOS) {

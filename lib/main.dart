@@ -13,6 +13,7 @@ import 'core/settings_store.dart';
 import 'models/vector.dart' show Point;
 import 'state/studio_controller.dart';
 import 'ui/app_palette.dart';
+import 'ui/fox_toast.dart';
 import 'ui/liquid_glass_background.dart';
 import 'ui/missing_fonts_dialog.dart';
 import 'ui/onboarding_screen.dart';
@@ -334,31 +335,12 @@ class _ArsiranAppState extends State<ArsiranApp> {
             right: 0,
             top: 68,
             child: IgnorePointer(
-              child: Center(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xEE0D0F14),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0x33FFFFFF)),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x66000000),
-                        blurRadius: 18,
-                        offset: Offset(0, 6),
-                      ),
-                    ],
-                  ),
-                  child: Text(
-                    controller.toast!,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFFF8FAFC),
-                    ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Center(
+                  child: AppToastBanner(
+                    message: controller.toast!,
+                    celebrate: controller.toastCelebrate,
                   ),
                 ),
               ),

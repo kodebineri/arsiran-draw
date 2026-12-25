@@ -97,6 +97,8 @@ class StudioController extends ChangeNotifier {
   final SettingsStore _settingsStore;
   final BillingService _billing;
   bool _disposed = false;
+  bool _lastKnownProUnlocked = false;
+  bool _awaitingUnlockConfirmation = false;
   ProUpgradePresenter? _proUpgradePresenter;
   final ValueNotifier<AppSettings> settingsNotifier =
       ValueNotifier(const AppSettings());
@@ -155,6 +157,7 @@ class StudioController extends ChangeNotifier {
   CanvasContextMenuState? contextMenu;
   Size canvasSize = const Size(1000, 800);
   String? toast;
+  bool toastCelebrate = false;
   final ValueNotifier<int> canvasRepaint = ValueNotifier<int>(0);
   final ValueNotifier<int> documentRepaint = ValueNotifier<int>(0);
   final ValueNotifier<double> zoomNotifier = ValueNotifier<double>(0.75);
@@ -473,6 +476,16 @@ class StudioController extends ChangeNotifier {
 
   void _handleBillingChanged() {
     if (_disposed) return;
+    final unlocked = _billing.brushBundleUnlocked;
+    if (_awaitingUnlockConfirmation && unlocked && !_lastKnownProUnlocked) {
+      _awaitingUnlockConfirmation = false;
+      _syncFontEntitlement();
+      notifyListeners();
+      showToast('Arsiran Pro unlocked.', celebrate: true);
+      _lastKnownProUnlocked = unlocked;
+      return;
+    }
+    _lastKnownProUnlocked = unlocked;
     _syncFontEntitlement();
     notifyListeners();
   }
@@ -527,26 +540,23 @@ class StudioController extends ChangeNotifier {
   Future<BillingActionResult> purchaseBrushBundle() => _runBillingAction(
         _billing.purchaseBrushBundle,
         successMessage: 'Arsiran Pro unlocked.',
+        celebrateUnlock: true,
       );
 
   Future<BillingActionResult> presentBrushBundlePaywall() => _runBillingAction(
         _billing.presentBrushBundlePaywall,
         successMessage: 'Arsiran Pro unlocked.',
+        celebrateUnlock: true,
       );
 
   Future<BillingActionResult> restoreBrushBundlePurchases() =>
-      _runBillingAction(_billing.restorePurchases);
+      _runBillingAction(
+        _billing.restorePurchases,
+        celebrateUnlock: true,
+      );
 
   Future<BillingActionResult> openBrushBundleCustomerCenter() =>
       _runBillingAction(_billing.presentCustomerCenter);
-
-  /// Presents a RevenueCat Flow by checkpoint identifier. Used by the
-  /// debug-only Flow test action; pass settlement is handled by the billing
-  /// service's customer-info listener.
-  Future<BillingActionResult> presentRevenueCatFlow(String checkpointId) =>
-      _runBillingAction(
-        () => _billing.presentFlowCheckpoint(checkpointId),
-      );
 
   /// Returns true when the Arsiran Pro entitlement is active. When locked,
   /// presents the branded Pro sheet and reports the resulting access state.
@@ -571,9 +581,24 @@ class StudioController extends ChangeNotifier {
   Future<BillingActionResult> _runBillingAction(
     Future<BillingActionResult> Function() action, {
     String? successMessage,
+    bool celebrateUnlock = false,
   }) async {
+    final wasUnlocked = brushBundleUnlocked;
     final result = await action();
     if (_disposed) return result;
+    final newlyUnlocked =
+        !wasUnlocked &&
+        result.status == BillingActionStatus.success &&
+        result.brushBundleUnlocked;
+    if (newlyUnlocked) {
+      _awaitingUnlockConfirmation = false;
+    } else if (celebrateUnlock &&
+        !wasUnlocked &&
+        result.status == BillingActionStatus.pending &&
+        !result.brushBundleUnlocked) {
+      // Pending purchases unlock asynchronously via the billing listener.
+      _awaitingUnlockConfirmation = true;
+    }
     String? message;
     switch (result.status) {
       case BillingActionStatus.success:
@@ -596,7 +621,7 @@ class StudioController extends ChangeNotifier {
         message = result.message ?? 'Could not complete the purchase.';
     }
     if (message != null && message.isNotEmpty) {
-      showToast(message);
+      showToast(message, celebrate: celebrateUnlock && newlyUnlocked);
     }
     return result;
   }
@@ -623,6 +648,7 @@ class StudioController extends ChangeNotifier {
         exportPresets: settings.exportPresets,
         customCanvasPresets: settings.customCanvasPresets,
         onboardingSeen: settings.onboardingSeen,
+        firstExportSeen: settings.firstExportSeen,
       ),
     );
     showToast('Settings reset to defaults');
@@ -814,13 +840,25 @@ class StudioController extends ChangeNotifier {
     );
   }
 
-  void showToast(String message) {
+  void showToast(
+    String message, {
+    bool celebrate = false,
+    Duration? duration,
+  }) {
     toast = message;
+    toastCelebrate = celebrate;
     _toastTimer?.cancel();
-    _toastTimer = Timer(const Duration(milliseconds: 1800), () {
-      toast = null;
-      notifyListeners();
-    });
+    _toastTimer = Timer(
+      duration ??
+          (celebrate
+              ? const Duration(milliseconds: 2600)
+              : const Duration(milliseconds: 1800)),
+      () {
+        toast = null;
+        toastCelebrate = false;
+        notifyListeners();
+      },
+    );
     notifyListeners();
   }
 
@@ -1811,6 +1849,19 @@ class StudioController extends ChangeNotifier {
     return format == ExportFormat.pdf ? 'PDF' : 'ZIP';
   }
 
+  String _exportPageCountLabel() {
+    final count = doc.pages.length;
+    return '$count ${count == 1 ? 'page' : 'pages'}';
+  }
+
+  /// Marks the one-time first-export milestone and returns true when this
+  /// export is the first successful export.
+  Future<bool> _consumeFirstExportMilestone() async {
+    if (settings.firstExportSeen) return false;
+    await updateSettings(settings.copyWith(firstExportSeen: true));
+    return true;
+  }
+
   Future<void> _saveArtwork(
     ExportFormat format, {
     double? dpi,
@@ -1824,16 +1875,29 @@ class StudioController extends ChangeNotifier {
     }
     final exportDpi = _effectiveExportDpi(dpi);
     final label = _effectiveExportLabel(format, options);
+    final batch = options.batchAllPages && format != ExportFormat.json;
+    final pageCount = _exportPageCountLabel();
+    final bool saved;
     try {
-      final saved = await _files.saveDocument(
+      saved = await _files.saveDocument(
         doc,
         format,
         exportDpi: exportDpi,
         options: options,
       );
-      if (saved) showToast('Saved $label to device');
     } catch (_) {
       showToast('Could not export $label');
+      return;
+    }
+    if (!saved || _disposed) return;
+    final wasFirst = await _consumeFirstExportMilestone();
+    if (_disposed) return;
+    if (batch) {
+      showToast('Batch export complete · $pageCount saved', celebrate: true);
+    } else if (wasFirst) {
+      showToast('First export saved · $label', celebrate: true);
+    } else {
+      showToast('Saved $label to device');
     }
   }
 
@@ -1859,6 +1923,8 @@ class StudioController extends ChangeNotifier {
     }
     final exportDpi = _effectiveExportDpi(dpi);
     final label = _effectiveExportLabel(format, options);
+    final batch = options.batchAllPages && format != ExportFormat.json;
+    final pageCount = _exportPageCountLabel();
     try {
       await _files.shareDocument(
         doc,
@@ -1868,6 +1934,19 @@ class StudioController extends ChangeNotifier {
       );
     } catch (_) {
       showToast('Could not share $label');
+      return;
+    }
+    if (_disposed) return;
+    if (batch) {
+      await _consumeFirstExportMilestone();
+      if (_disposed) return;
+      showToast('Batch export complete · $pageCount shared', celebrate: true);
+      return;
+    }
+    if (settings.firstExportSeen) return;
+    final wasFirst = await _consumeFirstExportMilestone();
+    if (wasFirst && !_disposed) {
+      showToast('First export shared · $label', celebrate: true);
     }
   }
 

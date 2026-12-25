@@ -229,8 +229,8 @@ The app currently enforces these free-tier caps (`lib/core/free_limits.dart`):
 | Custom font imports | **1** | Unlimited |
 | Max canvas side | **4096 px** | Larger - up to **65536 px** per side |
 | Export DPI | **150 DPI** | Up to **2400 DPI** |
-| Pro brushes & patterns | Built-in brushes only | **30 Pro brush presets + 16 pattern fills** (see Pro catalog) |
-| Pro templates & packs | Starter templates only | **30 job templates, 8 vector packs, 8 curated palettes** |
+| Pro brushes & patterns | Built-in brushes only | **40 Pro brush presets + 20 pattern fills** (see Pro catalog) |
+| Pro templates & packs | Starter templates only | **48 job templates, 12 vector packs, 12 curated palettes** |
 | Pro export & production | Basic single-page formats | **Print-ready PDF with bleed/crop marks, batch all pages, SVG clean/minify, output size, saved export/canvas presets** |
 | Custom canvas size presets | — | Saved Pro presets |
 | Commercial/asset license | Free Assets keep their own licenses; user’s original art is always theirs | Pro Asset License for Pro content: commercial use without attribution |
@@ -297,11 +297,11 @@ All assets are bundled under `assets/branding/`:
 | Asset | Path | Usage |
 |---|---|---|
 | Fox mascot (splash) | `assets/branding/mascot_fox.png` | Splash screen mascot |
-| Onboarding fox hero | `assets/branding/onboarding_fox_hero.png` | Intro slide mascot |
+| Onboarding fox hero | `assets/branding/onboarding_fox_hero.png` | Intro slide mascot + Welcome empty-state mascot |
 | Onboarding fox painting | `assets/branding/onboarding_fox_paint.png` | Feature 1 slide mascot |
 | Onboarding fox planning | `assets/branding/onboarding_fox_plan.png` | Feature 2 slide mascot |
 | Onboarding fox wink | `assets/branding/onboarding_fox_wink.png` | Feature 3 slide mascot |
-| Onboarding fox celebrate | `assets/branding/onboarding_fox_celebrate.png` | Pro slide mascot |
+| Onboarding fox celebrate | `assets/branding/onboarding_fox_celebrate.png` | Pro slide mascot + Pro sheet hero and owned state + celebration toast mascot |
 | Onboarding logo mark | `assets/branding/onboarding_logo_mark.png` | Onboarding header brand mark |
 | Header logo (dark theme) | `assets/branding/header_logo.png` | BrandMark, onboarding top bar, splash |
 | Header logo (light theme) | `assets/branding/header_logo_light.png` | BrandMark in light theme |

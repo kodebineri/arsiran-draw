@@ -262,4 +262,62 @@ void main() {
       isFalse,
     );
   });
+
+  test('firstExportSeen persists through settings JSON', () {
+    const settings = AppSettings(firstExportSeen: true);
+    final restored = AppSettings.fromJson(settings.toJson());
+    expect(restored.firstExportSeen, isTrue);
+    expect(const AppSettings().firstExportSeen, isFalse);
+    expect(
+      AppSettings.fromJson(const AppSettings().toJson()).firstExportSeen,
+      isFalse,
+    );
+  });
+
+  testWidgets('settings can replay onboarding and returns to settings', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final settingsStore = _MemorySettingsStore()
+      ..settings = const AppSettings(onboardingSeen: true);
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: settingsStore,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await tester.pumpWidget(ArsiranApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('onboarding-screen')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('welcome-settings-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-page')), findsOneWidget);
+
+    final replayTile = find.byKey(
+      const ValueKey('settings-onboarding-tile'),
+    );
+    await tester.ensureVisible(replayTile);
+    await tester.pumpAndSettle();
+    expect(find.text('Show Onboarding Again'), findsOneWidget);
+    await tester.tap(replayTile);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('onboarding-screen')), findsOneWidget);
+    expect(find.text("Hi! I'm your drawing sidekick."), findsOneWidget);
+    expect(find.byKey(const ValueKey('onboarding-mascot')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('onboarding-skip')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('onboarding-screen')), findsNothing);
+    expect(find.byKey(const ValueKey('settings-page')), findsOneWidget);
+    expect(controller.settings.onboardingSeen, isTrue);
+    expect(settingsStore.settings.onboardingSeen, isTrue);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
 }

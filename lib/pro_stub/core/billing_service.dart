@@ -59,12 +59,6 @@ abstract class BillingService extends ChangeNotifier {
   Future<BillingActionResult> restorePurchases();
   Future<BillingActionResult> presentBrushBundlePaywall();
   Future<BillingActionResult> presentCustomerCenter();
-  Future<BillingActionResult> presentFlowCheckpoint(
-    String checkpointId,
-  ) async => const BillingActionResult(
-    BillingActionStatus.unavailable,
-    message: 'RevenueCat Flows are not available in this build.',
-  );
 }
 
 class DisabledBillingService extends BillingService {

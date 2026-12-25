@@ -124,9 +124,18 @@ final List<_OnboardingSlideData> _onboardingSlides = [
 
 /// First-launch onboarding walkthrough shown once after the splash screen.
 class OnboardingScreen extends StatefulWidget {
-  const OnboardingScreen({super.key, required this.controller});
+  const OnboardingScreen({
+    super.key,
+    required this.controller,
+    this.onDone,
+  });
 
   final StudioController controller;
+
+  /// Called after finishing or skipping when onboarding is replayed as a
+  /// pushed route (for example from Settings). When null, the app shell
+  /// switches away from the first-launch onboarding automatically.
+  final VoidCallback? onDone;
 
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -146,9 +155,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Future<void> _finish() async {
     if (_finishing) return;
+    final onDone = widget.onDone;
     setState(() => _finishing = true);
     await widget.controller.completeOnboarding();
-    if (mounted) setState(() => _finishing = false);
+    if (!mounted) return;
+    if (onDone != null) {
+      onDone();
+      return;
+    }
+    setState(() => _finishing = false);
   }
 
   Future<void> _goToPage(int index) async {

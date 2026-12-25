@@ -197,7 +197,7 @@ Keep the exact Gradle/Kotlin syntax compatible with the existing file; do not co
 ### RevenueCat dashboard
 
 - [ ] Create/verify the Android app for package `com.kodebineri.arsiran.draw`.
-- [ ] Ensure product `product_pro_lifetime` is attached to entitlement `entitlement_pro_lifetime`.
+- [ ] Ensure product `product_pro_lifetime` is attached to entitlement `entitlement_pro_lifetime` in the RevenueCat project. The app uses only `entitlement_pro_lifetime`, `offering_pro_lifetime`, and `product_pro_lifetime`; any other Test Store/legacy product or entitlement ID will not unlock Pro.
 - [ ] Ensure the current (or first available) offering has package `offering_pro_lifetime` (or a Lifetime package) attached to `product_pro_lifetime`.
 - [ ] Copy the production Android SDK key (`goog_...`) for release builds.
 - [ ] Enable Customer Center if your RevenueCat plan supports it (needed for **Purchase Support**); if not enabled, hide or expect the friendly unavailable message.
@@ -329,7 +329,7 @@ flutter build appbundle --release `
 ## Product facts to keep copy in sync
 
 - **Free:** 3 pages/project, 3 custom palettes, 1 custom font import, 4096 px max canvas side, 150 DPI max export, watermark-free SVG/PDF/PNG/JPG/HTML/JSON, new custom canvas defaults to 150 DPI.
-- **Arsiran Pro (one-time purchase):** unlimited pages/palettes/custom fonts, canvases up to 65536 px per side, exports up to 2400 DPI (raster outputs capped at 8192 px/side), 30 Pro brushes, 16 pattern fills, 30 job templates, 8 vector packs, 8 curated palettes, batch export, print-ready PDF with bleed/crop marks, SVG clean/minify, saved export/canvas presets.
+- **Arsiran Pro (one-time purchase):** unlimited pages/palettes/custom fonts, canvases up to 65536 px per side, exports up to 2400 DPI (raster outputs capped at 8192 px/side), 40 Pro brushes, 20 pattern fills, 48 job templates, 12 vector packs, 12 curated palettes, batch export, print-ready PDF with bleed/crop marks, SVG clean/minify, saved export/canvas presets.
 - **Existing content is never deleted or locked** when Pro is inactive; limits only block new content creation beyond free caps.
 - **Pro markers:** crown icons, never padlocks; header shows a crown **PRO** badge only while active.
 - **Onboarding final CTA:** **Start Free** in standard accent color (not a gold Pro buy button).

@@ -168,6 +168,12 @@ class _FakeBillingService extends BillingService {
   @override
   BrushBundleOffer? offer;
 
+  /// Simulates an entitlement arriving later through the customer-info listener.
+  void simulateExternalUnlock() {
+    brushBundleUnlocked = true;
+    notifyListeners();
+  }
+
   bool busy = false;
 
   @override
@@ -179,7 +185,6 @@ class _FakeBillingService extends BillingService {
   int restoreCalls = 0;
   int paywallCalls = 0;
   int customerCenterCalls = 0;
-  final List<String> flowCalls = [];
 
   BillingActionResult purchaseResult = const BillingActionResult(
     BillingActionStatus.success,
@@ -242,15 +247,6 @@ class _FakeBillingService extends BillingService {
   Future<BillingActionResult> presentCustomerCenter() async {
     customerCenterCalls++;
     return customerCenterResult;
-  }
-
-  @override
-  Future<BillingActionResult> presentFlowCheckpoint(String checkpointId) async {
-    flowCalls.add(checkpointId);
-    return const BillingActionResult(
-      BillingActionStatus.success,
-      message: 'Opening RevenueCat Flow.',
-    );
   }
 }
 
@@ -610,6 +606,13 @@ void main() {
     expect(find.text('Start New'), findsOneWidget);
     expect(find.text('Saved Projects'), findsOneWidget);
     expect(find.text('Create your first project'), findsOneWidget);
+    final emptyMascot = tester.widget<Image>(
+      find.byKey(const ValueKey('welcome-empty-mascot')),
+    );
+    expect(
+      (emptyMascot.image as AssetImage).assetName,
+      'assets/branding/onboarding_fox_hero.png',
+    );
 
     final startRect = tester.getRect(startSection);
     final savedRect = tester.getRect(savedSection);
@@ -4243,6 +4246,83 @@ void main() {
     expect(files.shared, [(ExportFormat.svg, 96.0)]);
   });
 
+  test('first export and batch export show celebratory toasts', () async {
+    final files = _FakeExportFileService();
+    final settingsStore = _MemorySettingsStore();
+    final fakeBilling = _FakeBillingService()..brushBundleUnlocked = true;
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: settingsStore,
+      fileService: files,
+      billingService: fakeBilling,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    expect(controller.settings.firstExportSeen, isFalse);
+
+    await controller.exportArtwork(ExportFormat.png);
+    expect(controller.toast, 'First export saved · PNG');
+    expect(controller.toastCelebrate, isTrue);
+    expect(controller.settings.firstExportSeen, isTrue);
+    expect(settingsStore.settings.firstExportSeen, isTrue);
+
+    await controller.exportArtwork(ExportFormat.svg);
+    expect(controller.toast, 'Saved SVG to device');
+    expect(controller.toastCelebrate, isFalse);
+
+    await controller.createPage(name: 'Page 2', width: 800, height: 600);
+    await controller.exportArtwork(
+      ExportFormat.png,
+      options: const ExportOptions(batchAllPages: true),
+    );
+    expect(controller.toast, 'Batch export complete · 2 pages saved');
+    expect(controller.toastCelebrate, isTrue);
+
+    await controller.shareArtwork(
+      ExportFormat.pdf,
+      options: const ExportOptions(batchAllPages: true),
+    );
+    expect(controller.toast, 'Batch export complete · 2 pages shared');
+    expect(controller.toastCelebrate, isTrue);
+  });
+
+  testWidgets('celebration toast shows the fox mascot and then dismisses', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+      fileService: _FakeExportFileService(),
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await tester.pumpWidget(ArsiranApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await controller.exportArtwork(ExportFormat.png);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('app-toast-banner')), findsOneWidget);
+    expect(find.text('First export saved · PNG'), findsOneWidget);
+    final mascotFinder = find.byKey(const ValueKey('toast-mascot'));
+    expect(mascotFinder, findsOneWidget);
+    final mascot = tester.widget<Image>(mascotFinder);
+    expect(
+      (mascot.image as AssetImage).assetName,
+      'assets/branding/onboarding_fox_celebrate.png',
+    );
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('app-toast-banner')), findsNothing);
+    expect(controller.toast, isNull);
+    expect(controller.toastCelebrate, isFalse);
+  });
+
   testWidgets('PNG, JPG, and PDF export renderers honor DPI and formats',
       (tester) async {
     final doc = createBlankDocument(400, 200).copyWith(
@@ -4653,18 +4733,9 @@ void main() {
   });
 
   test('RevenueCat config selects Test Store in debug and requires keys in release', () {
-    expect(
-      RevenueCatConfig.entitlementId,
-      arsiranProPackage ? 'entitlement_pro_lifetime' : 'arsiran-draw-pro',
-    );
-    expect(
-      RevenueCatConfig.lifetimePackageId,
-      arsiranProPackage ? 'offering_pro_lifetime' : 'lifetime',
-    );
-    expect(
-      RevenueCatConfig.lifetimeProductId,
-      arsiranProPackage ? 'product_pro_lifetime' : 'lifetime',
-    );
+    expect(RevenueCatConfig.entitlementId, 'entitlement_pro_lifetime');
+    expect(RevenueCatConfig.lifetimePackageId, 'offering_pro_lifetime');
+    expect(RevenueCatConfig.lifetimeProductId, 'product_pro_lifetime');
     expect(
       RevenueCatConfig.apiKeyFor(TargetPlatform.android, debugOverride: true),
       RevenueCatConfig.testStoreApiKey,
@@ -4695,10 +4766,10 @@ void main() {
   test('billing controller exposes entitlement, purchase, restore and paywall flows', () async {
     final fake = _FakeBillingService(
       offer: const BrushBundleOffer(
-        productIdentifier: 'lifetime',
+        productIdentifier: 'product_pro_lifetime',
         title: 'Lifetime',
         priceString: '\$9.99',
-        packageIdentifier: 'lifetime',
+        packageIdentifier: 'offering_pro_lifetime',
       ),
     );
     final controller = StudioController(
@@ -4719,6 +4790,7 @@ void main() {
     expect(fake.paywallCalls, 1);
     expect(controller.brushBundleUnlocked, isTrue);
     expect(controller.toast, 'Brush Bundle unlocked.');
+    expect(controller.toastCelebrate, isTrue);
 
     var notifications = 0;
     controller.addListener(() => notifications++);
@@ -4748,10 +4820,56 @@ void main() {
     expect(fake.customerCenterCalls, 1);
   });
 
+  test('restoring Pro from locked shows a celebration toast', () async {
+    final fake = _FakeBillingService()
+      ..restoreResult = const BillingActionResult(
+        BillingActionStatus.success,
+        message: 'Arsiran Pro restored.',
+        brushBundleUnlocked: true,
+      );
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      billingService: fake,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+
+    final restored = await controller.restoreBrushBundlePurchases();
+    expect(restored.isSuccess, isTrue);
+    expect(controller.brushBundleUnlocked, isTrue);
+    expect(controller.toast, 'Arsiran Pro restored.');
+    expect(controller.toastCelebrate, isTrue);
+  });
+
+  test('pending purchase unlocks later via listener with celebration toast', () async {
+    final fake = _FakeBillingService()
+      ..purchaseResult = const BillingActionResult(
+        BillingActionStatus.pending,
+        message: 'Your purchase is pending approval.',
+      );
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      billingService: fake,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+
+    final pending = await controller.purchaseBrushBundle();
+    expect(pending.status, BillingActionStatus.pending);
+    expect(controller.brushBundleUnlocked, isFalse);
+    expect(controller.toast, 'Your purchase is pending approval.');
+    expect(controller.toastCelebrate, isFalse);
+
+    fake.simulateExternalUnlock();
+    expect(controller.brushBundleUnlocked, isTrue);
+    expect(controller.toast, 'Arsiran Pro unlocked.');
+    expect(controller.toastCelebrate, isTrue);
+  });
+
   test('billing errors keep brushes locked and surface a friendly toast', () async {
     final fake = _FakeBillingService(
       offer: const BrushBundleOffer(
-        productIdentifier: 'lifetime',
+        productIdentifier: 'product_pro_lifetime',
         title: 'Lifetime',
         priceString: '\$9.99',
       ),
@@ -4799,10 +4917,10 @@ void main() {
 
     final fake = _FakeBillingService(
       offer: const BrushBundleOffer(
-        productIdentifier: 'lifetime',
+        productIdentifier: 'product_pro_lifetime',
         title: 'Lifetime',
         priceString: '\$9.99',
-        packageIdentifier: 'lifetime',
+        packageIdentifier: 'offering_pro_lifetime',
       ),
     );
     final controller = StudioController(
@@ -4835,6 +4953,14 @@ void main() {
     await tester.tap(buyButton);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('pro-upgrade-sheet')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pro-sheet-mascot')), findsOneWidget);
+    final mascot = tester.widget<Image>(
+      find.byKey(const ValueKey('pro-sheet-mascot')),
+    );
+    expect(
+      (mascot.image as AssetImage).assetName,
+      'assets/branding/onboarding_fox_celebrate.png',
+    );
     expect(find.byKey(const ValueKey('pro-sheet-value-brushes')), findsOneWidget);
     expect(find.byKey(const ValueKey('pro-sheet-value-templates')), findsOneWidget);
     expect(find.byKey(const ValueKey('pro-sheet-value-export')), findsOneWidget);
@@ -4907,7 +5033,7 @@ void main() {
 
     final fake = _FakeBillingService(
       offer: const BrushBundleOffer(
-        productIdentifier: 'lifetime',
+        productIdentifier: 'product_pro_lifetime',
         title: 'Lifetime',
         priceString: '\$9.99',
       ),
@@ -4972,7 +5098,7 @@ void main() {
 
     final fake = _FakeBillingService(
       offer: const BrushBundleOffer(
-        productIdentifier: 'lifetime',
+        productIdentifier: 'product_pro_lifetime',
         title: 'Lifetime',
         priceString: '\$9.99',
       ),
@@ -5072,6 +5198,39 @@ void main() {
     expect(
       gradient.colors.every((color) => color.computeLuminance() > 0.7),
       isTrue,
+    );
+    expect(tester.takeException(), isNull);
+  }, skip: !arsiranProPackage);
+
+  testWidgets('Pro sheet owned state shows the celebrating fox mascot', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final fake = _FakeBillingService()..brushBundleUnlocked = true;
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+      billingService: fake,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Scaffold(body: ProUpgradeSheet(controller: controller)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Arsiran Pro is active on this store account.'), findsOneWidget);
+    final ownedMascot = find.byKey(const ValueKey('pro-owned-mascot'));
+    expect(ownedMascot, findsOneWidget);
+    final mascot = tester.widget<Image>(ownedMascot);
+    expect(
+      (mascot.image as AssetImage).assetName,
+      'assets/branding/onboarding_fox_celebrate.png',
     );
     expect(tester.takeException(), isNull);
   }, skip: !arsiranProPackage);

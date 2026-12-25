@@ -41,6 +41,7 @@ class AppSettings {
     this.toolbarItems,
     this.gridSize = defaultGridSize,
     this.onboardingSeen = false,
+    this.firstExportSeen = false,
     this.exportPresets = const [],
     this.customCanvasPresets = const [],
   });
@@ -70,6 +71,9 @@ class AppSettings {
   /// Whether the first-launch onboarding walkthrough has been completed.
   final bool onboardingSeen;
 
+  /// Whether the one-time first-export celebration has been shown.
+  final bool firstExportSeen;
+
   /// Saved Pro export presets (format, DPI, batch/print/SVG options).
   final List<ExportPreset> exportPresets;
 
@@ -95,6 +99,7 @@ class AppSettings {
     bool resetToolbarItems = false,
     double? gridSize,
     bool? onboardingSeen,
+    bool? firstExportSeen,
     List<ExportPreset>? exportPresets,
     List<CustomCanvasPreset>? customCanvasPresets,
   }) =>
@@ -114,6 +119,7 @@ class AppSettings {
                 : normalizeToolbarItemIds(toolbarItems)),
         gridSize: gridSize == null ? this.gridSize : normalizeGridSize(gridSize),
         onboardingSeen: onboardingSeen ?? this.onboardingSeen,
+        firstExportSeen: firstExportSeen ?? this.firstExportSeen,
         exportPresets: exportPresets == null
             ? this.exportPresets
             : normalizeExportPresets(exportPresets),
@@ -134,6 +140,7 @@ class AppSettings {
         if (toolbarItems != null) 'toolbarItems': visibleToolbarItems,
         'gridSize': gridSize,
         if (onboardingSeen) 'onboardingSeen': true,
+        if (firstExportSeen) 'firstExportSeen': true,
         if (exportPresets.isNotEmpty)
           'exportPresets': exportPresets.map((preset) => preset.toJson()).toList(),
         if (customCanvasPresets.isNotEmpty)
@@ -212,6 +219,7 @@ class AppSettings {
         json['gridSize'] is num ? (json['gridSize'] as num).toDouble() : null,
       ),
       onboardingSeen: json['onboardingSeen'] == true,
+      firstExportSeen: json['firstExportSeen'] == true,
       exportPresets: exportPresets,
       customCanvasPresets: customCanvasPresets,
     );

@@ -25,7 +25,7 @@ The full vector editor, local project saving, imports, Free Assets, font library
 - 4096 px maximum canvas side
 - 150 DPI maximum export resolution (new custom canvases start at 150 DPI on Free; entering a higher resolution prompts for Pro)
 
-Arsiran Pro is an optional one-time purchase that removes those limits (up to the 65536 px app ceiling and 2400 DPI, with raster exports capped at 8192 px per side) and adds 30 Pro brushes, 16 pattern fills, 30 job templates, 8 vector packs, 8 palettes, and Pro export/production tools. Pro-locked controls use crown markers, and the Studio header shows a PRO badge while Pro is active. Existing content never becomes locked or deleted when the entitlement is inactive.
+Arsiran Pro is an optional one-time purchase that removes those limits (up to the 65536 px app ceiling and 2400 DPI, with raster exports capped at 8192 px per side) and adds 40 Pro brushes, 20 pattern fills, 48 job templates, 12 vector packs, 12 palettes, and Pro export/production tools. Pro-locked controls use crown markers, and the Studio header shows a PRO badge while Pro is active. Existing content never becomes locked or deleted when the entitlement is inactive.
 
 ## Standalone free build
 

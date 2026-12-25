@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_palette.dart';
+import 'fox_mascot.dart';
 
 import '../pro_bridge/pro_api.dart';
 import '../core/free_limits.dart';
@@ -693,7 +694,16 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               ),
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final compact = constraints.maxWidth < 360;
+                  final compact = constraints.maxWidth < 480;
+                  final mascot = FoxMascot(
+                    asset: foxMascotHeroAsset,
+                    imageKey: const ValueKey('welcome-empty-mascot'),
+                    size: compact ? 64 : 84,
+                    semanticLabel:
+                        'Arsiran Draw fox mascot holding a paintbrush',
+                    glowColor: _accentSoft,
+                    glowOpacity: ArsiranPalette.isDark ? 0.20 : 0.14,
+                  );
                   final description = Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -721,7 +731,14 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        description,
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            mascot,
+                            SizedBox(width: 10),
+                            Expanded(child: description),
+                          ],
+                        ),
                         SizedBox(height: 16),
                         importButton,
                       ],
@@ -729,6 +746,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   }
                   return Row(
                     children: [
+                      mascot,
+                      SizedBox(width: 14),
                       Expanded(child: description),
                       SizedBox(width: 12),
                       importButton,

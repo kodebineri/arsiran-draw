@@ -12,6 +12,7 @@ import 'app_palette.dart';
 import 'glass_surface.dart';
 import 'inspector_panel.dart' show showColorPickerDialog;
 import 'liquid_glass_background.dart';
+import 'onboarding_screen.dart';
 import 'privacy_dialog.dart';
 import '../pro_bridge/pro_api.dart';
 import 'spiral_icon.dart';
@@ -194,6 +195,25 @@ class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key, required this.controller});
 
   final StudioController controller;
+
+  Future<void> _openOnboarding(BuildContext context) {
+    return Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (routeContext) {
+          final screen = OnboardingScreen(
+            controller: controller,
+            onDone: () => Navigator.of(routeContext).maybePop(),
+          );
+          return ArsiranPalette.isLiquid
+              ? LiquidGlassBackground(
+                  dark: ArsiranPalette.isDark,
+                  child: screen,
+                )
+              : screen;
+        },
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -614,6 +634,21 @@ class SettingsPage extends StatelessWidget {
                                     },
                                   ),
                                 ],
+                              ),
+                            ),
+                            _SettingsSection(
+                              panel: panel,
+                              border: border,
+                              icon: LucideIcons.circlePlay,
+                              title: 'Onboarding',
+                              subtitle: 'Replay the five-slide welcome tour. Your projects, canvas, and settings stay exactly as they are.',
+                              child: _SettingsLinkTile(
+                                key: const ValueKey('settings-onboarding-tile'),
+                                border: border,
+                                icon: LucideIcons.sparkles,
+                                title: 'Show Onboarding Again',
+                                subtitle: 'Walk through drawing, editing, export, and Pro tips again',
+                                onTap: () => _openOnboarding(context),
                               ),
                             ),
                             _SettingsSection(
