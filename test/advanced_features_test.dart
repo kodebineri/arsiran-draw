@@ -1518,6 +1518,7 @@ binary-private-data''';
       theme: AppThemePreference.liquidLight,
       accentColor: '#F97316',
       visualEffects: false,
+      palmRejection: true,
     );
     final restored = AppSettings.fromJson(settings.toJson());
     expect(restored.defaultUnit, LengthUnit.inch);
@@ -1525,6 +1526,10 @@ binary-private-data''';
     expect(restored.theme, AppThemePreference.liquidLight);
     expect(restored.accentColor, '#F97316');
     expect(restored.visualEffects, isFalse);
+    expect(restored.palmRejection, isTrue);
+    expect(settings.toJson()['palmRejection'], isTrue);
+    expect(const AppSettings().palmRejection, isFalse);
+    expect(AppSettings.fromJson({'palmRejection': 'invalid'}).palmRejection, isFalse);
     expect(settings.toJson()['defaultUnit'], 'in');
     expect(settings.toJson()['theme'], 'liquidLight');
     expect(settings.toJson()['accentColor'], '#F97316');

@@ -12,7 +12,7 @@ This is the practical checklist for taking the current workspace to a Play Store
 ## Current status snapshot
 
 - `flutter analyze` is clean in both Pro-overlay and standalone Free modes.
-- Pro-overlay test suite currently passes: **199 tests** (standalone Free build: **168 passed + 5 skipped**).
+- Pro-overlay test suite currently passes: **201 tests** (standalone Free build: **170 passed + 5 skipped**).
 - `flutter build apk --debug` and `flutter build apk --release` have both been verified on Android Gradle. The release APK was signed with the local upload certificate (`android/key.properties`); rerun after final code changes.
 - Release signing loads `android/key.properties` when present (gitignored) and falls back to debug signing only for local release testing; complete the keystore backup, Play App Signing enrollment, and release/Play SHA-1 Android OAuth client before publishing.
 - Production RevenueCat / Play Console configuration, Google Drive OAuth production configuration/verification, store graphics/screenshots/video, and real-device purchase/Drive/print verification are still pending.
@@ -81,7 +81,7 @@ flutter build apk --release
 
 Expected:
 - `flutter analyze` — no issues.
-- `flutter test` — all tests pass (currently 199 with the overlay).
+- `flutter test` — all tests pass (currently 201 with the overlay).
 - `flutter build apk --debug` — Android Gradle succeeds.
 - `flutter build apk --release` — Android Gradle succeeds and signs with `android/key.properties` (release certificate, not debug).
 
@@ -279,6 +279,7 @@ Install from the Play internal-testing link on a real Android device/tablet (plu
 - [ ] Purchase Support opens Customer Center when configured.
 
 ### Feature checks
+- [ ] **Palm Rejection (Beta)** in Settings → Stylus Input toggles and persists; with it on, stylus drags draw/edit, palm/finger touches during a stylus stroke are ignored (no cancelled stroke, pinch, pan, or context menu), active touch pan is cancelled when a stylus goes down, and touch pans/zooms only when no stylus is down. Test on real stylus hardware/tablets before removing the beta label or claiming verified palm rejection.
 - [ ] Pro brushes, pattern fills, Pro templates, vector packs, and palettes unlock correctly.
 - [ ] Export dialog **Action** cards switch between Save file, Share, Print, and Save to Drive with one matching primary button; format/DPI/batch options still apply.
 - [ ] Free Print sends the current page to the system print dialog at up to 150 DPI; Pro batch print all pages (one multi-page PDF) and print-ready PDF bleed/crop marks work.
@@ -356,6 +357,7 @@ flutter build apk --release
 - **Print & export actions:** Export dialog **Action** cards (Save file / Share / Print / Save to Drive) with one primary button; Print renders PDF locally at the selected DPI; Pro adds batch print all pages and print-ready PDF printing (bleed, crop marks, trim guides, up to 2400 DPI). Direct printing cost is zero server-side.
 - **Google Drive:** uses Google Sign-In + Drive REST directly (no Arsiran server); optional scopes `drive.readonly` + `drive.file`; Settings shows linked account info and unlink; basic Open/Insert/Save are Free, Pro adds batch export one ZIP (non-PDF) or one multi-page PDF to the app-created `Arsiran Draw` folder. Automatic backup/sync/version history is not part of this integration.
 - **Arsiran Pro (one-time purchase):** unlimited pages/palettes/custom fonts, canvases up to 65536 px per side, exports up to 2400 DPI (raster outputs capped at 8192 px/side), 40 Pro brushes, 20 pattern fills, 48 job templates, 12 vector packs, 12 curated palettes, batch export, print-ready PDF with bleed/crop marks, SVG clean/minify, saved export/canvas presets.
+- **Stylus input (Beta):** Settings → **Stylus Input** has a **Palm Rejection BETA** switch (persisted in `arsiran_settings.json` as `palmRejection`, default off); the tool rail **Palm** modifier (`stylusPen` item) is a shortcut to the same setting. When on, stylus pointers draw/edit normally, touch pointers are ignored while a stylus is down (and stay suppressed until they lift, cancelling an active touch pan/pinch), and touch only pans/zooms when no stylus is active. Marked beta because hardware stylus/palm behavior has not yet been verified on real devices.
 - **Existing content is never deleted or locked** when Pro is inactive; limits only block new content creation beyond free caps.
 - **Pro markers:** crown icons, never padlocks; header shows a crown **PRO** badge only while active.
 - **Onboarding final CTA:** **Start Free** in standard accent color (not a gold Pro buy button).

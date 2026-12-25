@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:arsiran_draw/pro_bridge/pro_api.dart';
 import 'package:arsiran_draw/core/boolean_ops.dart';
@@ -1116,6 +1117,20 @@ void main() {
     expect(settingsStore.settings.visualEffects, isTrue);
     expect(ArsiranVisualEffects.enabled, isTrue);
 
+    await tapSetting('settings-palm-rejection');
+    expect(controller.settings.palmRejection, isTrue);
+    expect(controller.palmRejection, isTrue);
+    expect(settingsStore.settings.palmRejection, isTrue);
+    expect(find.byKey(const ValueKey('settings-palm-rejection-beta')), findsOneWidget);
+    expect(find.text('BETA'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('settings-palm-rejection-status')),
+      findsOneWidget,
+    );
+    await tapSetting('settings-palm-rejection');
+    expect(controller.settings.palmRejection, isFalse);
+    expect(settingsStore.settings.palmRejection, isFalse);
+
     await tapSetting('settings-privacy-tile');
     expect(find.byKey(const ValueKey('privacy-dialog')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('privacy-close')));
@@ -1791,8 +1806,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 20));
     await gesture.moveBy(const Offset(160, 110));
     await tester.pump(const Duration(milliseconds: 20));
+    expect(ArsiranVisualEffects.backdropSuspended.value, isTrue);
     await gesture.up();
     await tester.pumpAndSettle();
+    expect(ArsiranVisualEffects.backdropSuspended.value, isFalse);
 
     expect(controller.doc.objects.length, 1);
     final created = controller.doc.objects.first;
@@ -1803,6 +1820,162 @@ void main() {
 
     controller.undo();
     expect(controller.doc.objects, isEmpty);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets(
+    'palm rejection beta lets stylus draw while palm touches are ignored and touch pans when stylus is up',
+    (tester) async {
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final settingsStore = _MemorySettingsStore(
+        initial: const AppSettings(onboardingSeen: true, palmRejection: true),
+      );
+      final controller = StudioController(
+        store: _MemoryProjectStore(),
+        settingsStore: settingsStore,
+      );
+      addTearDown(controller.dispose);
+      await controller.init();
+      await controller.createCustomProject(
+        name: 'Palm Rejection Test',
+        width: 800,
+        height: 600,
+        backgroundColor: '#FFFFFF',
+        transparentBackground: false,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(brightness: Brightness.dark),
+          home: StudioScreen(controller: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+      controller.setTool(ToolId.rect);
+      await tester.pump();
+
+      final canvasRect = tester.getRect(find.byType(StudioCanvas));
+      final initialViewport = controller.viewport;
+      final start = canvasRect.center - const Offset(120, 80);
+      final stylus = await tester.startGesture(
+        start,
+        kind: PointerDeviceKind.stylus,
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+      await stylus.moveBy(const Offset(140, 90));
+      await tester.pump(const Duration(milliseconds: 20));
+
+      // A palm resting while the stylus is down must be ignored.
+      final palm = await tester.startGesture(
+        canvasRect.center + const Offset(150, 90),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+      await palm.moveBy(const Offset(60, 40));
+      await tester.pump(const Duration(milliseconds: 20));
+      await palm.up();
+      await tester.pump(const Duration(milliseconds: 20));
+
+      await stylus.moveBy(const Offset(30, 20));
+      await tester.pump(const Duration(milliseconds: 20));
+      await stylus.up();
+      await tester.pumpAndSettle();
+
+      expect(controller.doc.objects.length, 1);
+      expect(controller.doc.objects.single, isA<RectObject>());
+      expect(controller.viewport.panX, closeTo(initialViewport.panX, 0.01));
+      expect(controller.viewport.panY, closeTo(initialViewport.panY, 0.01));
+      expect(controller.viewport.zoom, closeTo(initialViewport.zoom, 0.001));
+
+      // With no stylus down, touch pans instead of drawing.
+      final touch = await tester.startGesture(canvasRect.center);
+      await tester.pump(const Duration(milliseconds: 20));
+      await touch.moveBy(const Offset(40, 30));
+      await tester.pump(const Duration(milliseconds: 20));
+      await touch.up();
+      await tester.pumpAndSettle();
+      expect(controller.doc.objects.length, 1);
+      expect(controller.viewport.panX, closeTo(initialViewport.panX + 40, 1));
+      expect(controller.viewport.panY, closeTo(initialViewport.panY + 30, 1));
+      expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 2));
+    },
+  );
+
+  testWidgets('palm rejection lets a stylus take over an active touch pan', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final settingsStore = _MemorySettingsStore(
+      initial: const AppSettings(onboardingSeen: true, palmRejection: true),
+    );
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: settingsStore,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Palm Handover Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: StudioScreen(controller: controller),
+      ),
+    );
+    await tester.pumpAndSettle();
+    controller.setTool(ToolId.rect);
+    await tester.pump();
+
+    final canvasRect = tester.getRect(find.byType(StudioCanvas));
+    final initialViewport = controller.viewport;
+    final touch = await tester.startGesture(
+      canvasRect.center - const Offset(130, 80),
+    );
+    await tester.pump(const Duration(milliseconds: 20));
+    await touch.moveBy(const Offset(20, 15));
+    await tester.pump(const Duration(milliseconds: 20));
+    final pannedViewport = controller.viewport;
+    expect(pannedViewport.panX, closeTo(initialViewport.panX + 20, 1));
+    expect(pannedViewport.panY, closeTo(initialViewport.panY + 15, 1));
+    expect(controller.doc.objects, isEmpty);
+
+    final stylus = await tester.startGesture(
+      canvasRect.center - const Offset(60, 40),
+      kind: PointerDeviceKind.stylus,
+    );
+    await tester.pump(const Duration(milliseconds: 20));
+    await stylus.moveBy(const Offset(100, 80));
+    await tester.pump(const Duration(milliseconds: 20));
+    await touch.moveBy(const Offset(50, 40));
+    await tester.pump(const Duration(milliseconds: 20));
+    await stylus.up();
+    await tester.pumpAndSettle();
+
+    expect(controller.doc.objects.length, 1);
+    expect(controller.doc.objects.single, isA<RectObject>());
+    expect(controller.viewport.panX, closeTo(pannedViewport.panX, 0.5));
+    expect(controller.viewport.panY, closeTo(pannedViewport.panY, 0.5));
+
+    // The touch from before the stylus stays ignored until it lifts.
+    await touch.moveBy(const Offset(30, 20));
+    await tester.pump(const Duration(milliseconds: 20));
+    await touch.up();
+    await tester.pumpAndSettle();
+    expect(controller.doc.objects.length, 1);
+    expect(controller.viewport.panX, closeTo(pannedViewport.panX, 0.5));
+    expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 2));
   });
 
@@ -4216,6 +4389,7 @@ void main() {
       ArsiranPalette.setThemePreference(AppThemePreference.system);
       ArsiranPalette.setBrightness(Brightness.dark);
       ArsiranVisualEffects.setEnabled(true);
+      ArsiranVisualEffects.setBackdropSuspended(false);
     });
     ArsiranPalette.setThemePreference(AppThemePreference.liquidLight);
     ArsiranPalette.setBrightness(Brightness.light);
@@ -4254,6 +4428,16 @@ void main() {
     ArsiranVisualEffects.setEnabled(true);
     await tester.pumpWidget(buildTree());
     await tester.pumpAndSettle();
+    expect(find.byType(BackdropFilter), findsOneWidget);
+
+    // During active canvas gestures the backdrop blur is suspended so
+    // Liquid Glass stays responsive, then restored when the pointer lifts.
+    ArsiranVisualEffects.setBackdropSuspended(true);
+    await tester.pump();
+    expect(find.byType(BackdropFilter), findsNothing);
+    expect(find.text('Frosted Glass'), findsOneWidget);
+    ArsiranVisualEffects.setBackdropSuspended(false);
+    await tester.pump();
     expect(find.byType(BackdropFilter), findsOneWidget);
   });
 

@@ -468,6 +468,17 @@ class SettingsPage extends StatelessWidget {
                             _SettingsSection(
                               panel: panel,
                               border: border,
+                              icon: LucideIcons.penTool,
+                              title: 'Stylus Input',
+                              subtitle: 'Experimental palm rejection and stylus-priority handling. Marked beta because real stylus and palm behavior has not been verified on every device yet.',
+                              child: _PalmRejectionTile(
+                                enabled: settings.palmRejection,
+                                onChanged: controller.setPalmRejection,
+                              ),
+                            ),
+                            _SettingsSection(
+                              panel: panel,
+                              border: border,
                               icon: LucideIcons.sunMoon,
                               title: 'Theme',
                               subtitle: 'Choose appearance for app chrome, dialogs, and settings.',
@@ -1215,6 +1226,117 @@ class _ProSettingsPanel extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+class _PalmRejectionTile extends StatelessWidget {
+  const _PalmRejectionTile({required this.enabled, required this.onChanged});
+
+  final bool enabled;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = ArsiranPalette.mutedText;
+    final accent = ArsiranPalette.accent;
+    final accentSoft = ArsiranPalette.accentSoft;
+    return InkWell(
+      key: const ValueKey('settings-palm-rejection-tile'),
+      onTap: () => onChanged(!enabled),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: ArsiranPalette.adapt(const Color(0x0FFFFFFF)),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: ArsiranPalette.border),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: ArsiranPalette.adapt(const Color(0x264F7DF3)),
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Icon(
+                LucideIcons.penTool,
+                size: 17,
+                color: accentSoft,
+              ),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          'Palm Rejection',
+                          style: TextStyle(
+                            color: ArsiranPalette.primaryText,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            fontFamily: 'Plus Jakarta Sans',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        key: const ValueKey('settings-palm-rejection-beta'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: accent.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: accent.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: Text(
+                          'BETA',
+                          style: TextStyle(
+                            color: accentSoft,
+                            fontSize: 8.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.6,
+                            fontFamily: 'Plus Jakarta Sans',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    enabled
+                        ? 'Beta on — stylus draws and edits; palm touches are ignored while the stylus is down, and touch pan/zoom works only when the stylus is up.'
+                        : 'Off — touch and stylus both draw and interact normally.',
+                    key: const ValueKey('settings-palm-rejection-status'),
+                    style: TextStyle(
+                      color: muted,
+                      fontSize: 10.5,
+                      height: 1.35,
+                      fontFamily: 'Plus Jakarta Sans',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Switch(
+              key: const ValueKey('settings-palm-rejection'),
+              value: enabled,
+              onChanged: onChanged,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

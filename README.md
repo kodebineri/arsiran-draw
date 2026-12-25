@@ -14,6 +14,7 @@ Tablet-first vector illustration studio built with Flutter for Android tablets a
 - Separate Document Settings and Export dialogs
 - SVG, PDF, PNG, JPG, `.arsiran.json`, and HTML export, plus project/image/SVG/PDF/AI/EPS/PSD import
 - Vector tools: select, node editing, perspective, pen, pencil, brush, shapes, lines, text, buttons, connectors, fill, eyedropper, and pan
+- Beta **Palm Rejection** in Settings → Stylus Input (also the tool-rail **Palm** modifier): ignores finger/palm touches while a stylus is down, lets touch pan/zoom only when the stylus is up; marked beta until verified on real stylus hardware
 - Multi-touch pinch zoom/pan, stylus-only drawing mode, magnetic snapping, and grid snapping
 - Layers, groups, boolean operations, clipping masks, fills/gradients/pattern fills, stroke controls, effects, and blend modes
 - Undo/redo history and automatic local project persistence

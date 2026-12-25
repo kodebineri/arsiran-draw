@@ -25,6 +25,7 @@ import '../models/vector.dart';
 import '../state/studio_controller.dart';
 import 'text_edit_dialog.dart';
 import 'touch_pulse.dart';
+import 'visual_effects.dart';
 
 enum _DragKind {
   none,
@@ -75,6 +76,9 @@ class _StudioCanvasState extends State<StudioCanvas> {
   Offset? _pulseLocal;
 
   final Map<int, _PointerInfo> _pointers = {};
+  final Set<int> _activeStylusPointers = {};
+  final Set<int> _suppressedTouchPointers = {};
+  bool _backdropSuspendedForGesture = false;
   _DragKind _dragKind = _DragKind.none;
   int? _activePointer;
   Offset _startScreen = Offset.zero;
@@ -158,10 +162,17 @@ class _StudioCanvasState extends State<StudioCanvas> {
     _cancelPendingMoveFlush();
     _pendingMove = null;
     _pendingPencilMoves.clear();
+    _setBackdropSuspended(false);
     _documentContentCache.dispose();
     StudioImageCache.instance.removeListener(_onImageReady);
     _focusNode.dispose();
     super.dispose();
+  }
+
+  void _setBackdropSuspended(bool suspended) {
+    if (_backdropSuspendedForGesture == suspended) return;
+    _backdropSuspendedForGesture = suspended;
+    ArsiranVisualEffects.setBackdropSuspended(suspended);
   }
 
   void _clearLongPress() {
@@ -438,8 +449,77 @@ class _StudioCanvasState extends State<StudioCanvas> {
 
   // Pointer lifecycle ------------------------------------------------------------------
 
+  bool _isStylusKind(PointerDeviceKind kind) =>
+      kind == PointerDeviceKind.stylus ||
+      kind == PointerDeviceKind.invertedStylus;
+
+  /// Palm rejection: when a stylus goes down while touch pointers are active,
+  /// cancel the touch gesture and ignore those same touch pointers until they
+  /// lift so a resting palm cannot pan/zoom or cancel the stylus stroke.
+  void _dismissTouchPointersForStylus() {
+    final touchIds = _pointers.entries
+        .where((entry) => entry.value.kind == PointerDeviceKind.touch)
+        .map((entry) => entry.key)
+        .toList(growable: false);
+    if (touchIds.isEmpty) return;
+    for (final id in touchIds) {
+      _pointers.remove(id);
+      _suppressedTouchPointers.add(id);
+    }
+    final activeWasTouch =
+        _activePointer != null && touchIds.contains(_activePointer);
+    _clearLongPress();
+    _cancelPendingMoveFlush();
+    _pendingMove = null;
+    _pendingPencilMoves.clear();
+    _pinching = false;
+    _pinchStartViewport = null;
+    _suppressPointerUntilAllUp = false;
+    if (activeWasTouch || _dragKind == _DragKind.pan) {
+      _cancelActiveDrag();
+    }
+  }
+
   void _onPointerDown(PointerDownEvent e) {
     _focusNode.requestFocus();
+    if (c.palmRejection) {
+      if (e.kind == PointerDeviceKind.touch) {
+        if (_activeStylusPointers.isNotEmpty) {
+          _suppressedTouchPointers.add(e.pointer);
+          return;
+        }
+        _pointers[e.pointer] = _PointerInfo(
+          e.localPosition,
+          e.localPosition,
+          DateTime.now(),
+          e.kind,
+        );
+        if (_suppressPointerUntilAllUp) return;
+        _clearLongPress();
+        _cancelPendingMoveFlush();
+        _pendingMove = null;
+        _pendingPencilMoves.clear();
+        if (_pointers.length >= 2) {
+          _cancelActiveDrag();
+          _beginPinch();
+          return;
+        }
+        // No stylus is active: touch only pans/zooms in palm-rejection mode.
+        _activePointer = e.pointer;
+        _startScreen = e.localPosition;
+        _startWorld = _screenToWorld(e.localPosition);
+        _startViewport = c.viewport;
+        _moved = false;
+        _dragLongPressMenu = false;
+        _guides = [];
+        _dragKind = _DragKind.pan;
+        return;
+      }
+      if (_isStylusKind(e.kind)) {
+        _dismissTouchPointersForStylus();
+        _activeStylusPointers.add(e.pointer);
+      }
+    }
     _pointers[e.pointer] = _PointerInfo(
       e.localPosition,
       e.localPosition,
@@ -568,18 +648,6 @@ class _StudioCanvasState extends State<StudioCanvas> {
     }
 
     final tool = c.activeTool;
-    final stylusOnly = c.stylusOnlyDraw &&
-        tool != ToolId.select &&
-        tool != ToolId.node &&
-        tool != ToolId.perspective &&
-        tool != ToolId.pan &&
-        tool != ToolId.eyedropper &&
-        tool != ToolId.fill;
-    if (stylusOnly && e.kind != PointerDeviceKind.stylus) {
-      c.showToast('Stylus-only drawing is on');
-      _dragKind = _DragKind.none;
-      return;
-    }
 
     if (tool == ToolId.pan) {
       _dragKind = _DragKind.pan;
@@ -933,8 +1001,13 @@ class _StudioCanvasState extends State<StudioCanvas> {
   /// This keeps fast pen/cursor movement responsive even when the input device
   /// reports at 120-240 Hz.
   void _onPointerMove(PointerMoveEvent e) {
+    if (_suppressedTouchPointers.isNotEmpty &&
+        _suppressedTouchPointers.contains(e.pointer)) {
+      return;
+    }
     final info = _pointers[e.pointer];
     if (info == null) return;
+    _setBackdropSuspended(true);
     info.position = e.localPosition;
     if (_longPressTimer != null &&
         (e.localPosition - _longPressStartLocal).distance > 8) {
@@ -1413,11 +1486,23 @@ class _StudioCanvasState extends State<StudioCanvas> {
     }
   }
 
+  void _resumeBackdropIfIdle() {
+    if (_pointers.isEmpty && _activeStylusPointers.isEmpty) {
+      _setBackdropSuspended(false);
+    }
+  }
+
   void _onPointerUp(PointerUpEvent e) {
+    if (_suppressedTouchPointers.remove(e.pointer)) {
+      _resumeBackdropIfIdle();
+      return;
+    }
+    _activeStylusPointers.remove(e.pointer);
     _flushPendingMoves();
     _clearLongPress();
     _dragLongPressMenu = false;
     final info = _pointers.remove(e.pointer);
+    _resumeBackdropIfIdle();
     if (_pinching) {
       if (_pointers.length < 2) {
         _pinching = false;
@@ -1632,6 +1717,7 @@ class _StudioCanvasState extends State<StudioCanvas> {
     // Double-tap detection.
     final now = DateTime.now().millisecondsSinceEpoch;
     if (info != null &&
+        !(c.palmRejection && info.kind == PointerDeviceKind.touch) &&
         now - info.downTime.millisecondsSinceEpoch < 300 &&
         (local - info.startPosition).distance < 10) {
       if (now - _lastTapTime < 360 && (local - _lastTapLocal).distance < 28) {
@@ -1895,12 +1981,18 @@ class _StudioCanvasState extends State<StudioCanvas> {
   }
 
   void _onPointerCancel(PointerCancelEvent e) {
+    if (_suppressedTouchPointers.remove(e.pointer)) {
+      _resumeBackdropIfIdle();
+      return;
+    }
+    _activeStylusPointers.remove(e.pointer);
     _cancelPendingMoveFlush();
     _pendingMove = null;
     _pendingPencilMoves.clear();
     _clearLongPress();
     _dragLongPressMenu = false;
     _pointers.remove(e.pointer);
+    _resumeBackdropIfIdle();
     if (_pointers.isEmpty) {
       _cancelActiveDrag();
       _pinching = false;

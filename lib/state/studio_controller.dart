@@ -138,10 +138,13 @@ class StudioController extends ChangeNotifier {
   double gridSize = 20;
   bool constrainMode = false;
   bool keepAspectRatio = false;
-  bool stylusOnlyDraw = false;
   double pencilSmoothing = 4;
   double brushSmoothing = 4;
   BrushType activeBrush = BrushType.ink;
+
+  /// Beta palm rejection / stylus-priority input handling (persisted in
+  /// [AppSettings.palmRejection]).
+  bool get palmRejection => settings.palmRejection;
 
   /// Selected Pro brush preset id, or null when a free/custom brush is active.
   String? activeProBrushId;
@@ -2513,10 +2516,8 @@ class StudioController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setStylusOnlyDraw(bool value) {
-    stylusOnlyDraw = value;
-    notifyListeners();
-  }
+  Future<void> setPalmRejection(bool enabled) =>
+      updateSettings(settings.copyWith(palmRejection: enabled));
 
   void setPencilSmoothing(double value) {
     pencilSmoothing = value;
@@ -3915,7 +3916,9 @@ class StudioController extends ChangeNotifier {
   void updatePenHover(Point? hover, bool closingHover) {
     if (penDraft == null) return;
     penDraft = penDraft!.copyWith(hoverPoint: hover, closingHover: closingHover);
-    notifyListeners();
+    // High-frequency cursor/drag preview: repaint only the canvas overlay
+    // instead of rebuilding the whole editor shell on every pointer move.
+    _requestCanvasRepaint();
   }
 
   void addPenPoint(Point pt, {Point? outHandle}) {
@@ -3939,7 +3942,8 @@ class StudioController extends ChangeNotifier {
       clearOutHandle: delta.x.abs() + delta.y.abs() < 2,
     );
     penDraft = penDraft!.copyWith(nodes: nodes);
-    notifyListeners();
+    // High-frequency handle drag preview: repaint only the canvas overlay.
+    _requestCanvasRepaint();
   }
 
   void undoPenPoint() {

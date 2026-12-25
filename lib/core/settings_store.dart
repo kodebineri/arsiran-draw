@@ -42,6 +42,7 @@ class AppSettings {
     this.gridSize = defaultGridSize,
     this.onboardingSeen = false,
     this.firstExportSeen = false,
+    this.palmRejection = false,
     this.exportPresets = const [],
     this.customCanvasPresets = const [],
   });
@@ -74,6 +75,11 @@ class AppSettings {
   /// Whether the one-time first-export celebration has been shown.
   final bool firstExportSeen;
 
+  /// Beta palm rejection / stylus-priority input handling. When enabled,
+  /// styluses draw/edit while touch pointers only pan/zoom when no stylus is
+  /// down and are ignored while a stylus is active.
+  final bool palmRejection;
+
   /// Saved Pro export presets (format, DPI, batch/print/SVG options).
   final List<ExportPreset> exportPresets;
 
@@ -100,6 +106,7 @@ class AppSettings {
     double? gridSize,
     bool? onboardingSeen,
     bool? firstExportSeen,
+    bool? palmRejection,
     List<ExportPreset>? exportPresets,
     List<CustomCanvasPreset>? customCanvasPresets,
   }) =>
@@ -120,6 +127,7 @@ class AppSettings {
         gridSize: gridSize == null ? this.gridSize : normalizeGridSize(gridSize),
         onboardingSeen: onboardingSeen ?? this.onboardingSeen,
         firstExportSeen: firstExportSeen ?? this.firstExportSeen,
+        palmRejection: palmRejection ?? this.palmRejection,
         exportPresets: exportPresets == null
             ? this.exportPresets
             : normalizeExportPresets(exportPresets),
@@ -141,6 +149,7 @@ class AppSettings {
         'gridSize': gridSize,
         if (onboardingSeen) 'onboardingSeen': true,
         if (firstExportSeen) 'firstExportSeen': true,
+        'palmRejection': palmRejection,
         if (exportPresets.isNotEmpty)
           'exportPresets': exportPresets.map((preset) => preset.toJson()).toList(),
         if (customCanvasPresets.isNotEmpty)
@@ -220,6 +229,7 @@ class AppSettings {
       ),
       onboardingSeen: json['onboardingSeen'] == true,
       firstExportSeen: json['firstExportSeen'] == true,
+      palmRejection: json['palmRejection'] == true,
       exportPresets: exportPresets,
       customCanvasPresets: customCanvasPresets,
     );

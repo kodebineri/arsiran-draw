@@ -10,10 +10,21 @@ class ArsiranVisualEffects {
 
   static bool _enabled = true;
 
+  /// While true, expensive backdrop blur is skipped for chrome panels so
+  /// canvas gestures stay responsive (e.g. Liquid Glass themes on Android).
+  static final ValueNotifier<bool> backdropSuspended =
+      ValueNotifier<bool>(false);
+
   static bool get enabled => _enabled;
 
   static void setEnabled(bool enabled) {
     _enabled = enabled;
+  }
+
+  static void setBackdropSuspended(bool suspended) {
+    if (backdropSuspended.value != suspended) {
+      backdropSuspended.value = suspended;
+    }
   }
 }
 
@@ -34,9 +45,20 @@ class AdaptiveBackdropFilter extends StatelessWidget {
     if (!ArsiranVisualEffects.enabled || blurSigma <= 0) {
       return child;
     }
-    return BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+    return ValueListenableBuilder<bool>(
+      valueListenable: ArsiranVisualEffects.backdropSuspended,
       child: child,
+      builder: (context, suspended, child) {
+        if (suspended ||
+            !ArsiranVisualEffects.enabled ||
+            blurSigma <= 0) {
+          return child!;
+        }
+        return BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+          child: child!,
+        );
+      },
     );
   }
 }

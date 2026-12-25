@@ -1868,21 +1868,21 @@ class _ToolRail extends StatelessWidget {
                   if (showStylusPen)
                     _ModifierButton(
                       icon: LucideIcons.tablet,
-                      label: 'Pen',
-                      active: controller.stylusOnlyDraw,
+                      label: 'Palm',
+                      active: controller.palmRejection,
                       activeColor: ArsiranPalette.adapt(Color(0xFF6EE7B7)),
                       activeBackground: ArsiranPalette.adapt(Color(0x3310B981)),
                       activeBorder: ArsiranPalette.adapt(Color(0x806EE7B7)),
-                      tooltip: controller.stylusOnlyDraw
-                          ? 'Stylus-Only Draw Active (Touch pans canvas)'
-                          : 'Finger + Stylus Draw Active',
+                      tooltip: controller.palmRejection
+                          ? 'Palm Rejection (Beta) Active — Stylus Draws, Touch Pans/Zooms When Stylus Is Up'
+                          : 'Palm Rejection (Beta) Off — Finger + Stylus Draw',
                       onTap: () {
-                        final next = !controller.stylusOnlyDraw;
-                        controller.setStylusOnlyDraw(next);
+                        final next = !controller.palmRejection;
+                        controller.setPalmRejection(next);
                         controller.showToast(
                           next
-                              ? 'Stylus-Only Draw Active'
-                              : 'Touch + Stylus Draw',
+                              ? 'Palm Rejection (Beta) On'
+                              : 'Palm Rejection (Beta) Off',
                         );
                       },
                     ),

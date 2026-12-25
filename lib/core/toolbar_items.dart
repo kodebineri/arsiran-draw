@@ -48,7 +48,7 @@ String toolbarItemLabel(String id) => switch (id) {
       'eyedropper' => 'Sample',
       'pan' => 'Pan',
       'constrain' => '1:1 Constrain',
-      'stylusPen' => 'Pen Mode',
+      'stylusPen' => 'Palm Rejection (Beta)',
       _ => id,
     };
 
