@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/free_limits.dart';
+import '../core/google_drive_service.dart';
 import '../core/renderer.dart' show parseColor;
 import '../core/settings_store.dart';
 import '../core/toolbar_items.dart';
@@ -530,6 +531,12 @@ class SettingsPage extends StatelessWidget {
                                 ],
                               ),
                             ),
+                            if (controller.googleDriveService.isAvailable)
+                              _GoogleDriveSettingsSection(
+                                controller: controller,
+                                panel: panel,
+                                border: border,
+                              ),
                             _SettingsSection(
                               panel: panel,
                               border: border,
@@ -776,6 +783,262 @@ class _SettingsSection extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           child,
+        ],
+      ),
+    );
+  }
+}
+
+class _GoogleDriveSettingsSection extends StatefulWidget {
+  const _GoogleDriveSettingsSection({
+    required this.controller,
+    required this.panel,
+    required this.border,
+  });
+
+  final StudioController controller;
+  final Color panel;
+  final Color border;
+
+  @override
+  State<_GoogleDriveSettingsSection> createState() =>
+      _GoogleDriveSettingsSectionState();
+}
+
+class _GoogleDriveSettingsSectionState
+    extends State<_GoogleDriveSettingsSection> {
+  GoogleDriveAccountInfo? _account;
+  bool _loading = true;
+  bool _unlinking = false;
+  String? _feedback;
+  bool _feedbackIsError = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAccount();
+  }
+
+  Future<void> _loadAccount() async {
+    GoogleDriveAccountInfo? account;
+    try {
+      account = await widget.controller.googleDriveAccount();
+    } catch (_) {
+      account = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _account = account;
+      _loading = false;
+    });
+  }
+
+  Future<void> _unlink() async {
+    if (_unlinking) return;
+    setState(() {
+      _unlinking = true;
+      _feedback = null;
+    });
+    final success = await widget.controller.unlinkGoogleDriveAccount();
+    if (!mounted) return;
+    setState(() {
+      _unlinking = false;
+      if (success) {
+        _account = null;
+        _feedback = 'Google Drive account unlinked';
+        _feedbackIsError = false;
+      } else {
+        _feedback =
+            'Could not unlink Google Drive account. Check your connection and try again.';
+        _feedbackIsError = true;
+      }
+    });
+  }
+
+  Widget _statusCard() {
+    final text = ArsiranPalette.primaryText;
+    final muted = ArsiranPalette.mutedText;
+    final accent = ArsiranPalette.accent;
+    final accentSoft = ArsiranPalette.accentSoft;
+    final border = widget.border;
+
+    final String keyName;
+    final IconData icon;
+    final String title;
+    final String subtitle;
+    Color? iconColor;
+    Color? tint;
+    Widget? leading;
+    final linked = !_loading && _account != null;
+
+    if (_loading) {
+      keyName = 'settings-google-drive-checking';
+      icon = LucideIcons.cloud;
+      title = 'Checking linked account…';
+      subtitle = 'Looking for a Google account linked to this device.';
+      iconColor = muted;
+      tint = ArsiranPalette.adapt(const Color(0x0FFFFFFF));
+      leading = SizedBox(
+        width: 16,
+        height: 16,
+        child: CircularProgressIndicator(
+          strokeWidth: 2,
+          color: accentSoft,
+        ),
+      );
+    } else if (_account != null) {
+      final account = _account!;
+      keyName = 'settings-google-drive-linked';
+      icon = LucideIcons.badgeCheck;
+      title = account.label;
+      subtitle = '${account.email} · Google Drive linked';
+      iconColor = accentSoft;
+      tint = accent.withValues(alpha: 0.10);
+    } else {
+      keyName = 'settings-google-drive-unlinked';
+      icon = LucideIcons.cloudOff;
+      title = 'No Google Drive account linked';
+      subtitle =
+          'You will choose a Google account the next time you use Open, Insert, or Save to Drive.';
+      iconColor = muted;
+      tint = ArsiranPalette.adapt(const Color(0x0FFFFFFF));
+    }
+
+    return Container(
+      key: ValueKey(keyName),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      decoration: BoxDecoration(
+        color: tint,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: linked ? accent : border),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: leading ?? Icon(icon, size: 17, color: iconColor),
+          ),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    color: text,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    color: muted,
+                    fontSize: 10.5,
+                    height: 1.35,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _feedbackBanner() {
+    final error = _feedbackIsError;
+    final color = error
+        ? ArsiranPalette.adapt(const Color(0xFFFDA4AF))
+        : ArsiranPalette.accentSoft;
+    final border = error
+        ? ArsiranPalette.adapt(const Color(0x66FB7185))
+        : ArsiranPalette.accent;
+    return Container(
+      key: const ValueKey('settings-google-drive-feedback'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            error ? LucideIcons.circleAlert : LucideIcons.check,
+            size: 15,
+            color: color,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _feedback!,
+              style: TextStyle(
+                color: ArsiranPalette.primaryText,
+                fontSize: 11,
+                height: 1.35,
+                fontWeight: FontWeight.w600,
+                fontFamily: 'Plus Jakarta Sans',
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final account = _account;
+    return _SettingsSection(
+      panel: widget.panel,
+      border: widget.border,
+      icon: LucideIcons.cloudDownload,
+      title: 'Google Drive',
+      subtitle:
+          'Open from Drive, insert images/vectors, and Save to Drive are free. Batch export to Drive is Pro.',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_feedback != null) ...[
+            _feedbackBanner(),
+            const SizedBox(height: 10),
+          ],
+          _statusCard(),
+          if (!_loading && account != null) ...[
+            const SizedBox(height: 10),
+            _SettingsLinkTile(
+              key: const ValueKey('settings-google-drive-unlink'),
+              border: widget.border,
+              icon: LucideIcons.logOut,
+              title: _unlinking
+                  ? 'Unlinking Google Drive Account…'
+                  : 'Unlink Google Drive Account',
+              subtitle:
+                  'Sign out and revoke this app\'s Drive access so you can choose another account',
+              onTap: _unlinking ? null : _unlink,
+              trailing: _unlinking
+                  ? SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: ArsiranPalette.accentSoft,
+                      ),
+                    )
+                  : null,
+            ),
+          ],
         ],
       ),
     );
@@ -1423,68 +1686,75 @@ class _SettingsLinkTile extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.trailing,
   });
 
   final Color border;
   final IconData icon;
   final String title;
   final String subtitle;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     final text = ArsiranPalette.primaryText;
     final muted = ArsiranPalette.mutedText;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-        decoration: BoxDecoration(
-          color: ArsiranPalette.adapt(const Color(0x0FFFFFFF)),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: border),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: ArsiranPalette.adapt(const Color(0x264F7DF3)),
-                borderRadius: BorderRadius.circular(9),
+    final enabled = onTap != null;
+    return Opacity(
+      opacity: enabled ? 1 : 0.6,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          decoration: BoxDecoration(
+            color: ArsiranPalette.adapt(const Color(0x0FFFFFFF)),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: border),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: ArsiranPalette.adapt(const Color(0x264F7DF3)),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(icon, size: 17, color: ArsiranPalette.accentSoft),
               ),
-              child: Icon(icon, size: 17, color: ArsiranPalette.accentSoft),
-            ),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      color: text,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      fontFamily: 'Plus Jakarta Sans',
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        color: text,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        fontFamily: 'Plus Jakarta Sans',
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      color: muted,
-                      fontSize: 10.5,
-                      height: 1.35,
-                      fontFamily: 'Plus Jakarta Sans',
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        color: muted,
+                        fontSize: 10.5,
+                        height: 1.35,
+                        fontFamily: 'Plus Jakarta Sans',
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            Icon(LucideIcons.chevronRight, size: 16, color: muted),
-          ],
+              const SizedBox(width: 8),
+              trailing ?? Icon(LucideIcons.chevronRight, size: 16, color: muted),
+            ],
+          ),
         ),
       ),
     );

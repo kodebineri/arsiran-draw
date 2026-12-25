@@ -60,6 +60,7 @@ class _ExportDialogState extends State<_ExportDialog> {
   late final TextEditingController _heightController;
   late final TextEditingController _bleedController;
   ExportFormat _format = ExportFormat.png;
+  ExportAction _action = ExportAction.save;
   bool _batchAllPages = false;
   bool _aspectLocked = true;
   bool _customOutputSize = false;
@@ -349,6 +350,20 @@ class _ExportDialogState extends State<_ExportDialog> {
     return true;
   }
 
+  String get _primaryActionLabel => switch (_action) {
+        ExportAction.save => 'Export ${_formatLabel(_format)}',
+        ExportAction.share => 'Share ${_formatLabel(_format)}',
+        ExportAction.drive => 'Save to Drive',
+        ExportAction.print => 'Print PDF',
+      };
+
+  IconData get _primaryActionIcon => switch (_action) {
+        ExportAction.save => LucideIcons.save,
+        ExportAction.share => LucideIcons.share2,
+        ExportAction.drive => LucideIcons.cloudUpload,
+        ExportAction.print => LucideIcons.printer,
+      };
+
   String _formatLabel(ExportFormat format) => switch (format) {
         ExportFormat.svg => 'SVG',
         ExportFormat.pdf => 'PDF',
@@ -438,7 +453,9 @@ class _ExportDialogState extends State<_ExportDialog> {
         format: _format,
         dpi: dpi > _maxDpi ? _maxDpi : dpi,
         action: action,
-        options: _effectiveOptions(),
+        options: action == ExportAction.print
+            ? _effectiveOptions(ExportFormat.pdf)
+            : _effectiveOptions(),
       ),
     );
   }
@@ -473,6 +490,12 @@ class _ExportDialogState extends State<_ExportDialog> {
       summary = _format == ExportFormat.pdf
           ? 'All pages · one multi-page PDF · ${dims.width} × ${dims.height} px per page'
           : 'All pages · one ZIP archive · ${_formatLabel(_format)} files · ${dims.width} × ${dims.height} px';
+    }
+    if (_action == ExportAction.print) {
+      final pages = widget.doc.pages.length;
+      summary = _batchAllPages
+          ? 'All $pages ${pages == 1 ? 'page' : 'pages'} · one multi-page PDF · ${dims.width} × ${dims.height} px per page'
+          : 'Current page · PDF · ${dims.width} × ${dims.height} px · ${dpi.round()} DPI';
     }
 
     return AlertDialog(
@@ -534,6 +557,10 @@ class _ExportDialogState extends State<_ExportDialog> {
                   ],
                 ),
               ),
+              SizedBox(height: 16),
+              _sectionLabel('Action'),
+              SizedBox(height: 8),
+              _destinationSection(),
               SizedBox(height: 16),
               _sectionLabel('Format'),
               SizedBox(height: 8),
@@ -832,27 +859,9 @@ class _ExportDialogState extends State<_ExportDialog> {
           ),
           child: Text('Cancel'),
         ),
-        OutlinedButton.icon(
-          key: ValueKey('export-share'),
-          onPressed: canSubmit
-              ? () => _submit(ExportAction.share)
-              : null,
-          style: OutlinedButton.styleFrom(
-            foregroundColor: ArsiranPalette.accent,
-            disabledForegroundColor: ArsiranPalette.mutedText,
-            side: BorderSide(color: ArsiranPalette.adapt(Color(0x994F7DF3))),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-          ),
-          icon: Icon(LucideIcons.share2, size: 16),
-          label: Text('Share'),
-        ),
         FilledButton.icon(
           key: ValueKey('export-confirm'),
-          onPressed: canSubmit
-              ? () => _submit(ExportAction.save)
-              : null,
+          onPressed: canSubmit ? () => _submit(_action) : null,
           style: FilledButton.styleFrom(
             backgroundColor: ArsiranPalette.accent,
             foregroundColor: ArsiranPalette.onAccent,
@@ -862,8 +871,8 @@ class _ExportDialogState extends State<_ExportDialog> {
               borderRadius: BorderRadius.circular(10),
             ),
           ),
-          icon: Icon(LucideIcons.save, size: 16),
-          label: Text('Export'),
+          icon: Icon(_primaryActionIcon, size: 16),
+          label: Text(_primaryActionLabel),
         ),
       ],
     );
@@ -1517,6 +1526,151 @@ class _ExportDialogState extends State<_ExportDialog> {
                 ? ArsiranPalette.onAccent
                 : ArsiranPalette.adapt(Color(0xFFCBD5E1)),
             fontFamily: 'JetBrains Mono',
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _destinationSection() {
+    final destinations =
+        <({ExportAction action, String label, String detail, IconData icon})>[
+      (
+        action: ExportAction.save,
+        label: 'Save file',
+        detail: 'Download to a chosen location',
+        icon: LucideIcons.save,
+      ),
+      (
+        action: ExportAction.share,
+        label: 'Share',
+        detail: 'Open the system share sheet',
+        icon: LucideIcons.share2,
+      ),
+      if (_controller?.printService.isAvailable ?? false)
+        (
+          action: ExportAction.print,
+          label: 'Print',
+          detail: 'System print dialog · PDF',
+          icon: LucideIcons.printer,
+        ),
+      if (_controller?.googleDriveService.isAvailable ?? false)
+        (
+          action: ExportAction.drive,
+          label: 'Save to Drive',
+          detail: 'Upload to your Google Drive',
+          icon: LucideIcons.cloudUpload,
+        ),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cardWidth = (constraints.maxWidth - 10) / 2;
+        return Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            for (final destination in destinations)
+              _destinationCard(
+                cardWidth,
+                destination.action,
+                destination.label,
+                destination.detail,
+                destination.icon,
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _destinationCard(
+    double width,
+    ExportAction action,
+    String label,
+    String detail,
+    IconData icon,
+  ) {
+    final selected = _action == action;
+    return SizedBox(
+      width: width,
+      child: InkWell(
+        key: ValueKey('export-destination-${action.name}'),
+        onTap: () => setState(() => _action = action),
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          height: 58,
+          padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected
+                ? ArsiranPalette.adapt(Color(0x264F7DF3))
+                : ArsiranPalette.adapt(Color(0x40000000)),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected
+                  ? ArsiranPalette.adapt(Color(0xAA4F7DF3))
+                  : ArsiranPalette.adapt(Color(0x1FFFFFFF)),
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: selected
+                      ? ArsiranPalette.adapt(Color(0x334F7DF3))
+                      : ArsiranPalette.adapt(Color(0x14FFFFFF)),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(
+                  icon,
+                  size: 15,
+                  color: selected
+                      ? ArsiranPalette.adapt(Color(0xFF7DA2FF))
+                      : ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+                ),
+              ),
+              SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: selected
+                            ? ArsiranPalette.white
+                            : ArsiranPalette.adapt(Color(0xFFE2E8F0)),
+                        fontFamily: 'Plus Jakarta Sans',
+                      ),
+                    ),
+                    SizedBox(height: 1),
+                    Text(
+                      detail,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        height: 1.2,
+                        color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
+                        fontFamily: 'Plus Jakarta Sans',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (selected)
+                Icon(
+                  LucideIcons.check,
+                  size: 14,
+                  color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
+                ),
+            ],
           ),
         ),
       ),

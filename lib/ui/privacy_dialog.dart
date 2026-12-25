@@ -95,11 +95,11 @@ class _PrivacyPolicyDialog extends StatelessWidget {
                     ),
                     SizedBox(height: 6),
                     _BodyText(
-                      'There are no accounts, no cloud sync, no advertising, and no analytics or crash-reporting uploads. Your artwork and projects are never sent to Arsiran Draw servers; there is no Arsiran Draw server.',
+                      'There are no Arsiran Draw accounts and no Arsiran-controlled cloud sync. There is no advertising and no analytics or crash-reporting uploads. Your artwork and projects are never sent to Arsiran Draw servers; there is no Arsiran Draw server.',
                     ),
                     SizedBox(height: 6),
                     _BodyText(
-                      'Files leave the device only when you choose Export or Share, or when you explicitly use a network feature below. Purchase entitlements are cached locally on your device by the RevenueCat SDK.',
+                      'Files leave the device only when you choose Export or Share, when you use Google Drive actions, when you choose Print (handed to your device print service/printer), or when you explicitly use a network feature below. Purchase entitlements are cached locally on your device by the RevenueCat SDK.',
                     ),
                   ],
                 ),
@@ -122,6 +122,18 @@ class _PrivacyPolicyDialog extends StatelessWidget {
                       label: 'Font Library',
                       text:
                           'Google Fonts is contacted for catalog metadata, previews, and font downloads. Downloaded fonts are cached locally in arsiran_fonts/.',
+                    ),
+                    SizedBox(height: 6),
+                    _Bullet(
+                      label: 'Google Drive',
+                      text:
+                          'When you choose Open from Google Drive, Insert Image → Google Drive, or Action → Save to Drive, Google Sign-In authenticates your Google account and the Google Drive API lists, downloads, or uploads only the files you select. Google receives your Google account identity, file names/metadata and contents you choose, and connection data such as your IP address. Files move directly between this device and your Google Drive; there is no Arsiran Draw server. Access uses drive.readonly for browsing/opening files and drive.file for uploading exports to an "Arsiran Draw" folder. Google Sign-In may cache authorization tokens on this device; Settings → Google Drive shows the linked account and provides Unlink Google Drive Account (also available as Unlink account in the Drive picker) to sign out and revoke the app authorization, or revoke it in your Google Account permissions.',
+                    ),
+                    SizedBox(height: 6),
+                    _Bullet(
+                      label: 'Print',
+                      text:
+                          'Choosing Print renders a PDF locally and hands it to the device system print service and the printer you choose (Android Print Services / iOS AirPrint). Arsiran Draw does not send print jobs to its own servers.',
                     ),
                     SizedBox(height: 6),
                     _Bullet(
@@ -170,7 +182,7 @@ class _PrivacyPolicyDialog extends StatelessWidget {
                   ],
                 ),
                 _BodyText(
-                  'Third-party services referenced by optional features: Iconify (iconify.design), Openverse (openverse.org), Wikimedia Commons, Picsum (picsum.photos), Unsplash (unsplash.com), Google Fonts (fonts.google.com), RevenueCat (revenuecat.com), Google Play, and the Apple App Store.',
+                  'Third-party services referenced by optional features: Iconify (iconify.design), Openverse (openverse.org), Wikimedia Commons, Picsum (picsum.photos), Unsplash (unsplash.com), Google Fonts (fonts.google.com), Google Drive API and Google Sign-In (google.com), RevenueCat (revenuecat.com), Google Play, and the Apple App Store.',
                 ),
               ],
             ),

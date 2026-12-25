@@ -7,6 +7,7 @@ import 'app_palette.dart';
 
 import '../core/boolean_ops.dart';
 import '../core/free_limits.dart';
+import '../core/google_drive_config.dart';
 import '../core/brush_engine.dart' show brushTypeLabel;
 import '../core/group_mask.dart';
 import '../core/renderer.dart' show parseColor, resolvedGradient;
@@ -19,8 +20,10 @@ import 'brand_mark.dart';
 import 'context_menu.dart';
 import 'export_dialog.dart';
 import 'free_assets_dialogs.dart';
+import 'google_drive_picker_dialog.dart';
 import 'glass_surface.dart';
 import 'image_fill_controls.dart';
+import 'insert_image_source_dialog.dart';
 import 'inspector_panel.dart';
 import 'missing_fonts_dialog.dart';
 import '../pro_bridge/pro_api.dart';
@@ -154,6 +157,45 @@ class _StudioScreenState extends State<StudioScreen> {
     }
   }
 
+  Future<void> _insertImageFromLocal() async {
+    await c.importImages(
+      fontResolver: (missing) =>
+          resolveMissingFontsWithDialog(context, missing),
+    );
+  }
+
+  Future<void> _openInsertImage() async {
+    if (!c.googleDriveService.isAvailable) {
+      await _insertImageFromLocal();
+      return;
+    }
+    final source = await showInsertImageSourceDialog(context);
+    if (!mounted || source == null) return;
+    switch (source) {
+      case InsertImageSource.local:
+        await _insertImageFromLocal();
+      case InsertImageSource.googleDrive:
+        await _openFromGoogleDriveInsert();
+    }
+  }
+
+  Future<void> _openFromGoogleDriveInsert() async {
+    if (!c.googleDriveService.isAvailable) return;
+    final file = await showGoogleDriveFilePicker(
+      context,
+      service: c.googleDriveService,
+      title: 'Insert from Google Drive',
+      subtitle: 'Images, SVG, PDF, AI, EPS and PSD — free with your Google account.',
+      extensions: GoogleDriveConfig.insertExtensions,
+    );
+    if (!mounted || file == null) return;
+    await c.insertImagesFromGoogleDrive(
+      file,
+      fontResolver: (missing) =>
+          resolveMissingFontsWithDialog(context, missing),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     ArsiranPalette.setBrightness(Theme.of(context).brightness);
@@ -185,6 +227,7 @@ class _StudioScreenState extends State<StudioScreen> {
                             _ToolRail(
                               controller: c,
                               onInsertFreeAsset: _openFreeAssetDialog,
+                              onInsertImage: _openInsertImage,
                             ),
                             Expanded(child: _buildCanvasArea()),
                             if (wide && panel != null)
@@ -1651,9 +1694,14 @@ class _FillStyleChip extends StatelessWidget {
 }
 
 class _ToolRail extends StatelessWidget {
-  const _ToolRail({required this.controller, this.onInsertFreeAsset});
+  const _ToolRail({
+    required this.controller,
+    required this.onInsertImage,
+    this.onInsertFreeAsset,
+  });
 
   final StudioController controller;
+  final VoidCallback onInsertImage;
   final VoidCallback? onInsertFreeAsset;
 
   static final _tools = <(ToolId, IconData, String)>[
@@ -1772,10 +1820,7 @@ class _ToolRail extends StatelessWidget {
                           ToolId.select,
                           LucideIcons.imagePlus,
                           'Insert Image',
-                          onTap: () => controller.importImages(
-                            fontResolver: (missing) =>
-                                resolveMissingFontsWithDialog(context, missing),
-                          ),
+                          onTap: onInsertImage,
                         ),
                       if (visible.contains('freeAsset'))
                         _toolButton(

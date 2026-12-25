@@ -9,7 +9,7 @@ import '../../models/vector.dart';
 /// free build UI.
 enum ExportFormat { svg, pdf, png, jpg, json, html }
 
-enum ExportAction { save, share }
+enum ExportAction { save, share, drive, print }
 
 class ExportOptions {
   const ExportOptions({

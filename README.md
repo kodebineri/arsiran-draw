@@ -4,6 +4,9 @@ Tablet-first vector illustration studio built with Flutter for Android tablets a
 
 ## Features
 
+- Optional **Google Drive**: open a project or artwork from Drive, insert images/vectors/PDFs via **Insert Image → Google Drive**, or save a single export with **Action → Save to Drive**. Requires Google Sign-In only when you choose a Drive action; free for basic actions, Pro for batch Drive export.
+- **Print** from the Export dialog's **Action** picker: free current-page system print at up to 150 DPI; Pro adds batch print all pages and print-ready PDF printing (bleed and crop marks)
+- Export dialog uses one **Action** card picker (Save file, Share, Print, Save to Drive) plus a single primary button instead of separate footer buttons
 - Font library with 15 bundled families, a searchable download-on-demand Google Fonts catalog cached on-device, and custom TTF/OTF font import
 - Animated splash screen and first-launch 5-slide onboarding with fox mascot and interactive app previews
 - Saved projects and starter templates with live vector previews
@@ -24,8 +27,10 @@ The full vector editor, local project saving, imports, Free Assets, font library
 - 1 custom font import (15 bundled fonts and Google Fonts downloads stay free)
 - 4096 px maximum canvas side
 - 150 DPI maximum export resolution (new custom canvases start at 150 DPI on Free; entering a higher resolution prompts for Pro)
+- Current-page printing through the system print dialog at up to 150 DPI (Pro adds batch printing and print-ready bleed/crop-mark PDF)
+- Basic Google Drive actions: Open from Google Drive, Insert Image → Google Drive, and single-export Save to Drive (Pro adds batch Drive export)
 
-Arsiran Pro is an optional one-time purchase that removes those limits (up to the 65536 px app ceiling and 2400 DPI, with raster exports capped at 8192 px per side) and adds 40 Pro brushes, 20 pattern fills, 48 job templates, 12 vector packs, 12 palettes, and Pro export/production tools. Pro-locked controls use crown markers, and the Studio header shows a PRO badge while Pro is active. Existing content never becomes locked or deleted when the entitlement is inactive.
+Arsiran Pro is an optional one-time purchase that removes those limits (up to the 65536 px app ceiling and 2400 DPI, with raster exports capped at 8192 px per side) and adds 40 Pro brushes, 20 pattern fills, 48 job templates, 12 vector packs, 12 palettes, Pro export/production tools (batch export, batch printing, print-ready PDF), and batch Save to Drive. Pro-locked controls use crown markers, and the Studio header shows a PRO badge while Pro is active. Existing content never becomes locked or deleted when the entitlement is inactive.
 
 ## Standalone free build
 
@@ -59,8 +64,11 @@ This links `../arsiran-draw-pro/lib` to `lib/pro` (gitignored), copies `../arsir
 
 ```bash
 flutter pub get
+cp .env.example .env   # or: pwsh -File tool/setup_env.ps1 | bash tool/setup_env.sh
 flutter run -d <device-id>
 ```
+
+All configurable client IDs/keys live in the root `.env` file (gitignored). `.env.example` is committed to GitHub as the template; copy it to `.env` and fill in your values once. `flutter build`/`flutter run` automatically bundle and load `.env` — no `--dart-define` flags are needed. On a fresh clone, run the copy command before `flutter analyze`, `flutter test`, `flutter run`, or `flutter build` so the declared `.env` asset exists.
 
 Build an Android debug APK:
 
@@ -68,13 +76,13 @@ Build an Android debug APK:
 flutter build apk --debug
 ```
 
-Build a release APK (configure signing first for Play Store distribution):
+Build a release APK (configure the ignored `android/key.properties` upload keystore first for Play Store distribution; the build falls back to debug signing only when `key.properties` is absent):
 
 ```bash
 flutter build apk --release
 ```
 
-Debug builds on Android/iOS use the RevenueCat Test Store key. Release builds require production RevenueCat keys via `--dart-define=REVENUECAT_ANDROID_API_KEY=goog_...` / `--dart-define=REVENUECAT_IOS_API_KEY=appl_...`; the app keeps billing disabled when no release key is configured. The animated brand splash is a Flutter screen; native Android/iOS launch screens intentionally show only the matching `#0E0D1B` background so no static logo frame appears before it.
+Debug builds on Android/iOS use the RevenueCat Test Store key (or `REVENUECAT_TEST_STORE_API_KEY` from `.env`). Release RevenueCat keys (`REVENUECAT_ANDROID_API_KEY=goog_...` / `REVENUECAT_IOS_API_KEY=appl_...`) and Google OAuth client IDs (`GOOGLE_DRIVE_SERVER_CLIENT_ID`, `GOOGLE_DRIVE_IOS_CLIENT_ID`) go in `.env` — see [`.env.example`](.env.example) and [GOOGLE_DRIVE_SETUP.md](GOOGLE_DRIVE_SETUP.md). `--dart-define` values remain optional fallbacks. The app keeps billing disabled when no release key is configured. The animated brand splash is a Flutter screen; native Android/iOS launch screens intentionally show only the matching `#0E0D1B` background so no static logo frame appears before it.
 
 ## Quality checks
 
@@ -82,6 +90,8 @@ Debug builds on Android/iOS use the RevenueCat Test Store key. Release builds re
 flutter analyze
 flutter test
 ```
+
+Clean checkout? Run `pwsh -File tool/setup_env.ps1` (Windows) or `bash tool/setup_env.sh` first to create `.env` from `.env.example`; otherwise the declared `.env` asset is missing.
 
 See [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) for the full Play Store release, signing, RevenueCat, testing, and store-listing checklist.
 

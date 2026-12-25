@@ -1,6 +1,6 @@
 # Release Checklist - Arsiran Draw
 
-**Last reviewed:** 25 December 2026  
+**Last reviewed:** 26 December 2026  
 **Target:** Google Play release (Android), with iOS noted where relevant  
 **App ID:** `com.kodebineri.arsiran.draw`  
 **Current version:** `1.0.0+1` (`pubspec.yaml`)
@@ -11,26 +11,29 @@ This is the practical checklist for taking the current workspace to a Play Store
 
 ## Current status snapshot
 
-- `flutter analyze` is clean.
-- Pro-overlay test suite currently passes: **183 tests**.
-- `flutter build apk --debug` has been verified on Android Gradle; rerun it after final code changes.
-- The Android **release** build still uses the debug signing config in `android/app/build.gradle.kts`. This is a hard blocker for publishing.
-- Production RevenueCat / Play Console configuration, store graphics/screenshots/video, and real-device purchase/restore verification are still pending.
+- `flutter analyze` is clean in both Pro-overlay and standalone Free modes.
+- Pro-overlay test suite currently passes: **199 tests** (standalone Free build: **168 passed + 5 skipped**).
+- `flutter build apk --debug` and `flutter build apk --release` have both been verified on Android Gradle. The release APK was signed with the local upload certificate (`android/key.properties`); rerun after final code changes.
+- Release signing loads `android/key.properties` when present (gitignored) and falls back to debug signing only for local release testing; complete the keystore backup, Play App Signing enrollment, and release/Play SHA-1 Android OAuth client before publishing.
+- Production RevenueCat / Play Console configuration, Google Drive OAuth production configuration/verification, store graphics/screenshots/video, and real-device purchase/Drive/print verification are still pending.
+- `.env` (gitignored) holds configurable RevenueCat and Google Drive client IDs/keys; `.env.example` is committed and `tool/setup_env.ps1`/`.sh` copies it on clean checkouts. No `--dart-define` is required (optional fallback remains).
 - iOS cannot be built on Windows; treat iOS as a separate release track.
 
 ---
 
 ## 1. Launch blockers
 
-- [ ] Real **upload keystore** created and configured for release signing (not debug signing).
+- [x] Local **upload keystore** created and configured in ignored `android/key.properties`; `flutter build apk --release` built and verified with the release certificate.
+- [ ] Upload keystore backed up outside the repo; **Play App Signing** enrolled and its SHA-1 added to the Android OAuth client.
 - [ ] **Play Console** app created, with one-time product `product_pro_lifetime` configured and active.
 - [ ] **RevenueCat** production Android app configured with entitlement `entitlement_pro_lifetime`, offering package `offering_pro_lifetime`, and product `product_pro_lifetime`.
-- [ ] Production RevenueCat Android SDK key supplied to the release build with `--dart-define`.
+- [ ] Fill production RevenueCat keys and Google Drive client IDs in `.env` (gitignored; never commit it). Release builds load `.env` automatically without `--dart-define`.
+- [ ] Google Drive OAuth consent screen configured for `drive.readonly` + `drive.file`, Android OAuth client(s) cover debug/release/Play SHA-1, **Web** client ID in `GOOGLE_DRIVE_SERVER_CLIENT_ID`, test users added while in Testing mode, and Google OAuth restricted-scope verification completed before public release.
 - [ ] Signed release AAB uploaded to **Internal testing** and smoke-tested from the Play testing link.
 - [ ] Play license-tester purchase, cancel, pending, restore, reinstall, and offline entitlement verified.
 - [ ] Final store assets produced: 512 icon, 1024×500 feature graphic, phone + tablet screenshots, optional preview video, alt text.
 - [ ] Public legal URLs live on the public GitHub repository (`kodebineri/arsiran-draw`, `main`): `PRIVACY.md`, `PRO_TERMS_OF_SERVICE.md`, `PRO_ASSET_LICENSE.md`.
-- [ ] Play Console declarations completed: Data Safety, content rating, target audience, ads/IAP/access questions.
+- [ ] Play Console declarations completed: Data Safety (including optional Google Drive/Google Sign-In data), content rating, target audience, ads/IAP/access questions.
 
 ---
 
@@ -73,12 +76,14 @@ flutter pub get
 flutter analyze
 flutter test
 flutter build apk --debug
+flutter build apk --release
 ```
 
 Expected:
 - `flutter analyze` — no issues.
-- `flutter test` — all tests pass (currently 183 with the overlay).
+- `flutter test` — all tests pass (currently 199 with the overlay).
 - `flutter build apk --debug` — Android Gradle succeeds.
+- `flutter build apk --release` — Android Gradle succeeds and signs with `android/key.properties` (release certificate, not debug).
 
 Also verify the standalone free build occasionally when changing shared APIs: temporarily move `lib/pro` and `test/pro` out, ensure the bridge is the committed stub/`false` version, run `flutter analyze` and `flutter test`, then restore the overlay.
 
@@ -97,17 +102,11 @@ Before every Play upload:
 
 ---
 
-## 5. Release signing setup (required)
+## 5. Release signing setup (configured locally)
 
-The current `android/app/build.gradle.kts` has:
+`android/app/build.gradle.kts` loads the gitignored `android/key.properties` when present, creates a `release` signing config from `keyAlias`/`keyPassword`/`storeFile`/`storePassword`, and falls back to `debug` only for local release testing when `key.properties` is absent. The release APK has been built and verified with the local upload certificate; finish the backup/Play steps below before publishing.
 
-```kotlin
-release {
-    signingConfig = signingConfigs.getByName("debug")
-}
-```
-
-Replace this before publishing.
+> Keep `storeFile` as an absolute path with forward slashes or an escaped path (no quotes). Java `.properties` treats backslashes as escape characters, so a quoted Windows path will fail to resolve.
 
 ### 5.1 Create upload keystore
 
@@ -128,35 +127,40 @@ keyAlias=upload
 storeFile=C:/secure/path/upload-keystore.jks
 ```
 
-### 5.3 Configure release signing in `android/app/build.gradle.kts`
+### 5.3 Current release signing implementation in `android/app/build.gradle.kts`
 
-Load `key.properties` if present and add a release signing config, for example:
+The committed build file already contains the guard and release config below; keep it compatible when editing:
 
 ```kotlin
-import java.util.Properties
 import java.io.FileInputStream
+import java.util.Properties
 
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
-if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+val hasReleaseKeystore = keystorePropertiesFile.exists()
+if (hasReleaseKeystore) {
+    FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }
 }
 
 android {
     signingConfigs {
-        create("release") {
-            if (keystorePropertiesFile.exists()) {
-                keyAlias = keystoreProperties["keyAlias"] as String
-                keyPassword = keystoreProperties["keyPassword"] as String
-                storeFile = file(keystoreProperties["storeFile"] as String)
-                storePassword = keystoreProperties["storePassword"] as String
+        if (hasReleaseKeystore) {
+            create("release") {
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                storeFile = keystoreProperties.getProperty("storeFile")?.let {
+                    rootProject.file(it)
+                }
+                storePassword = keystoreProperties.getProperty("storePassword")
             }
         }
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.getByName(
+                if (hasReleaseKeystore) "release" else "debug"
+            )
         }
     }
 }
@@ -164,10 +168,11 @@ android {
 
 Keep the exact Gradle/Kotlin syntax compatible with the existing file; do not commit passwords or the keystore.
 
-- [ ] Keystore generated and backed up.
-- [ ] `key.properties` ignored by Git.
-- [ ] Release build uses the release signing config, not `debug`.
-- [ ] Enroll in **Play App Signing** in Play Console.
+- [x] Keystore generated and configured locally in `android/key.properties`; release APK signed and verified.
+- [x] `android/key.properties` ignored by Git (`android/.gitignore`).
+- [x] Release build uses the release signing config when `key.properties` is present.
+- [ ] Upload keystore backed up securely outside the repository.
+- [ ] Enroll in **Play App Signing** in Play Console and add the Play app-signing/release SHA-1 to the Android OAuth client.
 
 ---
 
@@ -181,7 +186,7 @@ Keep the exact Gradle/Kotlin syntax compatible with the existing file; do not co
 | Lifetime package ID | `offering_pro_lifetime` |
 | Store product ID | `product_pro_lifetime` |
 | Debug Test Store key | `test_TvIlTNwdUCFOQCrVxsOyFblGVIV` (debug only; never ship in release) |
-| Release key `--dart-define` | `REVENUECAT_ANDROID_API_KEY=goog_...` |
+| Release key | `REVENUECAT_ANDROID_API_KEY=goog_...` in `.env` (optional `--dart-define` fallback) |
 
 ### Google Play Console
 
@@ -207,13 +212,25 @@ The branded in-app Pro sheet is the purchase UI. No hosted RevenueCat Paywall or
 
 ---
 
+## 6b. Google Drive integration setup
+
+Google Drive Open from Drive, Insert Image → Google Drive, and single-file Save to Drive are **free**; batch export to Drive is **Pro**. See [GOOGLE_DRIVE_SETUP.md](GOOGLE_DRIVE_SETUP.md) for the full Google Cloud, Android, iOS, verification and privacy checklist. Minimum requirements:
+
+- [ ] Google Cloud project with **Google Drive API** enabled.
+- [ ] OAuth consent screen configured with `drive.readonly` and `drive.file` scopes (complete Google OAuth verification / restricted-scope review before public release; add test users for Testing mode).
+- [ ] Android OAuth client for package `com.kodebineri.arsiran.draw` with debug and release/Play SHA-1 fingerprints; put the **web** OAuth client ID in `.env` as `GOOGLE_DRIVE_SERVER_CLIENT_ID=...apps.googleusercontent.com`.
+- [ ] iOS OAuth client for bundle ID `com.kodebineri.arsiran.draw`; add `GIDClientID` and reversed-client-ID `CFBundleURLTypes` to `ios/Runner/Info.plist` and set `GOOGLE_DRIVE_IOS_CLIENT_ID=...` in `.env`.
+- [ ] Verify real-device Open from Google Drive, Insert Image → Google Drive, single Save to Drive, Pro batch export to Drive (ZIP + PDF), cancel, offline, and revoked-access handling.
+- [ ] Verify **Settings → Google Drive** shows the linked account, **Unlink Google Drive Account** / picker **Unlink account** revokes access with visible confirmation, and the next Drive action prompts for an account again.
+
+---
+
 ## 7. Build the signed release bundle
 
-With the production RevenueCat key:
+With the production RevenueCat key in `.env`:
 
 ```powershell
-flutter build appbundle --release `
-  --dart-define=REVENUECAT_ANDROID_API_KEY=goog_your_production_key
+flutter build appbundle --release
 ```
 
 Output:
@@ -223,9 +240,9 @@ build/app/outputs/bundle/release/app-release.aab
 ```
 
 Useful checks:
-- `flutter build apk --release --dart-define=REVENUECAT_ANDROID_API_KEY=goog_...` can be used for direct device testing, but upload the **AAB** to Play.
-- If no production key is supplied, billing is intentionally disabled in the release build.
-- Never compile the Test Store key into a release build.
+- `flutter build apk --release` can be used for direct device testing, but upload the **AAB** to Play.
+- If no production key is supplied in `.env`, billing is intentionally disabled in the release build.
+- Never commit `.env` or compile the Test Store key into a release build.
 
 ---
 
@@ -263,10 +280,13 @@ Install from the Play internal-testing link on a real Android device/tablet (plu
 
 ### Feature checks
 - [ ] Pro brushes, pattern fills, Pro templates, vector packs, and palettes unlock correctly.
+- [ ] Export dialog **Action** cards switch between Save file, Share, Print, and Save to Drive with one matching primary button; format/DPI/batch options still apply.
+- [ ] Free Print sends the current page to the system print dialog at up to 150 DPI; Pro batch print all pages (one multi-page PDF) and print-ready PDF bleed/crop marks work.
 - [ ] Batch export all pages, print-ready PDF bleed/crop marks, SVG clean/minify, saved export/canvas presets work.
+- [ ] Google Drive (real device): Welcome Open from Drive, Insert Image → Local device/Google Drive, Save to Drive (free single; Pro batch ZIP/PDF), folder/search/retry, Settings linked account info, unlink confirmation, and next-action account prompt work.
 - [ ] Import SVG/PDF/AI/EPS/PSD/images and drag/drop/open-with flows work.
 - [ ] Export SVG/PDF/PNG/JPG/HTML/JSON and share sheet works.
-- [ ] Privacy & Network dialog and legal links open.
+- [ ] Privacy & Network dialog and legal links open (Drive, Print, unlink disclosures match `PRIVACY.md`).
 - [ ] Large-screen/tablet layout, back gesture, and Android 7.0+ minimum behavior verified.
 
 ---
@@ -277,20 +297,22 @@ Use the full copy/spec kit in `../arsiran-draw-pro/docs/play_store_listing_googl
 
 - [ ] Title: `Arsiran Draw: Vector Studio` (27/30 chars).
 - [ ] Short description: `Draw with a stylus. Edit every curve. Export clean SVG, PDF & PNG.` (66/80 chars).
-- [ ] Full description: use the copy in the listing doc (3,472 / 4,000 chars) and check it still matches shipped caps.
+- [ ] Full description: use the copy in the listing doc (character count in the doc) and check it still matches shipped caps, Print, and Google Drive free/Pro features.
 - [ ] Release notes: first-release copy in the listing doc.
 - [ ] 512×512 app icon (32-bit PNG with alpha, ≤1024 KB), exported from `assets/branding/app_icon.png`.
 - [ ] 1024×500 feature graphic (no alpha).
 - [ ] Phone screenshots (2–8) and 10-inch/7-inch tablet screenshots (at least 4 recommended); no fake UI.
 - [ ] Optional 30-second preview video and alt text.
 - [ ] App access reviewer note:
-  `No sign-up or account is required. Start New opens a blank canvas; drawing, import and export work without purchase. Arsiran Pro is an optional one-time in-app purchase (product product_pro_lifetime, RevenueCat entitlement entitlement_pro_lifetime) processed by Google Play; use a license tester account to verify purchase and Restore Purchases.`
+  `No sign-up or Arsiran account is required. Start New opens a blank canvas; drawing, import, export, and printing work without purchase. Optional Google Drive actions (Open from Drive, Insert Image → Google Drive, Save to Drive) request Google Sign-In only when chosen; reviewers can use Local device files without Drive. Arsiran Pro is an optional one-time in-app purchase (product product_pro_lifetime, RevenueCat entitlement entitlement_pro_lifetime) processed by Google Play; use a license tester account to verify purchase and Restore Purchases.`
 - [ ] In-app purchases declaration: one-time product `product_pro_lifetime`.
 - [ ] Data Safety declarations:
   - Purchases handled by Google Play; RevenueCat processes anonymous app user ID, purchase/entitlement data, app/device/platform info, connection data/IP.
+  - Optional on-demand Google Drive actions use Google Sign-In and Google Drive API (`drive.readonly` + `drive.file`): Google receives the Google account identity, file names/metadata and contents selected or uploaded, and connection data such as IP. Files move directly between the device and the user's Drive; there is no Arsiran Draw server. Declare Personal info / email (Google account) and Files and docs / app activity as required by current Play definitions; data is encrypted in transit and Drive access is revocable via Settings → Google Drive → Unlink Google Drive Account or Google Account permissions.
+  - Printing renders a PDF locally and hands it to the device print service/printer; no developer server receives print jobs.
   - No ads, analytics, or crash-report collection.
-  - Artwork/projects/card details are not sent to RevenueCat.
-  - Verify against RevenueCat's current Play Data Safety guidance and `PRIVACY.md`.
+  - Artwork/projects/card details are not sent to RevenueCat; no automatic cloud backup or Arsiran cloud sync exists.
+  - Verify against RevenueCat's and Google's current Play Data Safety / User Data Policy guidance and `PRIVACY.md`.
 - [ ] Content rating questionnaire.
 - [ ] Target audience: 13+/Teen and older (not Families/children for a professional creative tool with IAP unless Families requirements are completed).
 - [ ] Legal URLs live:
@@ -319,16 +341,20 @@ flutter analyze
 flutter test
 flutter build apk --debug
 
-# 2. Signed release AAB (replace with your production key)
-flutter build appbundle --release `
-  --dart-define=REVENUECAT_ANDROID_API_KEY=goog_your_production_key
+# 2. Signed release AAB (release signing via android/key.properties; production keys in .env)
+flutter build appbundle --release
+
+# 3. Optional release APK verification
+flutter build apk --release
 ```
 
 ---
 
 ## Product facts to keep copy in sync
 
-- **Free:** 3 pages/project, 3 custom palettes, 1 custom font import, 4096 px max canvas side, 150 DPI max export, watermark-free SVG/PDF/PNG/JPG/HTML/JSON, new custom canvas defaults to 150 DPI.
+- **Free:** 3 pages/project, 3 custom palettes, 1 custom font import, 4096 px max canvas side, 150 DPI max export, watermark-free SVG/PDF/PNG/JPG/HTML/JSON, new custom canvas defaults to 150 DPI; free current-page print via system dialog at up to 150 DPI; free Google Drive Open from Drive, Insert Image → Google Drive, and single Save to Drive.
+- **Print & export actions:** Export dialog **Action** cards (Save file / Share / Print / Save to Drive) with one primary button; Print renders PDF locally at the selected DPI; Pro adds batch print all pages and print-ready PDF printing (bleed, crop marks, trim guides, up to 2400 DPI). Direct printing cost is zero server-side.
+- **Google Drive:** uses Google Sign-In + Drive REST directly (no Arsiran server); optional scopes `drive.readonly` + `drive.file`; Settings shows linked account info and unlink; basic Open/Insert/Save are Free, Pro adds batch export one ZIP (non-PDF) or one multi-page PDF to the app-created `Arsiran Draw` folder. Automatic backup/sync/version history is not part of this integration.
 - **Arsiran Pro (one-time purchase):** unlimited pages/palettes/custom fonts, canvases up to 65536 px per side, exports up to 2400 DPI (raster outputs capped at 8192 px/side), 40 Pro brushes, 20 pattern fills, 48 job templates, 12 vector packs, 12 curated palettes, batch export, print-ready PDF with bleed/crop marks, SVG clean/minify, saved export/canvas presets.
 - **Existing content is never deleted or locked** when Pro is inactive; limits only block new content creation beyond free caps.
 - **Pro markers:** crown icons, never padlocks; header shows a crown **PRO** badge only while active.

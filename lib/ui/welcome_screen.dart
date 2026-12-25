@@ -6,6 +6,7 @@ import 'fox_mascot.dart';
 
 import '../pro_bridge/pro_api.dart';
 import '../core/free_limits.dart';
+import '../core/google_drive_config.dart';
 import '../core/project_store.dart';
 import '../core/renderer.dart';
 import '../core/settings_store.dart';
@@ -15,8 +16,10 @@ import '../models/vector.dart';
 import '../state/studio_controller.dart';
 import 'artboard_limit_dialog.dart';
 import 'brand_mark.dart';
+import 'google_drive_picker_dialog.dart';
 import 'glass_surface.dart';
 import 'inspector_panel.dart' show showColorPickerDialog;
+import 'missing_fonts_dialog.dart';
 import 'rename_dialog.dart';
 import 'settings_page.dart';
 import 'welcome_decoration.dart';
@@ -126,6 +129,23 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     if (mounted) {
       setState(() => _appliedSettings = null);
     }
+  }
+
+  Future<void> _openFromGoogleDrive() async {
+    if (!c.googleDriveService.isAvailable) return;
+    final file = await showGoogleDriveFilePicker(
+      context,
+      service: c.googleDriveService,
+      title: 'Open from Google Drive',
+      subtitle: 'Projects, vectors, PDFs and images — free with your Google account.',
+      extensions: GoogleDriveConfig.openExtensions,
+    );
+    if (!mounted || file == null) return;
+    await c.openFromGoogleDriveFile(
+      file,
+      fontResolver: (missing) =>
+          resolveMissingFontsWithDialog(context, missing),
+    );
   }
 
   @override
@@ -535,6 +555,23 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             tooltip: 'Settings',
             onPressed: _openSettingsPage,
           ),
+          if (c.googleDriveService.isAvailable) ...[
+            SizedBox(width: compact ? 8 : 10),
+            if (compact)
+              _HeaderIconButton(
+                key: const ValueKey('welcome-drive-button'),
+                icon: LucideIcons.cloudDownload,
+                tooltip: 'Open from Google Drive',
+                onPressed: _openFromGoogleDrive,
+              )
+            else
+              _HeaderButton(
+                key: const ValueKey('welcome-drive-button'),
+                icon: LucideIcons.cloudDownload,
+                label: 'Google Drive',
+                onPressed: _openFromGoogleDrive,
+              ),
+          ],
           SizedBox(width: compact ? 8 : 10),
           if (compact)
             _HeaderIconButton(
@@ -1942,6 +1979,7 @@ class _HeaderIconButton extends StatelessWidget {
 
 class _HeaderButton extends StatelessWidget {
   const _HeaderButton({
+    super.key,
     required this.icon,
     required this.label,
     required this.onPressed,

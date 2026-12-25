@@ -14,6 +14,7 @@ import '../core/file_service.dart';
 import '../core/font_manager.dart';
 import '../core/free_assets.dart';
 import '../core/geometry.dart';
+import '../core/google_drive_service.dart';
 import '../core/free_limits.dart';
 import '../core/group_mask.dart';
 import '../core/ids.dart';
@@ -22,6 +23,7 @@ import '../core/image_trace.dart';
 import '../core/object_trace.dart';
 import '../core/path_break_apart.dart';
 import '../core/project_store.dart';
+import '../core/print_service.dart';
 import '../core/renderer.dart' show cloneGradient;
 import '../core/sample_document.dart';
 import '../core/settings_store.dart';
@@ -82,11 +84,16 @@ class StudioController extends ChangeNotifier {
     FreeAssetService? assetService,
     SettingsStore? settingsStore,
     BillingService? billingService,
+    GoogleDriveService? googleDriveService,
+    PrintService? printService,
   })  : _store = store ?? ProjectStore(),
         _files = fileService ?? ProjectFileService(),
         _assets = assetService ?? FreeAssetService(),
         _settingsStore = settingsStore ?? SettingsStore(),
-        _billing = billingService ?? createDefaultBillingService() {
+        _billing = billingService ?? createDefaultBillingService(),
+        _googleDrive =
+            googleDriveService ?? createDefaultGoogleDriveService(),
+        _printService = printService ?? createDefaultPrintService() {
     _billing.addListener(_handleBillingChanged);
     _syncFontEntitlement();
   }
@@ -96,6 +103,8 @@ class StudioController extends ChangeNotifier {
   final FreeAssetService _assets;
   final SettingsStore _settingsStore;
   final BillingService _billing;
+  final GoogleDriveService _googleDrive;
+  final PrintService _printService;
   bool _disposed = false;
   bool _lastKnownProUnlocked = false;
   bool _awaitingUnlockConfirmation = false;
@@ -494,6 +503,12 @@ class StudioController extends ChangeNotifier {
   bool get billingBusy => _billing.isBusy;
   bool get brushBundleUnlocked => _billing.brushBundleUnlocked;
   BrushBundleOffer? get brushBundleOffer => _billing.offer;
+
+  /// Injectable Google Drive integration used by Open/Insert/Export flows.
+  GoogleDriveService get googleDriveService => _googleDrive;
+
+  /// Injectable printing service used by Print / Print Studio actions.
+  PrintService get printService => _printService;
 
   /// Whether the active store entitlement removes all free-tier caps.
   bool get isProUnlocked => brushBundleUnlocked;
@@ -1334,6 +1349,144 @@ class StudioController extends ChangeNotifier {
     }
   }
 
+  String _googleDriveBaseName(String filename) {
+    final dot = filename.lastIndexOf('.');
+    final base = (dot > 0 ? filename.substring(0, dot) : filename).trim();
+    return base.isEmpty ? 'Untitled Artwork' : base;
+  }
+
+  void _showGoogleDriveError(
+    Object error, {
+    String fallback = 'Could not complete the Google Drive request',
+  }) {
+    if (_disposed) return;
+    if (error is GoogleDriveException) {
+      if (error.cancelled) return;
+      showToast(error.message);
+      return;
+    }
+    showToast(fallback);
+  }
+
+  /// Returns the linked Google Drive account without prompting sign-in, or
+  /// null when no account is linked / Drive is unavailable.
+  Future<GoogleDriveAccountInfo?> googleDriveAccount() async {
+    if (_disposed || !_googleDrive.isAvailable) return null;
+    try {
+      return await _googleDrive.currentAccount();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> unlinkGoogleDriveAccount() async {
+    if (_disposed) return false;
+    try {
+      await _googleDrive.signOut();
+      if (!_disposed) showToast('Google Drive account unlinked');
+      return true;
+    } catch (error) {
+      _showGoogleDriveError(
+        error,
+        fallback: 'Could not unlink Google Drive account',
+      );
+      return false;
+    }
+  }
+
+  /// Opens a Google Drive project JSON or importable artwork as a project.
+  /// Project JSON replaces the current document; images/SVG/PDF/AI/EPS/PSD
+  /// open in a new 1080×760 project with the artwork inserted.
+  Future<bool> openFromGoogleDriveFile(
+    GoogleDriveFile file, {
+    MissingFontResolver? fontResolver,
+  }) async {
+    if (_disposed) return false;
+    try {
+      showToast('Opening ${file.name} from Google Drive…');
+      final bytes = await _googleDrive.downloadFile(file);
+      if (_disposed) return false;
+      final lower = file.name.toLowerCase();
+      if (lower.endsWith('.json')) {
+        VectorDocument? imported;
+        try {
+          imported = _files.decodeProjectBytes(bytes);
+        } catch (_) {
+          imported = null;
+        }
+        if (imported == null) {
+          showToast('Could not read project JSON file from Google Drive');
+          return false;
+        }
+        final importedId = imported.id;
+        final id = importedId.isNotEmpty && !projects.any((p) => p.id == importedId)
+            ? importedId
+            : uid('doc');
+        await openDocument(imported.copyWith(id: id));
+        showToast('Opened ${file.name} from Google Drive');
+        return true;
+      }
+      final asset = await _files.decodeImportAssetBytes(bytes, file.name);
+      if (asset == null) {
+        showToast('Could not open this file from Google Drive');
+        return false;
+      }
+      final projectName = _googleDriveBaseName(file.name);
+      await createCustomProject(
+        name: projectName,
+        width: 1080,
+        height: 760,
+        backgroundColor: '#FFFFFF',
+        transparentBackground: false,
+      );
+      if (_disposed) return false;
+      await _insertImportAssets([asset], fontResolver: fontResolver);
+      return true;
+    } catch (error) {
+      _showGoogleDriveError(error, fallback: 'Could not open file from Google Drive');
+      return false;
+    }
+  }
+
+  /// Downloads one image/vector/PDF file from Google Drive and inserts it into
+  /// the active canvas.
+  Future<bool> insertImagesFromGoogleDrive(
+    GoogleDriveFile file, {
+    MissingFontResolver? fontResolver,
+    Point? dropPoint,
+  }) async {
+    if (_disposed) return false;
+    try {
+      showToast('Downloading ${file.name} from Google Drive…');
+      final bytes = await _googleDrive.downloadFile(file);
+      if (_disposed) return false;
+      final asset = await _files.decodeImportAssetBytes(bytes, file.name);
+      if (asset == null) {
+        showToast('Please select a valid image, SVG, PDF, AI, EPS, or PSD file');
+        return false;
+      }
+      if (!hasActiveCanvas) {
+        await createCustomProject(
+          name: _googleDriveBaseName(file.name),
+          width: 1080,
+          height: 760,
+          backgroundColor: '#FFFFFF',
+          transparentBackground: false,
+        );
+      }
+      if (_disposed) return false;
+      await _insertImportAssets(
+        [asset],
+        fontResolver: fontResolver,
+        dropPoint: dropPoint,
+      );
+      return true;
+    } catch (error) {
+      _showGoogleDriveError(error, fallback: 'Could not import file from Google Drive');
+      return false;
+    }
+  }
+
   TextObject? _buildCreditCaption(BoundingBox bounds, String creditLine) {
     final content = creditLine.trim();
     if (content.isEmpty) return null;
@@ -1901,6 +2054,135 @@ class StudioController extends ChangeNotifier {
     }
   }
 
+  /// Free: print the current page via the system print dialog (PDF capped at
+  /// the free 150 DPI limit). Pro: print-ready options / all pages as one PDF.
+  Future<bool> printArtwork({
+    double? dpi,
+    ExportOptions options = const ExportOptions(),
+  }) async {
+    if (_disposed) return false;
+    if (options.usesProFeatures) {
+      final unlocked = await _ensureExportProAccess(
+        'Unlock print-ready PDF, batch printing and other Pro production tools.',
+      );
+      if (!unlocked || _disposed) return false;
+    }
+    if (!_printService.isAvailable) {
+      showToast('Printing is available in the Android and iOS apps');
+      return false;
+    }
+    final exportDpi = _effectiveExportDpi(dpi);
+    final batch = options.batchAllPages;
+    final ExportPayload payload;
+    try {
+      payload = await _files.buildExportPayload(
+        doc,
+        ExportFormat.pdf,
+        exportDpi: exportDpi,
+        options: options,
+      );
+    } catch (_) {
+      showToast('Could not prepare PDF for printing');
+      return false;
+    }
+    if (_disposed) return false;
+    showToast(
+      batch
+          ? 'Preparing all pages for print…'
+          : (options.printReadyPdf
+              ? 'Preparing print-ready page…'
+              : 'Preparing page for print…'),
+    );
+    final result = await _printService.printPdf(
+      filename: payload.filename,
+      bytes: payload.bytes,
+      jobName: doc.name,
+    );
+    if (_disposed) return false;
+    switch (result.status) {
+      case PrintStatus.printed:
+        final pageLabel = batch
+            ? '${doc.pages.length} ${doc.pages.length == 1 ? 'page' : 'pages'}'
+            : 'page';
+        showToast(
+          options.printReadyPdf
+              ? 'Sent print-ready $pageLabel to print'
+              : 'Sent $pageLabel to print',
+        );
+        return true;
+      case PrintStatus.cancelled:
+        return false;
+      case PrintStatus.unavailable:
+      case PrintStatus.failed:
+        showToast(
+          result.message ?? 'Could not print this document',
+        );
+        return false;
+    }
+  }
+
+  Future<bool> exportArtworkToGoogleDrive(
+    ExportFormat format, {
+    double? dpi,
+    ExportOptions options = const ExportOptions(),
+  }) async {
+    if (_disposed) return false;
+    if (options.usesProFeatures) {
+      final unlocked = await _ensureExportProAccess(
+        'Unlock batch export to Google Drive and other Pro production tools.',
+      );
+      if (!unlocked || _disposed) return false;
+    }
+    if (!_googleDrive.isAvailable) {
+      showToast('Google Drive is available in the Android and iOS apps');
+      return false;
+    }
+    final exportDpi = _effectiveExportDpi(dpi);
+    final label = _effectiveExportLabel(format, options);
+    final batch = options.batchAllPages && format != ExportFormat.json;
+    final pageCount = _exportPageCountLabel();
+    final ExportPayload payload;
+    try {
+      payload = await _files.buildExportPayload(
+        doc,
+        format,
+        exportDpi: exportDpi,
+        options: options,
+      );
+    } catch (_) {
+      showToast('Could not export $label');
+      return false;
+    }
+    try {
+      showToast('Saving $label to Google Drive…');
+      await _googleDrive.uploadFile(
+        filename: payload.filename,
+        bytes: payload.bytes,
+        mimeType: payload.mimeType,
+      );
+    } catch (error) {
+      _showGoogleDriveError(error, fallback: 'Could not save $label to Google Drive');
+      return false;
+    }
+    if (_disposed) return false;
+    final wasFirst = await _consumeFirstExportMilestone();
+    if (_disposed) return false;
+    if (batch) {
+      showToast(
+        'Batch export complete · $pageCount saved to Google Drive',
+        celebrate: true,
+      );
+    } else if (wasFirst) {
+      showToast(
+        'First export saved · $label to Google Drive',
+        celebrate: true,
+      );
+    } else {
+      showToast('Saved $label to Google Drive');
+    }
+    return true;
+  }
+
   /// Caps free exports at [kFreeMaxExportDpi]; Pro keeps the requested DPI.
   double? _effectiveExportDpi(double? dpi) {
     if (brushBundleUnlocked) return dpi;
@@ -1988,7 +2270,11 @@ class StudioController extends ChangeNotifier {
     ExportAction action = ExportAction.save,
     ExportOptions options = const ExportOptions(),
   }) async {
-    if (action == ExportAction.share) {
+    if (action == ExportAction.drive) {
+      await exportArtworkToGoogleDrive(format, dpi: dpi, options: options);
+    } else if (action == ExportAction.print) {
+      await printArtwork(dpi: dpi, options: options);
+    } else if (action == ExportAction.share) {
       await shareArtwork(format, dpi: dpi, options: options);
     } else {
       await _saveArtwork(format, dpi: dpi, options: options);

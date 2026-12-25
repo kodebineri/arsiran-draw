@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'core/drag_drop_service.dart';
+import 'core/env_config.dart';
 import 'core/font_manager.dart';
 import 'core/import_types.dart';
 import 'core/open_with_service.dart';
@@ -25,6 +26,7 @@ import 'ui/welcome_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await EnvConfig.load();
   LucideIcons.forceCompileTimeTreeShaking();
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(
@@ -329,23 +331,6 @@ class _ArsiranAppState extends State<ArsiranApp> {
               child: _DragDropOverlay(position: _dragHoverPosition),
             ),
           ),
-        if (controller.toast != null)
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 68,
-            child: IgnorePointer(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Center(
-                  child: AppToastBanner(
-                    message: controller.toast!,
-                    celebrate: controller.toastCelebrate,
-                  ),
-                ),
-              ),
-            ),
-          ),
         ],
       ),
     );
@@ -390,7 +375,36 @@ class _ArsiranAppState extends State<ArsiranApp> {
                 systemNavigationBarContrastEnforced: false,
               ),
             );
-            return child ?? const SizedBox.shrink();
+            return ListenableBuilder(
+              listenable: controller,
+              builder: (context, _) {
+                return Stack(
+                  children: [
+                    child ?? const SizedBox.shrink(),
+                    if (controller.toast != null)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        top: 68,
+                        child: IgnorePointer(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Center(
+                              child: Material(
+                                type: MaterialType.transparency,
+                                child: AppToastBanner(
+                                  message: controller.toast!,
+                                  celebrate: controller.toastCelebrate,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            );
           },
           home: ListenableBuilder(
             listenable: controller,

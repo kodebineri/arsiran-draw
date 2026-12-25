@@ -4,10 +4,10 @@
 
 Arsiran Draw stores projects, palettes, and settings only on your device in the app documents folder (`arsiran_projects.json`), with downloaded and custom fonts cached under `arsiran_fonts/`.
 
-- There are no accounts and no cloud sync.
+- There are no Arsiran Draw accounts and no Arsiran-controlled cloud sync. Optional Google Drive access uses your own Google account and Drive storage only when you choose Open from Google Drive, Insert Image → Google Drive, or Save to Drive.
 - There is no advertising, analytics, or crash-reporting upload.
 - Your artwork and projects are never sent to Arsiran Draw servers; there is no Arsiran Draw server.
-- Files leave your device only when you choose **Export** or **Share**, or when you explicitly use a network feature below.
+- Files leave your device only when you choose **Export** or **Share**, when you explicitly use **Google Drive** actions, when you choose **Print** (handed to your device print service/printer), or when you explicitly use another network feature below.
 
 ## Network features (used only on demand)
 
@@ -15,11 +15,13 @@ The editor itself works offline. Network requests happen only for the following 
 
 - **Free Assets** - Searches and downloads use Iconify (icons), Openverse and source hosts such as Wikimedia (vector designs and Creative Commons photos), and Picsum/Unsplash (photos). Search terms and standard connection data such as your IP address are sent to those providers to return results.
 - **Font Library** - Google Fonts is contacted for catalog metadata, previews, and font downloads. Downloaded fonts are cached locally in `arsiran_fonts/`.
+- **Google Drive (free Open, Insert, and single export; Pro batch export):** Google Sign-In authenticates your Google account and the Google Drive API lists, downloads, and uploads files only when you choose **Open from Google Drive**, **Insert Image → Google Drive**, or **Action → Save to Drive**. Google receives your Google account identity, the file names, metadata and contents you select or upload, and standard connection data such as your IP address. Files are read from or uploaded directly to your Google Drive; there is no Arsiran Draw server. The app requests `drive.readonly` (browse/open selected files) and `drive.file` (save into an app-created "Arsiran Draw" folder). Google Sign-In may cache authorization tokens on your device; **Settings → Google Drive** shows the linked account and provides **Unlink Google Drive Account** (also available as **Unlink account** in the Drive picker) to sign out and revoke the app's Drive access, or you can revoke it in your Google Account permissions at any time.
+- **Print** - Choosing Print prepares a PDF locally on your device and hands it to the device's system print service and the printer you select (Android Print Services / iOS AirPrint). Arsiran Draw does not send print jobs to its own servers.
 - **Arsiran Pro in-app purchase** - Payments are processed by Google Play on Android or the App Store on iOS. RevenueCat (RevenueCat, Inc.) validates purchases, restores entitlements, and reports entitlement status using an anonymous app user ID, purchase and entitlement information, app/device/platform details, and standard connection data such as your IP address. Purchase status is cached locally on your device. Your artwork, projects, and payment card details are not sent to RevenueCat. **Restore Purchases** and **Purchase Support** (RevenueCat Customer Center) use the same service.
 
 Third-party providers process requests under their own privacy policies and terms. Downloads and purchase checks may be unavailable offline or when a provider rate-limits requests.
 
-Third-party services referenced by optional features: Iconify (`iconify.design`), Openverse (`openverse.org`), Wikimedia Commons, Picsum (`picsum.photos`), Unsplash (`unsplash.com`), Google Fonts (`fonts.google.com`), RevenueCat (`revenuecat.com`), Google Play, and the Apple App Store.
+Third-party services referenced by optional features: Iconify (`iconify.design`), Openverse (`openverse.org`), Wikimedia Commons, Picsum (`picsum.photos`), Unsplash (`unsplash.com`), Google Fonts (`fonts.google.com`), Google Drive API and Google Sign-In (`google.com`), RevenueCat (`revenuecat.com`), Google Play, and the Apple App Store.
 
 ## Asset attribution
 

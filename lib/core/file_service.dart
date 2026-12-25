@@ -78,8 +78,16 @@ class ProjectFileService {
     );
     if (file == null) return null;
     final bytes = await file.readAsBytes();
+    return decodeProjectBytes(bytes);
+  }
+
+  /// Parses an `.arsiran.json` project payload from memory (used by Google
+  /// Drive open and local file open).
+  VectorDocument? decodeProjectBytes(Uint8List bytes) {
     final parsed = jsonDecode(utf8.decode(bytes));
-    if (parsed is! Map) throw const FormatException('Invalid Arsiran Draw project file.');
+    if (parsed is! Map) {
+      throw const FormatException('Invalid Arsiran Draw project file.');
+    }
     final map = Map<String, dynamic>.from(parsed);
     if (!map.containsKey('artboard') ||
         map['layers'] is! List ||

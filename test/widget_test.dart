@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -12,7 +13,10 @@ import 'package:arsiran_draw/core/free_limits.dart';
 import 'package:arsiran_draw/core/font_manager.dart';
 import 'package:arsiran_draw/core/open_with_service.dart';
 import 'package:arsiran_draw/core/geometry.dart';
+import 'package:arsiran_draw/core/google_drive_config.dart';
+import 'package:arsiran_draw/core/google_drive_service.dart';
 import 'package:arsiran_draw/core/project_store.dart';
+import 'package:arsiran_draw/core/print_service.dart';
 import 'package:arsiran_draw/core/renderer.dart';
 import 'package:arsiran_draw/core/settings_store.dart';
 import 'package:arsiran_draw/core/sample_document.dart';
@@ -27,6 +31,7 @@ import 'package:arsiran_draw/state/studio_controller.dart';
 import 'package:arsiran_draw/ui/app_palette.dart';
 import 'package:arsiran_draw/ui/brand_mark.dart';
 import 'package:arsiran_draw/ui/export_dialog.dart';
+import 'package:arsiran_draw/ui/google_drive_picker_dialog.dart';
 import 'package:arsiran_draw/ui/font_catalog_dialog.dart';
 import 'package:arsiran_draw/ui/glass_surface.dart';
 import 'package:arsiran_draw/ui/liquid_glass_background.dart';
@@ -125,6 +130,23 @@ class _FakeExportFileService extends ProjectFileService {
   final List<(ExportFormat, double?)> shared = [];
   final List<ExportOptions> savedOptions = [];
   final List<ExportOptions> sharedOptions = [];
+  final List<(ExportFormat, double?)> builtPayloads = [];
+
+  @override
+  Future<ExportPayload> buildExportPayload(
+    VectorDocument doc,
+    ExportFormat format, {
+    double? exportDpi,
+    ExportOptions options = const ExportOptions(),
+  }) {
+    builtPayloads.add((format, exportDpi));
+    return super.buildExportPayload(
+      doc,
+      format,
+      exportDpi: exportDpi,
+      options: options,
+    );
+  }
 
   @override
   Future<bool> saveDocument(
@@ -147,6 +169,87 @@ class _FakeExportFileService extends ProjectFileService {
   }) async {
     shared.add((format, exportDpi));
     sharedOptions.add(options);
+  }
+}
+
+class _FakeGoogleDriveService implements GoogleDriveService {
+  @override
+  bool isAvailable = true;
+
+  List<GoogleDriveFile> files = [];
+  final Map<String, Uint8List> contents = {};
+  final List<(String, Uint8List, String, String?)> uploads = [];
+  final List<(String?, String)> listRequests = [];
+  int signOutCalls = 0;
+  GoogleDriveAccountInfo? account = const GoogleDriveAccountInfo(
+    email: 'designer@example.com',
+    displayName: 'Arsiran Tester',
+  );
+
+  @override
+  Future<List<GoogleDriveFile>> listFiles({
+    String? folderId,
+    String query = '',
+    required List<String> extensions,
+    bool foldersOnly = false,
+  }) async {
+    listRequests.add((folderId, query));
+    return List<GoogleDriveFile>.from(files);
+  }
+
+  @override
+  Future<Uint8List> downloadFile(GoogleDriveFile file) async =>
+      contents[file.id] ?? Uint8List(0);
+
+  @override
+  Future<String?> ensureAppFolderId() async => 'folder-arsiran';
+
+  @override
+  Future<GoogleDriveFile> uploadFile({
+    required String filename,
+    required Uint8List bytes,
+    required String mimeType,
+    String? folderId,
+  }) async {
+    uploads.add((filename, bytes, mimeType, folderId));
+    return GoogleDriveFile(
+      id: 'upload-${uploads.length}',
+      name: filename,
+      mimeType: mimeType,
+      size: bytes.length,
+    );
+  }
+
+  @override
+  Future<GoogleDriveAccountInfo?> currentAccount() async => account;
+
+  @override
+  Future<void> signOut() async {
+    signOutCalls++;
+    account = null;
+  }
+}
+
+class _FakePrintService implements PrintService {
+  @override
+  bool isAvailable = true;
+
+  PrintStatus nextStatus = PrintStatus.printed;
+  final List<(String filename, String jobName, Uint8List bytes)> calls = [];
+
+  @override
+  Future<PrintResult> printPdf({
+    required String filename,
+    required Uint8List bytes,
+    required String jobName,
+  }) async {
+    calls.add((filename, jobName, bytes));
+    return PrintResult(
+      nextStatus,
+      message: nextStatus == PrintStatus.failed
+          ? 'Printer unavailable'
+          : null,
+    );
   }
 }
 
@@ -4097,7 +4200,10 @@ void main() {
 
     await tester.tap(find.text('Open Export'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('export-share')));
+    await tester.tap(find.byKey(const ValueKey('export-destination-share')));
+    await tester.pump();
+    expect(find.text('Share PNG'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('export-confirm')));
     await tester.pumpAndSettle();
     expect(request!.action, ExportAction.share);
     expect(request!.format, ExportFormat.png);
@@ -4284,6 +4390,476 @@ void main() {
     );
     expect(controller.toast, 'Batch export complete · 2 pages shared');
     expect(controller.toastCelebrate, isTrue);
+  });
+
+  test('Google Drive open/insert free, single export free, batch export gated', () async {
+    final drive = _FakeGoogleDriveService();
+    final files = _FakeExportFileService();
+    final projectDoc = createSampleDocument().copyWith(name: 'Drive Project');
+    final jsonFile = const GoogleDriveFile(
+      id: 'drive-json',
+      name: 'drive-project.arsiran.json',
+      mimeType: 'application/json',
+    );
+    drive.contents['drive-json'] = Uint8List.fromList(
+      utf8.encode(jsonEncode(projectDoc.toJson())),
+    );
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="120" '
+        'height="120"><rect x="10" y="10" width="100" height="100" '
+        'fill="#4F7DF3"/></svg>';
+    final svgFile = const GoogleDriveFile(
+      id: 'drive-svg',
+      name: 'Drive Vector.svg',
+      mimeType: 'image/svg+xml',
+    );
+    drive.contents['drive-svg'] = Uint8List.fromList(utf8.encode(svg));
+
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+      fileService: files,
+      googleDriveService: drive,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+
+    expect(await controller.openFromGoogleDriveFile(jsonFile), isTrue);
+    expect(controller.doc.name, 'Drive Project');
+    expect(controller.hasActiveCanvas, isTrue);
+
+    expect(await controller.openFromGoogleDriveFile(svgFile), isTrue);
+    expect(controller.doc.name, 'Drive Vector');
+    expect(controller.doc.objects, isNotEmpty);
+
+    await controller.createCustomProject(
+      name: 'Drive Insert',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final beforeInsert = controller.doc.objects.length;
+    expect(await controller.insertImagesFromGoogleDrive(svgFile), isTrue);
+    expect(controller.doc.objects.length, greaterThan(beforeInsert));
+
+    expect(await controller.exportArtworkToGoogleDrive(ExportFormat.svg), isTrue);
+    expect(drive.uploads, hasLength(1));
+    expect(drive.uploads.single.$1, endsWith('.svg'));
+    expect(drive.uploads.single.$3, 'image/svg+xml');
+    expect(controller.settings.firstExportSeen, isTrue);
+    expect(controller.toast, 'First export saved · SVG to Google Drive');
+    expect(controller.toastCelebrate, isTrue);
+
+    // Free tier cannot batch-export to Drive; the Pro gate blocks the upload.
+    expect(
+      await controller.exportArtworkToGoogleDrive(
+        ExportFormat.svg,
+        options: const ExportOptions(batchAllPages: true),
+      ),
+      isFalse,
+    );
+    expect(drive.uploads, hasLength(1));
+
+    expect(await controller.unlinkGoogleDriveAccount(), isTrue);
+    expect(drive.signOutCalls, 1);
+    expect(controller.toast, 'Google Drive account unlinked');
+    expect(await controller.googleDriveAccount(), isNull);
+  });
+
+  test('Pro batch export uploads one archive to Google Drive', () async {
+    final drive = _FakeGoogleDriveService();
+    final fakeBilling = _FakeBillingService()..brushBundleUnlocked = true;
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+      fileService: _FakeExportFileService(),
+      billingService: fakeBilling,
+      googleDriveService: drive,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createPage(name: 'Page 2', width: 800, height: 600);
+    expect(
+      await controller.exportArtworkToGoogleDrive(
+        ExportFormat.svg,
+        options: const ExportOptions(batchAllPages: true),
+      ),
+      isTrue,
+    );
+    expect(drive.uploads, hasLength(1));
+    expect(drive.uploads.single.$1, endsWith('.zip'));
+    expect(drive.uploads.single.$3, 'application/zip');
+    expect(controller.toast, 'Batch export complete · 2 pages saved to Google Drive');
+    expect(controller.toastCelebrate, isTrue);
+  });
+
+  testWidgets('Google Drive picker browses folders and selects a file', (tester) async {
+    final drive = _FakeGoogleDriveService()
+      ..files = const [
+        GoogleDriveFile(
+          id: 'folder-1',
+          name: 'Artwork',
+          mimeType: 'application/vnd.google-apps.folder',
+        ),
+        GoogleDriveFile(
+          id: 'file-1',
+          name: 'Poster.arsiran.json',
+          mimeType: 'application/json',
+        ),
+      ];
+    GoogleDriveFile? picked;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () async {
+                  picked = await showGoogleDriveFilePicker(
+                    context,
+                    service: drive,
+                    title: 'Open from Google Drive',
+                    extensions: GoogleDriveConfig.openExtensions,
+                  );
+                },
+                child: const Text('Drive'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Drive'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('google-drive-picker')), findsOneWidget);
+    expect(find.byKey(const ValueKey('google-drive-item-folder-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('google-drive-item-file-1')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('google-drive-unlink')));
+    await tester.pumpAndSettle();
+    expect(drive.signOutCalls, 1);
+    expect(drive.listRequests.length, 2);
+    expect(find.byKey(const ValueKey('google-drive-item-folder-1')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('google-drive-item-folder-1')));
+    await tester.pumpAndSettle();
+    expect(drive.listRequests.first.$1, 'root');
+    expect(drive.listRequests.last.$1, 'folder-1');
+
+    await tester.tap(find.byKey(const ValueKey('google-drive-item-file-1')));
+    await tester.pumpAndSettle();
+    expect(picked?.id, 'file-1');
+    expect(find.byKey(const ValueKey('google-drive-picker')), findsNothing);
+  });
+
+  testWidgets('Insert Image lets user choose local device or Google Drive', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final drive = _FakeGoogleDriveService();
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+      fileService: _FakeImportFileService([]),
+      googleDriveService: drive,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Insert Source Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Insert from Google Drive'), findsNothing);
+    final insertButton = find.byTooltip('Insert Image');
+    await tester.ensureVisible(insertButton);
+    await tester.pumpAndSettle();
+    await tester.tap(insertButton);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('insert-image-source-dialog')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('insert-image-source-local')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('insert-image-source-google-drive')),
+      findsOneWidget,
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('insert-image-source-google-drive')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('google-drive-picker')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('google-drive-close')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(insertButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('insert-image-source-local')));
+    await tester.pumpAndSettle();
+    expect(
+      controller.toast,
+      'Please select a valid image, SVG, PDF, AI, EPS, or PSD file',
+    );
+    await tester.pump(const Duration(seconds: 2));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('welcome shows Google Drive open action when available', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final drive = _FakeGoogleDriveService();
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+      googleDriveService: drive,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await tester.pumpWidget(ArsiranApp(controller: controller));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('welcome-drive-button')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('welcome-drive-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('google-drive-picker')), findsOneWidget);
+    expect(find.text('No supported files found here.'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('google-drive-close')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const ValueKey('welcome-settings-button')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('settings-google-drive-linked')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('settings-google-drive-linked')),
+      findsOneWidget,
+    );
+    expect(find.text('Arsiran Tester'), findsOneWidget);
+    expect(find.textContaining('designer@example.com'), findsOneWidget);
+    final unlinkDrive = find.byKey(
+      const ValueKey('settings-google-drive-unlink'),
+    );
+    await tester.ensureVisible(unlinkDrive);
+    await tester.pumpAndSettle();
+    expect(find.text('Unlink Google Drive Account'), findsOneWidget);
+    await tester.tap(unlinkDrive);
+    await tester.pumpAndSettle();
+    expect(drive.signOutCalls, 1);
+    expect(
+      find.byKey(const ValueKey('settings-google-drive-unlinked')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('settings-google-drive-feedback')),
+      findsOneWidget,
+    );
+    expect(find.text('Google Drive account unlinked'), findsWidgets);
+    expect(
+      find.byKey(const ValueKey('settings-google-drive-unlink')),
+      findsNothing,
+    );
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('export dialog offers Save to Drive when Drive is available', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+      googleDriveService: _FakeGoogleDriveService(),
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    ExportRequest? request;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () async {
+                  request = await showExportDialog(
+                    context,
+                    doc: controller.doc,
+                    controller: controller,
+                  );
+                },
+                child: const Text('Open Export'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open Export'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('export-destination-drive')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('export-destination-drive')));
+    await tester.pump();
+    expect(find.text('Save to Drive'), findsNWidgets(2));
+    await tester.tap(find.byKey(const ValueKey('export-confirm')));
+    await tester.pumpAndSettle();
+    expect(request?.action, ExportAction.drive);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('free print sends current page PDF at 150 DPI; batch print is Pro only', () async {
+    final printer = _FakePrintService();
+    final files = _FakeExportFileService();
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+      fileService: files,
+      printService: printer,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+
+    expect(await controller.printArtwork(dpi: 600), isTrue);
+    expect(files.builtPayloads, [(ExportFormat.pdf, 150.0)]);
+    expect(printer.calls, hasLength(1));
+    expect(printer.calls.single.$1, endsWith('.pdf'));
+    expect(printer.calls.single.$3, isNotEmpty);
+    expect(controller.toast, 'Sent page to print');
+
+    // Export action routing goes through the same print path.
+    await controller.exportArtwork(
+      ExportFormat.png,
+      action: ExportAction.print,
+    );
+    expect(printer.calls, hasLength(2));
+
+    printer.nextStatus = PrintStatus.cancelled;
+    expect(await controller.printArtwork(), isFalse);
+
+    // Free tier cannot batch-print all pages.
+    printer.nextStatus = PrintStatus.printed;
+    expect(
+      await controller.printArtwork(
+        options: const ExportOptions(batchAllPages: true),
+      ),
+      isFalse,
+    );
+    expect(printer.calls, hasLength(3));
+  });
+
+  test('Pro batch print-ready sends all pages as one PDF', () async {
+    final printer = _FakePrintService();
+    final fakeBilling = _FakeBillingService()..brushBundleUnlocked = true;
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+      fileService: _FakeExportFileService(),
+      billingService: fakeBilling,
+      printService: printer,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createPage(name: 'Page 2', width: 800, height: 600);
+    expect(
+      await controller.printArtwork(
+        options: const ExportOptions(
+          batchAllPages: true,
+          printReadyPdf: true,
+          pdfBleedMm: 3,
+        ),
+      ),
+      isTrue,
+    );
+    expect(printer.calls, hasLength(1));
+    expect(printer.calls.single.$1, endsWith('.pdf'));
+    expect(
+      latin1.decode(printer.calls.single.$3.take(4).toList()),
+      '%PDF',
+    );
+    expect(controller.toast, 'Sent print-ready 2 pages to print');
+  });
+
+  testWidgets('export dialog offers Print when printing is available', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+      printService: _FakePrintService(),
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    ExportRequest? request;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () async {
+                  request = await showExportDialog(
+                    context,
+                    doc: controller.doc,
+                    controller: controller,
+                  );
+                },
+                child: const Text('Open Export'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open Export'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('export-destination-print')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('export-destination-print')));
+    await tester.pump();
+    expect(find.text('Print PDF'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('export-confirm')));
+    await tester.pumpAndSettle();
+    expect(request?.action, ExportAction.print);
+    expect(request?.format, ExportFormat.png);
+    expect(request?.options.printReadyPdf, isFalse);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('celebration toast shows the fox mascot and then dismisses', (
