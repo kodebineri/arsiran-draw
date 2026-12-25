@@ -1530,6 +1530,17 @@ binary-private-data''';
     expect(settings.toJson()['palmRejection'], isTrue);
     expect(const AppSettings().palmRejection, isFalse);
     expect(AppSettings.fromJson({'palmRejection': 'invalid'}).palmRejection, isFalse);
+    expect(restored.accessCodeUnlocked, isFalse);
+    expect(
+      const AppSettings(accessCodeUnlocked: true)
+          .copyWith(accessCodeUnlocked: false)
+          .accessCodeUnlocked,
+      isFalse,
+    );
+    expect(
+      AppSettings.fromJson({'accessCodeUnlocked': true}).accessCodeUnlocked,
+      isTrue,
+    );
     expect(settings.toJson()['defaultUnit'], 'in');
     expect(settings.toJson()['theme'], 'liquidLight');
     expect(settings.toJson()['accentColor'], '#F97316');

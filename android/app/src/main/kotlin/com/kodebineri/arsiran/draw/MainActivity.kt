@@ -3,6 +3,8 @@ package com.kodebineri.arsiran.draw
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.Signature
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -14,12 +16,15 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 
 class MainActivity : FlutterFragmentActivity() {
     private val channelName = "com.kodebineri.arsiran.draw/open_with"
     private val dragDropChannelName = "com.kodebineri.arsiran.draw/drag_drop"
+    private val accessChannelName = "com.kodebineri.arsiran.draw/access"
     private var channel: MethodChannel? = null
     private var dragDropChannel: MethodChannel? = null
+    private var accessChannel: MethodChannel? = null
     private val pendingFiles = mutableListOf<String>()
     private var copyCounter = 0
     private val dragListener = View.OnDragListener { _, event ->
@@ -42,6 +47,60 @@ class MainActivity : FlutterFragmentActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             dragDropChannelName
         )
+        accessChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            accessChannelName
+        )
+        accessChannel?.setMethodCallHandler { call, result ->
+            if (call.method == "getSigningInfo") {
+                result.success(
+                    mapOf(
+                        "packageName" to packageName,
+                        "sha1s" to signingSha1s()
+                    )
+                )
+            } else {
+                result.notImplemented()
+            }
+        }
+    }
+
+    private fun signingSha1s(): List<String> {
+        val hashes = mutableListOf<String>()
+        try {
+            val signatures: Array<Signature>? = if (Build.VERSION.SDK_INT >= 28) {
+                val info = packageManager.getPackageInfo(
+                    packageName,
+                    PackageManager.GET_SIGNING_CERTIFICATES
+                )
+                val signingInfo = info.signingInfo
+                if (signingInfo != null) {
+                    if (signingInfo.hasMultipleSigners()) {
+                        signingInfo.apkContentsSigners
+                    } else {
+                        signingInfo.signingCertificateHistory
+                    }
+                } else {
+                    null
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                val info = packageManager.getPackageInfo(
+                    packageName,
+                    PackageManager.GET_SIGNATURES
+                )
+                @Suppress("DEPRECATION")
+                info.signatures
+            }
+            signatures?.forEach { signature ->
+                val digest = MessageDigest.getInstance("SHA-1")
+                    .digest(signature.toByteArray())
+                hashes.add(digest.joinToString("") { byte -> "%02X".format(byte) })
+            }
+        } catch (_: Exception) {
+            // Fall through with whatever hashes were collected.
+        }
+        return hashes.distinct()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

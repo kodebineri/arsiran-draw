@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "956920219692",
+    "project_id": "arsiran-studio",
+    "storage_bucket": "arsiran-studio.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:956920219692:android:fe1718997a9dc1d38e2989",
+        "android_client_info": {
+          "package_name": "com.kodebineri.arsiran.draw"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "956920219692-jmd38jst4uo3i3mii20svf327jrvfbdt.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBoC7oPN8MCHsCVsNZ0wbac15BBCVmuGIE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "956920219692-jmd38jst4uo3i3mii20svf327jrvfbdt.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

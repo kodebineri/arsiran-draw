@@ -43,6 +43,7 @@ class AppSettings {
     this.onboardingSeen = false,
     this.firstExportSeen = false,
     this.palmRejection = false,
+    this.accessCodeUnlocked = false,
     this.exportPresets = const [],
     this.customCanvasPresets = const [],
   });
@@ -80,6 +81,9 @@ class AppSettings {
   /// down and are ignored while a stylus is active.
   final bool palmRejection;
 
+  /// Whether Pro access was unlocked locally by a verified access code.
+  final bool accessCodeUnlocked;
+
   /// Saved Pro export presets (format, DPI, batch/print/SVG options).
   final List<ExportPreset> exportPresets;
 
@@ -107,6 +111,7 @@ class AppSettings {
     bool? onboardingSeen,
     bool? firstExportSeen,
     bool? palmRejection,
+    bool? accessCodeUnlocked,
     List<ExportPreset>? exportPresets,
     List<CustomCanvasPreset>? customCanvasPresets,
   }) =>
@@ -128,6 +133,7 @@ class AppSettings {
         onboardingSeen: onboardingSeen ?? this.onboardingSeen,
         firstExportSeen: firstExportSeen ?? this.firstExportSeen,
         palmRejection: palmRejection ?? this.palmRejection,
+        accessCodeUnlocked: accessCodeUnlocked ?? this.accessCodeUnlocked,
         exportPresets: exportPresets == null
             ? this.exportPresets
             : normalizeExportPresets(exportPresets),
@@ -150,6 +156,7 @@ class AppSettings {
         if (onboardingSeen) 'onboardingSeen': true,
         if (firstExportSeen) 'firstExportSeen': true,
         'palmRejection': palmRejection,
+        if (accessCodeUnlocked) 'accessCodeUnlocked': true,
         if (exportPresets.isNotEmpty)
           'exportPresets': exportPresets.map((preset) => preset.toJson()).toList(),
         if (customCanvasPresets.isNotEmpty)
@@ -230,6 +237,7 @@ class AppSettings {
       onboardingSeen: json['onboardingSeen'] == true,
       firstExportSeen: json['firstExportSeen'] == true,
       palmRejection: json['palmRejection'] == true,
+      accessCodeUnlocked: json['accessCodeUnlocked'] == true,
       exportPresets: exportPresets,
       customCanvasPresets: customCanvasPresets,
     );

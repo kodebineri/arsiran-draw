@@ -8,6 +8,7 @@ import 'package:image/image.dart' as img;
 
 import '../pro_bridge/pro_api.dart';
 import '../core/boolean_ops.dart';
+import '../core/access_code_service.dart';
 import '../core/connector.dart';
 import '../core/eps_import.dart';
 import '../core/file_service.dart';
@@ -86,6 +87,7 @@ class StudioController extends ChangeNotifier {
     BillingService? billingService,
     GoogleDriveService? googleDriveService,
     PrintService? printService,
+    AccessCodeService? accessCodeService,
   })  : _store = store ?? ProjectStore(),
         _files = fileService ?? ProjectFileService(),
         _assets = assetService ?? FreeAssetService(),
@@ -93,7 +95,8 @@ class StudioController extends ChangeNotifier {
         _billing = billingService ?? createDefaultBillingService(),
         _googleDrive =
             googleDriveService ?? createDefaultGoogleDriveService(),
-        _printService = printService ?? createDefaultPrintService() {
+        _printService = printService ?? createDefaultPrintService(),
+        _accessCode = accessCodeService ?? createDefaultAccessCodeService() {
     _billing.addListener(_handleBillingChanged);
     _syncFontEntitlement();
   }
@@ -105,6 +108,7 @@ class StudioController extends ChangeNotifier {
   final BillingService _billing;
   final GoogleDriveService _googleDrive;
   final PrintService _printService;
+  final AccessCodeService _accessCode;
   bool _disposed = false;
   bool _lastKnownProUnlocked = false;
   bool _awaitingUnlockConfirmation = false;
@@ -504,11 +508,15 @@ class StudioController extends ChangeNotifier {
 
   bool get billingAvailable => _billing.isAvailable;
   bool get billingBusy => _billing.isBusy;
-  bool get brushBundleUnlocked => _billing.brushBundleUnlocked;
+  bool get brushBundleUnlocked =>
+      settings.accessCodeUnlocked || _billing.brushBundleUnlocked;
   BrushBundleOffer? get brushBundleOffer => _billing.offer;
 
   /// Injectable Google Drive integration used by Open/Insert/Export flows.
   GoogleDriveService get googleDriveService => _googleDrive;
+
+  /// Injectable access-code verifier used by the hidden reviewer unlock.
+  AccessCodeService get accessCodeService => _accessCode;
 
   /// Injectable printing service used by Print / Print Studio actions.
   PrintService get printService => _printService;
@@ -667,9 +675,29 @@ class StudioController extends ChangeNotifier {
         customCanvasPresets: settings.customCanvasPresets,
         onboardingSeen: settings.onboardingSeen,
         firstExportSeen: settings.firstExportSeen,
+        accessCodeUnlocked: settings.accessCodeUnlocked,
       ),
     );
     showToast('Settings reset to defaults');
+  }
+
+  /// Verifies an access code through [AccessCodeService] and, when active,
+  /// unlocks Arsiran Pro locally (persisted in app settings).
+  Future<AccessCodeResult> redeemAccessCode(String code) async {
+    if (_disposed) {
+      return const AccessCodeResult.unavailable(
+        'Access code verification is not available in this build.',
+      );
+    }
+    final result = await _accessCode.verifyCode(code);
+    if (!result.isValid || _disposed) return result;
+    if (!settings.accessCodeUnlocked) {
+      await updateSettings(settings.copyWith(accessCodeUnlocked: true));
+      _syncFontEntitlement();
+      if (!_disposed) notifyListeners();
+    }
+    showToast('Access code accepted · Arsiran Pro unlocked', celebrate: true);
+    return result;
   }
 
   /// True until the user completes the first-launch onboarding walkthrough.

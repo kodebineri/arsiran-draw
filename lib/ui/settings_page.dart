@@ -9,6 +9,7 @@ import '../core/toolbar_items.dart';
 import '../core/units.dart';
 import '../models/vector.dart';
 import '../state/studio_controller.dart';
+import 'access_code_dialog.dart';
 import 'app_palette.dart';
 import 'glass_surface.dart';
 import 'inspector_panel.dart' show showColorPickerDialog;
@@ -74,7 +75,10 @@ IconData _toolbarItemIcon(String id) => switch (id) {
   _ => LucideIcons.settings,
 };
 
-Future<void> showAboutArsiranDialog(BuildContext context) {
+Future<void> showAboutArsiranDialog(
+  BuildContext context, {
+  StudioController? controller,
+}) {
   final text = ArsiranPalette.primaryText;
   final muted = ArsiranPalette.mutedText;
   return showDialog<void>(
@@ -115,13 +119,16 @@ Future<void> showAboutArsiranDialog(BuildContext context) {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Version 1.0.0',
-                    key: const ValueKey('about-version'),
-                    style: TextStyle(
-                      color: muted,
-                      fontSize: 11,
-                      fontFamily: 'Plus Jakarta Sans',
+                  _AboutVersionTapTarget(
+                    controller: controller,
+                    child: Text(
+                      'Version 1.0.0',
+                      key: const ValueKey('about-version'),
+                      style: TextStyle(
+                        color: muted,
+                        fontSize: 11,
+                        fontFamily: 'Plus Jakarta Sans',
+                      ),
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -190,6 +197,39 @@ Future<void> showAboutArsiranDialog(BuildContext context) {
       ],
     ),
   );
+}
+
+class _AboutVersionTapTarget extends StatefulWidget {
+  const _AboutVersionTapTarget({required this.controller, required this.child});
+
+  final StudioController? controller;
+  final Widget child;
+
+  @override
+  State<_AboutVersionTapTarget> createState() => _AboutVersionTapTargetState();
+}
+
+class _AboutVersionTapTargetState extends State<_AboutVersionTapTarget> {
+  int _taps = 0;
+
+  Future<void> _handleTap() async {
+    final controller = widget.controller;
+    if (controller == null) return;
+    _taps++;
+    if (_taps < 4) return;
+    _taps = 0;
+    await showAccessCodeDialog(context, controller: controller);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      key: const ValueKey('about-version-tap-target'),
+      behavior: HitTestBehavior.opaque,
+      onTap: _handleTap,
+      child: widget.child,
+    );
+  }
 }
 
 class SettingsPage extends StatelessWidget {
@@ -698,7 +738,10 @@ class SettingsPage extends StatelessWidget {
                                     title: 'About Arsiran Draw',
                                     subtitle: 'Version 1.0.0, licenses, and third-party notices',
                                     onTap: () =>
-                                        showAboutArsiranDialog(context),
+                                        showAboutArsiranDialog(
+                                          context,
+                                          controller: controller,
+                                        ),
                                   ),
                                 ],
                               ),

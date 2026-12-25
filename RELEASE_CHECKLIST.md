@@ -12,11 +12,12 @@ This is the practical checklist for taking the current workspace to a Play Store
 ## Current status snapshot
 
 - `flutter analyze` is clean in both Pro-overlay and standalone Free modes.
-- Pro-overlay test suite currently passes: **201 tests** (standalone Free build: **170 passed + 5 skipped**).
+- Pro-overlay test suite currently passes: **203 tests** (standalone Free build: **172 passed + 5 skipped**).
 - `flutter build apk --debug` and `flutter build apk --release` have both been verified on Android Gradle. The release APK was signed with the local upload certificate (`android/key.properties`); rerun after final code changes.
 - Release signing loads `android/key.properties` when present (gitignored) and falls back to debug signing only for local release testing; complete the keystore backup, Play App Signing enrollment, and release/Play SHA-1 Android OAuth client before publishing.
 - Production RevenueCat / Play Console configuration, Google Drive OAuth production configuration/verification, store graphics/screenshots/video, and real-device purchase/Drive/print verification are still pending.
 - `.env` (gitignored) holds configurable RevenueCat and Google Drive client IDs/keys; `.env.example` is committed and `tool/setup_env.ps1`/`.sh` copies it on clean checkouts. No `--dart-define` is required (optional fallback remains).
+- Firebase/Firestore access-code verification uses `android/app/google-services.json`; Firestore `user_access` docs need `code` (string) and `is_active` (boolean), plus rules for the one-document query. Reviewer unlock instructions and privacy disclosure are in `../arsiran-draw-pro/docs/access_code_setup.md` and the Privacy & Network dialog.
 - iOS cannot be built on Windows; treat iOS as a separate release track.
 
 ---
@@ -279,6 +280,7 @@ Install from the Play internal-testing link on a real Android device/tablet (plu
 - [ ] Purchase Support opens Customer Center when configured.
 
 ### Feature checks
+- [ ] **Reviewer access code:** open Settings → About Arsiran Draw → tap Version 1.0.0 four times → modal opens → inactive/wrong code shows error and keeps Pro locked → active Firestore code (`user_access` `is_active: true`) unlocks Pro locally and persists after relaunch; Reset Settings preserves unlock.
 - [ ] **Palm Rejection (Beta)** in Settings → Stylus Input toggles and persists; with it on, stylus drags draw/edit, palm/finger touches during a stylus stroke are ignored (no cancelled stroke, pinch, pan, or context menu), active touch pan is cancelled when a stylus goes down, and touch pans/zooms only when no stylus is down. Test on real stylus hardware/tablets before removing the beta label or claiming verified palm rejection.
 - [ ] Pro brushes, pattern fills, Pro templates, vector packs, and palettes unlock correctly.
 - [ ] Export dialog **Action** cards switch between Save file, Share, Print, and Save to Drive with one matching primary button; format/DPI/batch options still apply.
@@ -304,13 +306,15 @@ Use the full copy/spec kit in `../arsiran-draw-pro/docs/play_store_listing_googl
 - [ ] 1024×500 feature graphic (no alpha).
 - [ ] Phone screenshots (2–8) and 10-inch/7-inch tablet screenshots (at least 4 recommended); no fake UI.
 - [ ] Optional 30-second preview video and alt text.
-- [ ] App access reviewer note:
-  `No sign-up or Arsiran account is required. Start New opens a blank canvas; drawing, import, export, and printing work without purchase. Optional Google Drive actions (Open from Drive, Insert Image → Google Drive, Save to Drive) request Google Sign-In only when chosen; reviewers can use Local device files without Drive. Arsiran Pro is an optional one-time in-app purchase (product product_pro_lifetime, RevenueCat entitlement entitlement_pro_lifetime) processed by Google Play; use a license tester account to verify purchase and Restore Purchases.`
+- [ ] App access reviewer note (Play Console **Sign in details**):
+  Name: `Reviewer access (Pro + Drive)`. Username/password: dedicated review Google account (no 2FA, added as OAuth test user). Instructions:
+  `No Arsiran Draw account is required. Start New opens the full free editor; drawing, local import, export, print and settings/themes work without sign-in or purchase. Optional Google Drive actions can be tested with the provided Google test account, or skipped by choosing Local device. To test Arsiran Pro without purchase, open Settings > About Arsiran Draw, tap Version 1.0.0 four times, and enter access code [ACTIVE CODE].`
 - [ ] In-app purchases declaration: one-time product `product_pro_lifetime`.
 - [ ] Data Safety declarations:
   - Purchases handled by Google Play; RevenueCat processes anonymous app user ID, purchase/entitlement data, app/device/platform info, connection data/IP.
   - Optional on-demand Google Drive actions use Google Sign-In and Google Drive API (`drive.readonly` + `drive.file`): Google receives the Google account identity, file names/metadata and contents selected or uploaded, and connection data such as IP. Files move directly between the device and the user's Drive; there is no Arsiran Draw server. Declare Personal info / email (Google account) and Files and docs / app activity as required by current Play definitions; data is encrypted in transit and Drive access is revocable via Settings → Google Drive → Unlink Google Drive Account or Google Account permissions.
   - Printing renders a PDF locally and hands it to the device print service/printer; no developer server receives print jobs.
+  - Optional access codes entered in About send the entered code and standard connection data such as IP address to Firebase Cloud Firestore to verify whether the code is active; no artwork/project data is sent, and this happens only when the user enters a code.
   - No ads, analytics, or crash-report collection.
   - Artwork/projects/card details are not sent to RevenueCat; no automatic cloud backup or Arsiran cloud sync exists.
   - Verify against RevenueCat's and Google's current Play Data Safety / User Data Policy guidance and `PRIVACY.md`.

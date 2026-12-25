@@ -137,6 +137,12 @@ class _PrivacyPolicyDialog extends StatelessWidget {
                     ),
                     SizedBox(height: 6),
                     _Bullet(
+                      label: 'Access codes',
+                      text:
+                          'If you enter an access code in About, Firebase Cloud Firestore (Google Firebase) receives the code and standard connection data such as your IP address to verify whether the code is active. No artwork or project data is sent. Access codes are optional and used only to unlock features locally on the device.',
+                    ),
+                    SizedBox(height: 6),
+                    _Bullet(
                       label: 'Arsiran Pro in-app purchase',
                       text:
                           'Google Play (Android) or the App Store (iOS) processes payments. RevenueCat validates purchases, restores entitlements, and reports entitlement status using an anonymous app user ID, purchase and entitlement data, app/device/platform details, and standard connection data such as your IP address. Your artwork, projects, and payment card details are not sent to RevenueCat. Restore Purchases and Purchase Support use the same RevenueCat service.',
@@ -182,7 +188,7 @@ class _PrivacyPolicyDialog extends StatelessWidget {
                   ],
                 ),
                 _BodyText(
-                  'Third-party services referenced by optional features: Iconify (iconify.design), Openverse (openverse.org), Wikimedia Commons, Picsum (picsum.photos), Unsplash (unsplash.com), Google Fonts (fonts.google.com), Google Drive API and Google Sign-In (google.com), RevenueCat (revenuecat.com), Google Play, and the Apple App Store.',
+                  'Third-party services referenced by optional features: Iconify (iconify.design), Openverse (openverse.org), Wikimedia Commons, Picsum (picsum.photos), Unsplash (unsplash.com), Google Fonts (fonts.google.com), Google Drive API and Google Sign-In (google.com), Firebase Cloud Firestore (firebase.google.com), RevenueCat (revenuecat.com), Google Play, and the Apple App Store.',
                 ),
               ],
             ),

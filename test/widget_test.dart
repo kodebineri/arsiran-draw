@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:arsiran_draw/pro_bridge/pro_api.dart';
+import 'package:arsiran_draw/core/access_code_service.dart';
 import 'package:arsiran_draw/core/boolean_ops.dart';
 import 'package:arsiran_draw/core/drag_drop_service.dart';
 import 'package:arsiran_draw/core/file_service.dart';
@@ -228,6 +229,25 @@ class _FakeGoogleDriveService implements GoogleDriveService {
   Future<void> signOut() async {
     signOutCalls++;
     account = null;
+  }
+}
+
+class _FakeAccessCodeService implements AccessCodeService {
+  Set<String> activeCodes = {'REVIEW-2026'};
+  AccessCodeResult? forcedResult;
+  final List<String> requests = [];
+
+  @override
+  bool isAvailable = true;
+
+  @override
+  Future<AccessCodeResult> verifyCode(String code) async {
+    requests.add(code);
+    if (forcedResult != null) return forcedResult!;
+    if (activeCodes.contains(code.trim())) {
+      return const AccessCodeResult.valid();
+    }
+    return const AccessCodeResult.invalid('Invalid access code.');
   }
 }
 
@@ -1977,6 +1997,103 @@ void main() {
     expect(controller.viewport.panX, closeTo(pannedViewport.panX, 0.5));
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 2));
+  });
+
+  test('access code verification unlocks Pro locally and persists', () async {
+    final service = _FakeAccessCodeService();
+    final settingsStore = _MemorySettingsStore();
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: settingsStore,
+      accessCodeService: service,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    expect(controller.isProUnlocked, isFalse);
+
+    final invalid = await controller.redeemAccessCode('WRONG');
+    expect(invalid.isValid, isFalse);
+    expect(controller.isProUnlocked, isFalse);
+    expect(settingsStore.settings.accessCodeUnlocked, isFalse);
+
+    final valid = await controller.redeemAccessCode('REVIEW-2026');
+    expect(valid.isValid, isTrue);
+    expect(controller.isProUnlocked, isTrue);
+    expect(controller.settings.accessCodeUnlocked, isTrue);
+    expect(settingsStore.settings.accessCodeUnlocked, isTrue);
+    expect(service.requests, ['WRONG', 'REVIEW-2026']);
+    expect(controller.toast, 'Access code accepted · Arsiran Pro unlocked');
+    expect(controller.toastCelebrate, isTrue);
+
+    final restored = AppSettings.fromJson(settingsStore.settings.toJson());
+    expect(restored.accessCodeUnlocked, isTrue);
+
+    await controller.resetAllSettings();
+    expect(controller.isProUnlocked, isTrue);
+    expect(controller.settings.accessCodeUnlocked, isTrue);
+    await Future<void>.delayed(const Duration(seconds: 3));
+  });
+
+  testWidgets('About version tapped 4 times opens access code modal and unlocks Pro', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final service = _FakeAccessCodeService();
+    final settingsStore = _MemorySettingsStore();
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: settingsStore,
+      accessCodeService: service,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await tester.pumpWidget(ArsiranApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('welcome-settings-button')));
+    await tester.pumpAndSettle();
+    final aboutTile = find.byKey(const ValueKey('settings-about-tile'));
+    await tester.ensureVisible(aboutTile);
+    await tester.pumpAndSettle();
+    await tester.tap(aboutTile);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('about-dialog')), findsOneWidget);
+
+    final version = find.byKey(const ValueKey('about-version'));
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(version);
+      await tester.pump();
+    }
+    expect(find.byKey(const ValueKey('access-code-dialog')), findsNothing);
+    await tester.tap(version);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('access-code-dialog')), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('access-code-field')),
+      'WRONG',
+    );
+    await tester.tap(find.byKey(const ValueKey('access-code-submit')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('access-code-error')), findsOneWidget);
+    expect(find.text('Invalid access code.'), findsOneWidget);
+    expect(controller.isProUnlocked, isFalse);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('access-code-field')),
+      'REVIEW-2026',
+    );
+    await tester.tap(find.byKey(const ValueKey('access-code-submit')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('access-code-dialog')), findsNothing);
+    expect(controller.isProUnlocked, isTrue);
+    expect(controller.settings.accessCodeUnlocked, isTrue);
+    expect(settingsStore.settings.accessCodeUnlocked, isTrue);
+    expect(service.requests, ['WRONG', 'REVIEW-2026']);
+    await tester.pump(const Duration(seconds: 3));
   });
 
   testWidgets('inserting text opens the editor and applies without controller lifecycle errors',
