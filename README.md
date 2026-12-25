@@ -83,6 +83,8 @@ flutter analyze
 flutter test
 ```
 
+See [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) for the full Play Store release, signing, RevenueCat, testing, and store-listing checklist.
+
 ## Legal
 
 - [Privacy & Network Policy](PRIVACY.md)
