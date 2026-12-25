@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/free_limits.dart';
 import '../core/settings_store.dart';
+import '../core/units.dart';
 import '../state/studio_controller.dart';
 import 'app_palette.dart';
 import 'onboarding_previews.dart';
@@ -90,7 +91,7 @@ final List<_OnboardingSlideData> _onboardingSlides = [
     id: 'feature-3',
     icon: LucideIcons.fileCode,
     eyebrow: 'Feature 3 of 3',
-    title: 'From import to print-ready export',
+    title: 'From import to finished export',
     description:
         'Trace images, open design files, and export crisp vector artwork.',
     mascotLine: 'Ready to export your work?',
@@ -107,14 +108,14 @@ final List<_OnboardingSlideData> _onboardingSlides = [
     icon: LucideIcons.crown,
     eyebrow: 'Arsiran Draw Pro',
     title: 'Go further with Arsiran Pro',
-    description: 'One-time purchase. No subscription or sign-up.',
-    mascotLine: 'One unlock. Everything included.',
+    description: 'Optional one-time upgrade. No subscription or sign-up.',
+    mascotLine: 'One unlock. Every Pro tool included.',
     mascotAsset: 'assets/branding/onboarding_fox_celebrate.png',
     mascotAlt: 'Arsiran Draw fox mascot celebrating with paint splashes',
     highlights: [
       'Unlimited pages, palettes & custom fonts',
-      'Canvases over ${kFreeMaxCanvasPixels.round()} px & exports above '
-          '${kFreeMaxExportDpi.round()} DPI',
+      'Canvases up to ${maxArtboardPixels.round()} px & exports up to '
+          '${kMaxExportDpi.round()} DPI',
       'Pro brushes, templates & print-ready tools',
     ],
     isPro: true,
@@ -475,13 +476,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           ),
                           onPressed: _finishing ? null : _nextPage,
                           style: FilledButton.styleFrom(
-                            backgroundColor: isLast ? pro : accent,
-                            foregroundColor: ArsiranPalette.onColor(
-                              isLast ? pro : accent,
-                            ),
+                            backgroundColor: accent,
+                            foregroundColor: ArsiranPalette.onColor(accent),
                             minimumSize: const Size(0, 48),
                             padding: EdgeInsets.symmetric(
-                              horizontal: tight ? 16 : 28,
+                              horizontal: tight ? 14 : 28,
                             ),
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             shape: const StadiumBorder(),
@@ -490,7 +489,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                isLast ? 'Get Started' : 'Next',
+                                isLast ? 'Start Free' : 'Next',
                                 style: TextStyle(
                                   fontSize: tight ? 12.5 : 14,
                                   fontWeight: FontWeight.w700,

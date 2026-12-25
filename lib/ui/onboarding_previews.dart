@@ -1414,7 +1414,7 @@ class _ProToolkitPreviewState extends State<_ProToolkitPreview> {
                       vertical: 4,
                     ),
                     child: Text(
-                      'Compare plans',
+                      'See Pro details',
                       style: TextStyle(
                         color: _pro,
                         fontSize: 11,

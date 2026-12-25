@@ -905,7 +905,7 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
                     SizedBox(width: 5),
                     Expanded(
                       child: Text(
-                        'Free exports up to ${kFreeMaxExportDpi.round()} DPI · Upgrade to Pro for higher DPI',
+                        'Free resolution up to ${kFreeMaxExportDpi.round()} DPI · Upgrade to Pro for higher DPI',
                         key: ValueKey('document-dpi-limit-hint'),
                         style: TextStyle(
                           fontSize: 10.5,
@@ -2575,18 +2575,18 @@ class _ContextBar extends StatelessWidget {
     if (obj is ImageObject) {
       if (obj.aspectLocked != keep) {
         controller.commitObjectChange(obj.copyWith(aspectLocked: keep));
-        controller.showToast(keep ? 'Keep Aspect Ratio' : 'Free Resize');
+        controller.showToast(keep ? 'Keep Aspect Ratio' : 'Unconstrained');
       }
     } else {
       controller.setKeepAspectRatio(keep);
-      controller.showToast(keep ? 'Keep Aspect Ratio' : 'Free Resize');
+      controller.showToast(keep ? 'Keep Aspect Ratio' : 'Unconstrained');
     }
   }
 
   void _setDefaultKeepRatio(bool keep) {
     if (controller.keepAspectRatio == keep) return;
     controller.setKeepAspectRatio(keep);
-    controller.showToast(keep ? 'Keep Aspect Ratio' : 'Free Resize');
+    controller.showToast(keep ? 'Keep Aspect Ratio' : 'Unconstrained');
   }
 
   Widget _monoText(String text) {
@@ -2630,7 +2630,7 @@ class _KeepRatioToggle extends StatelessWidget {
           ),
           _BarButton(
             key: const ValueKey('keep-ratio-free'),
-            label: 'Free Resize',
+            label: 'Unconstrained',
             icon: LucideIcons.unlock,
             active: !keepRatio,
             onTap: () => onChanged(false),

@@ -127,7 +127,7 @@ class _PrivacyPolicyDialog extends StatelessWidget {
                     _Bullet(
                       label: 'Arsiran Pro in-app purchase',
                       text:
-                          'Google Play (Android) or the App Store (iOS) processes payments. RevenueCat validates purchases, restores entitlements, and reports entitlement status using an anonymous app user ID, purchase and entitlement data, app/device/platform details, and standard connection data such as your IP address. Your artwork, projects, and payment card details are not sent to RevenueCat.',
+                          'Google Play (Android) or the App Store (iOS) processes payments. RevenueCat validates purchases, restores entitlements, and reports entitlement status using an anonymous app user ID, purchase and entitlement data, app/device/platform details, and standard connection data such as your IP address. Your artwork, projects, and payment card details are not sent to RevenueCat. Restore Purchases and Purchase Support use the same RevenueCat service.',
                     ),
                     SizedBox(height: 7),
                     _BodyText(

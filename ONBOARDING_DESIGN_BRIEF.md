@@ -61,14 +61,14 @@ The implemented onboarding is a swipeable `PageView` with 5 slides. It is shown 
 ### Global layout & behavior
 
 - Top bar: Arsiran Draw logo + wordmark, **Skip** button (hidden on final slide).
-- Mascot stage: fox mascot with **per-slide cropped art** (`assets/branding/onboarding_fox_*.png`) and a **per-slide speech bubble** with tail that changes as the user swipes (e.g. "Hi! I'm your drawing sidekick." → "Let's draw something great." → "One unlock. Everything included.").
+- Mascot stage: fox mascot with **per-slide cropped art** (`assets/branding/onboarding_fox_*.png`) and a **per-slide speech bubble** with tail that changes as the user swipes (e.g. "Hi! I'm your drawing sidekick." → "Let's draw something great." → "One unlock. Every Pro tool included.").
   - Wide layout (`>= 900px`): mascot stage left, content right.
   - Narrow layout: compact mascot stage above the content.
 - Open-canvas slide content (no enclosing card): icon badge, eyebrow label, large display title, one-line description, interactive "real app" preview strip, and a short 3-item highlight list.
   - Preview strip examples: Draw → Edit → Export flow; stylus stroke preview; Bezier node/handle preview; import/export format chips; Pro chips (Unlimited / High DPI / Print-ready).
-- Bottom navigation: **Back** (from slide 2 onward), page dots, **Next** / **Get Started**.
+- Bottom navigation: **Back** (from slide 2 onward), page dots, **Next** / **Start Free**. On the Pro slide, gold is reserved for Pro actions (e.g. **See Pro details**); the primary **Start Free** CTA uses the standard accent so it clearly continues to the free editor rather than starting a purchase.
 - Page dots can be tapped to jump between slides.
-- Completion: tapping **Skip** or **Get Started** marks `onboardingSeen = true`, persists settings, and opens Welcome.
+- Completion: tapping **Skip** or **Start Free** marks `onboardingSeen = true`, persists settings, and opens Welcome.
 - Smart skipping: opening a document, template, saved project, or external file directly also marks onboarding seen; returning users with existing saved projects skip onboarding automatically after migration.
 - Transition: 320 ms `easeOutCubic` page animation; mascot bubble crossfade 220 ms.
 - Reduced motion: no continuous mascot loop is required; keep interactions usable without motion.
@@ -80,8 +80,8 @@ The implemented onboarding is a swipeable `PageView` with 5 slides. It is shown 
 | 1 | `intro` | WELCOME | **What is Arsiran Draw?** | A tablet vector studio for stylus drawing, precise editing, and clean exports—all offline. | Draw, trace, and edit real vector artwork · Stylus, shapes, text, layers & multi-page projects · Projects saved locally on your device |
 | 2 | `feature-1` | FEATURE 1 OF 3 | **Draw naturally, edit precisely** | Natural stylus strokes plus clean shapes, text, and smart snapping. | Pen, pencil & brush strokes · Shapes, text & connectors · Snapping, guides & rulers |
 | 3 | `feature-2` | FEATURE 2 OF 3 | **Every curve stays editable** | Refine nodes, combine shapes, and organize layers across pages. | Nodes, Bezier handles & perspective · Booleans, masks, groups & layers · Multi-page projects & custom palettes |
-| 4 | `feature-3` | FEATURE 3 OF 3 | **From import to print-ready export** | Trace images, open design files, and export crisp vector artwork. | Image trace & SVG/PDF/AI/PSD import · Export SVG, PDF, PNG, JPG, HTML & JSON · Choose DPI and share from your tablet |
-| 5 | `pro` | ARSIRAN DRAW PRO | **Go further with Arsiran Pro** | One-time purchase. No subscription or sign-up. | Unlimited pages, palettes & custom fonts · Canvases over 4096 px & exports above 150 DPI · Pro brushes, templates & print-ready tools |
+| 4 | `feature-3` | FEATURE 3 OF 3 | **From import to finished export** | Trace images, open design files, and export crisp vector artwork. | Image trace & SVG/PDF/AI/PSD import · Export SVG, PDF, PNG, JPG, HTML & JSON · Choose DPI and share from your tablet |
+| 5 | `pro` | ARSIRAN DRAW PRO | **Go further with Arsiran Pro** | Optional one-time upgrade. No subscription or sign-up. | Unlimited pages, palettes & custom fonts · Canvases up to 65536 px & exports up to 2400 DPI · Pro brushes, templates & print-ready tools |
 
 ### Mascot speech lines
 
@@ -91,7 +91,7 @@ The implemented onboarding is a swipeable `PageView` with 5 slides. It is shown 
 | Feature 1 | “Let's draw something great.” |
 | Feature 2 | “Tweak every detail with precision.” |
 | Feature 3 | “Ready to export your work?” |
-| Pro | “One unlock. Everything included.” |
+| Pro | "One unlock. Every Pro tool included." |
 
 ### Current icons / visual markers
 
@@ -227,7 +227,7 @@ The app currently enforces these free-tier caps (`lib/core/free_limits.dart`):
 | Pages per project | **3** | Unlimited |
 | Custom palettes | **3** | Unlimited |
 | Custom font imports | **1** | Unlimited |
-| Max canvas side | **4096 px** | Larger — up to app maximum (`65536 px`) |
+| Max canvas side | **4096 px** | Larger - up to **65536 px** per side |
 | Export DPI | **150 DPI** | Up to **2400 DPI** |
 | Pro brushes & patterns | Built-in brushes only | **30 Pro brush presets + 16 pattern fills** (see Pro catalog) |
 | Pro templates & packs | Starter templates only | **30 job templates, 8 vector packs, 8 curated palettes** |
@@ -284,7 +284,7 @@ The app currently enforces these free-tier caps (`lib/core/free_limits.dart`):
 - Then show outcome-driven Pro benefits: **Pro templates/packs** and **Pro export/production**.
 - Keep brushes/patterns as the visual “delight” bonus — show a small brush stroke preview if space allows.
 - Use crown markers and warm/premium accent tint; avoid padlock imagery.
-- Primary button on onboarding final slide remains **Get Started** (not a paywall); actual purchase happens in the Pro upgrade sheet.
+- Primary button on onboarding final slide is **Start Free** in the standard accent color (not gold, not a paywall); users continue into the free editor, and actual purchase happens only from Pro actions such as **See Pro details** or the Pro upgrade sheet.
 
 ---
 
@@ -391,7 +391,7 @@ User-selectable custom accent color replaces the accent and alpha overlays at ru
 3. **Benefit-first copy:** avoid unnecessary jargon like “boolean operations” or “projective transform” unless paired with plain language.
 4. **Show real product UI:** use the preview strip/illustration to prove each feature, not just list it.
    - Previews may only show capabilities the editor actually supports. Gradient fills apply to **fills only**; strokes always use a single solid color (with opacity), so never draw gradient-stroked lines in onboarding. Use real Pro brush names (`Super Taper`, `Soft Wash`, `Pastel Chalk`, etc.) when labelling preview tabs.
-5. **No paywall in onboarding:** show Pro value on the final slide, but the primary action is “Get Started,” not purchase.
+5. **No paywall in onboarding:** show Pro value on the final slide, but the primary action is **Start Free** (standard accent color), never "Get Started" on a gold button that could be mistaken for buying Pro.
 6. **Mascot behavior rule:** mascot appears on every slide and reacts with a short per-slide speech bubble; keep it compact on small devices and content-heavy slides.
 7. **Smart skip rule:** opening a document, template, saved project, or external file marks onboarding seen; existing users with saved projects skip onboarding after migration.
 8. **Accessibility check:** test at `360×800` and with larger text scale (1.3–2.0); keep content scrollable and preview strips scale-down safe.
@@ -466,7 +466,7 @@ Before handoff, provide:
 7. **Final copy deck** with title, body, bullets, and button labels for all 5 slides.
 8. **Acceptance check:**
    - First launch shows onboarding once after splash.
-   - Skip/Get Started leads to Welcome and persists completion.
+   - Skip/Start Free leads to Welcome and persists completion.
    - Returning users never see onboarding again.
    - Opening a file/project directly or having existing saved projects skips onboarding.
    - All 5 slides navigable via Next/Back/dots/swipe; mascot speech bubble updates per slide.
@@ -510,7 +510,7 @@ Before handoff, provide:
 
 **Slide 4**
 - Eyebrow: FEATURE 3 OF 3
-- Title: From import to print-ready export
+- Title: From import to finished export
 - Body: Trace images, open design files, and export crisp vector artwork.
 - Mascot bubble: “Ready to export your work?”
 - Bullets:
@@ -521,14 +521,14 @@ Before handoff, provide:
 **Slide 5**
 - Eyebrow: ARSIRAN DRAW PRO
 - Title: Go further with Arsiran Pro
-- Body: One-time purchase. No subscription or sign-up.
-- Mascot bubble: “One unlock. Everything included.”
+- Body: Optional one-time upgrade. No subscription or sign-up.
+- Mascot bubble: "One unlock. Every Pro tool included."
 - Bullets:
   - Unlimited pages, palettes & custom fonts
-  - Canvases over 4096 px & exports above 150 DPI
+  - Canvases up to 65536 px & exports up to 2400 DPI
   - Pro brushes, templates & print-ready tools
 - Footer: One-time purchase · No subscription · Yours to keep
 
 **Buttons**
 - Top: Skip
-- Bottom: Back · Next · Get Started
+- Bottom: Back · Next · Start Free (standard accent CTA on the Pro slide; **See Pro details** inside the preview is the Pro action)

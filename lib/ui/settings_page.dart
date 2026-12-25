@@ -297,7 +297,7 @@ class SettingsPage extends StatelessWidget {
                               border: border,
                               icon: LucideIcons.ruler,
                               title: 'Default Length Unit',
-                              subtitle: 'Starting unit for new custom canvases. Choose "Ask every time" to let the canvas form start from pixels.',
+                              subtitle: 'Starting unit for new custom canvases. Choose "Form default" to let the canvas form start from pixels.',
                               child: Wrap(
                                 spacing: 8,
                                 runSpacing: 8,
@@ -318,7 +318,7 @@ class SettingsPage extends StatelessWidget {
                                       ),
                                       icon: _lengthUnitIcon(unit),
                                       label: unit == null
-                                          ? 'Ask every time'
+                                          ? 'Form default'
                                           : unit.label,
                                       selected: settings.defaultUnit == unit,
                                       onTap: () =>
@@ -332,7 +332,7 @@ class SettingsPage extends StatelessWidget {
                               border: border,
                               icon: LucideIcons.image,
                               title: 'Default Resolution',
-                              subtitle: 'Starting DPI for new custom canvases. Choose "Ask every time" to keep the current form default.',
+                              subtitle: 'Starting DPI for new custom canvases. Choose "Tier default" to use ${kFreeMaxExportDpi.round()} DPI on Free or ${defaultDpi.round()} DPI on Pro.',
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -343,7 +343,7 @@ class SettingsPage extends StatelessWidget {
                                       _SettingsToolbarCard(
                                         key: const ValueKey('settings-dpi-ask'),
                                         icon: _dpiIcon(null),
-                                        label: 'Ask every time',
+                                        label: 'Tier default',
                                         selected: settings.defaultDpi == null,
                                         onTap: () =>
                                             controller.setDefaultDpi(null),
@@ -402,8 +402,8 @@ class SettingsPage extends StatelessWidget {
                                           child: Text(
                                             'Free: up to '
                                             '${kFreeMaxExportDpi.round()} DPI '
-                                            '· Upgrade to Arsiran Pro for '
-                                            '300-1200 DPI',
+                                            '· Upgrade to Arsiran Pro for up '
+                                            'to ${kMaxExportDpi.round()} DPI',
                                             key: const ValueKey(
                                               'settings-dpi-limit-hint',
                                             ),

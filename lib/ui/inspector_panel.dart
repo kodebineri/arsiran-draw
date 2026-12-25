@@ -2481,7 +2481,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   icon: obj.aspectLocked
                       ? LucideIcons.lock
                       : LucideIcons.unlock,
-                  label: obj.aspectLocked ? 'Ratio Locked' : 'Free Resize',
+                  label: obj.aspectLocked ? 'Ratio Locked' : 'Unconstrained',
                   active: obj.aspectLocked,
                   onTap: () => c.commitObjectChange(
                     obj.copyWith(aspectLocked: !obj.aspectLocked),
@@ -3742,7 +3742,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               },
             ),
             (
-              'Free Resize',
+              'Unconstrained',
               !keepRatio,
               () {
                 if (obj is ImageObject) {

@@ -4838,8 +4838,13 @@ void main() {
     expect(find.byKey(const ValueKey('pro-sheet-value-brushes')), findsOneWidget);
     expect(find.byKey(const ValueKey('pro-sheet-value-templates')), findsOneWidget);
     expect(find.byKey(const ValueKey('pro-sheet-value-export')), findsOneWidget);
-    expect(find.text('Get Pro — \$9.99'), findsOneWidget);
-    expect(find.text('One-time purchase. No subscription. Yours to keep on this device.'), findsOneWidget);
+    expect(find.text('Get Pro · \$9.99'), findsOneWidget);
+    expect(
+      find.text(
+        'One-time purchase. No subscription. Restore with the same store account.',
+      ),
+      findsOneWidget,
+    );
     final buyInSheet = find.byKey(const ValueKey('pro-sheet-buy'));
     await tester.ensureVisible(buyInSheet);
     await tester.tap(buyInSheet);

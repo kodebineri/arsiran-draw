@@ -51,7 +51,8 @@ class _ExportDialogState extends State<_ExportDialog> {
     (dpi: 150, hint: 'Draft print'),
     (dpi: 300, hint: 'Print'),
     (dpi: 600, hint: 'High detail'),
-    (dpi: 1200, hint: 'Maximum'),
+    (dpi: 1200, hint: 'Ultra high'),
+    (dpi: 2400, hint: 'Maximum'),
   ];
 
   late final TextEditingController _dpiController;
@@ -554,7 +555,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                         cardWidth,
                         ExportFormat.pdf,
                         'PDF',
-                        'Print · physical page',
+                        'Page · physical size',
                         LucideIcons.fileText,
                       ),
                       _formatCard(

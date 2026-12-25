@@ -90,16 +90,25 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('onboarding-next')));
     await tester.pumpAndSettle();
     expect(find.text('FEATURE 2 OF 3'), findsOneWidget);
+    expect(find.text('Every curve stays editable'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('onboarding-next')));
     await tester.pumpAndSettle();
     expect(find.text('FEATURE 3 OF 3'), findsOneWidget);
+    expect(find.text('From import to finished export'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('onboarding-next')));
     await tester.pumpAndSettle();
     expect(find.text('ARSIRAN DRAW PRO'), findsOneWidget);
     expect(find.text('Go further with Arsiran Pro'), findsOneWidget);
+    expect(find.text('One unlock. Every Pro tool included.'), findsOneWidget);
+    expect(
+      find.text('Optional one-time upgrade. No subscription or sign-up.'),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('onboarding-finish')), findsOneWidget);
+    expect(find.text('Start Free'), findsOneWidget);
+    expect(find.text('Get Started'), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('onboarding-finish')));
     await tester.pumpAndSettle();

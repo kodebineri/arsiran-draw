@@ -11,7 +11,7 @@ import 'toolbar_items.dart';
 
 enum AppThemePreference { system, dark, light, liquidDark, liquidLight }
 
-const List<int> supportedSettingDpis = [72, 96, 150, 300, 600, 1200];
+const List<int> supportedSettingDpis = [72, 96, 150, 300, 600, 1200, 2400];
 const String defaultAccentHex = '#4F7DF3';
 const double defaultGridSize = 20;
 
@@ -45,10 +45,10 @@ class AppSettings {
     this.customCanvasPresets = const [],
   });
 
-  /// `null` means "ask every time" (use the form's own default).
+  /// `null` means "use the form's own default" (px).
   final LengthUnit? defaultUnit;
 
-  /// `null` means "ask every time" (use the form's own default).
+  /// `null` means "use the tier default" (150 DPI on Free, 300 DPI on Pro).
   final int? defaultDpi;
 
   final AppThemePreference theme;
