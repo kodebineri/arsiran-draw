@@ -1774,10 +1774,17 @@ class _PanelBottomSheet extends StatelessWidget {
                 color: ArsiranPalette.adapt(Color(0x1AFFFFFF)),
               ),
               Expanded(
-                child: InspectorPanel(
-                  controller: controller,
-                  tab: initialTab,
-                  popup: true,
+                child: SliderBatchScope(
+                  onStart: controller.beginHistoryBatch,
+                  onEnd: controller.finishHistoryBatch,
+                  child: ListenableBuilder(
+                    listenable: controller,
+                    builder: (context, _) => InspectorPanel(
+                      controller: controller,
+                      tab: initialTab,
+                      popup: true,
+                    ),
+                  ),
                 ),
               ),
             ],

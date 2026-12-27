@@ -166,10 +166,35 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     _dpiController = TextEditingController(text: '150');
     _appliedSettings = c.settings;
     _applySettingsDefaults(c.settings);
+    c.packs.addListener(_handlePacksChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowPackOffer());
+  }
+
+  void _handlePacksChanged() => _maybeShowPackOffer();
+
+  /// Offers currently active (available, not-yet-owned) add-on packs as a
+  /// popup on Welcome once the remote catalog has loaded, at most once per
+  /// app session. The full store opens if the user buys a pack or chooses to
+  /// browse all packs.
+  void _maybeShowPackOffer() {
+    if (!mounted || c.packOfferPopupShown) return;
+    final packs = c.packs;
+    if (!packs.isAvailable || !packs.initialized) return;
+    if (packs.isLoadingCatalog && packs.catalog.isEmpty) return;
+    if (packs.catalog.isEmpty) return;
+    c.packOfferPopupShown = true;
+    if (!packs.catalog.any((pack) => !packs.owns(pack))) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final openStore = await showActivePackOfferPopup(context, c);
+      if (!mounted || !openStore) return;
+      await showPackStoreSheet(context, c);
+    });
   }
 
   @override
   void dispose() {
+    c.packs.removeListener(_handlePacksChanged);
     _nameController.dispose();
     _widthController.dispose();
     _heightController.dispose();

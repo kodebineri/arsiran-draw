@@ -487,7 +487,7 @@ class SettingsPage extends StatelessWidget {
                                 border: border,
                                 icon: LucideIcons.crown,
                                 title: 'Arsiran Pro',
-                                subtitle: 'Unlock Arsiran Pro with a one-time purchase. Purchases are handled by Google Play or the App Store and can be restored on any device signed in to the same store account.',
+                                subtitle: 'Unlock Arsiran Pro with a one-time purchase, including special Pro pricing on add-on packs. Purchases are handled by Google Play or the App Store and can be restored on any device signed in to the same store account.',
                                 child: _ProSettingsPanel(
                                   controller: controller,
                                 ),
@@ -1198,6 +1198,18 @@ class _ProSettingsPanel extends StatelessWidget {
                       controller.restoreBrushBundlePurchases();
                     },
             ),
+            if (controller.packCatalogAvailable)
+              _SettingsToolbarCard(
+                key: const ValueKey('settings-addon-pack-offers'),
+                icon: LucideIcons.sparkles,
+                label: 'Add-on Pack Offers',
+                selected: false,
+                onTap: busy
+                    ? () {}
+                    : () {
+                        showAddOnPackOffers(context, controller);
+                      },
+              ),
             if (controller.packCatalogAvailable)
               _SettingsToolbarCard(
                 key: const ValueKey('settings-addon-packs'),

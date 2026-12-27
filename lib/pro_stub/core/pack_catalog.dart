@@ -27,6 +27,9 @@ class RemotePack {
     this.available = false,
     this.order = 0,
     this.templateCount,
+    this.tagline = '',
+    this.highlights = const <String>[],
+    this.gallery = const <String>[],
   });
 
   final String key;
@@ -46,8 +49,21 @@ class RemotePack {
   final bool available;
   final int order;
   final int? templateCount;
+  final String tagline;
+  final List<String> highlights;
+  final List<String> gallery;
 
   bool get hasMemberPrice => false;
+
+  List<String> get displayImages {
+    final images = <String>[];
+    if (coverUrl.trim().isNotEmpty) images.add(coverUrl.trim());
+    for (final image in gallery) {
+      final trimmed = image.trim();
+      if (trimmed.isNotEmpty && !images.contains(trimmed)) images.add(trimmed);
+    }
+    return images;
+  }
 }
 
 class PackCatalogResult {

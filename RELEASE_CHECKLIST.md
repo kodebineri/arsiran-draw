@@ -12,7 +12,7 @@ This is the practical checklist for taking the current workspace to a Play Store
 ## Current status snapshot
 
 - `flutter analyze` is clean in both Pro-overlay and standalone Free modes.
-- Pro-overlay test suite currently passes: **239 tests** (standalone Free build: **191 passed + 5 skipped**).
+- Pro-overlay test suite currently passes: **247 tests** (standalone Free build: **191 passed + 5 skipped**).
 - Phone portrait and tablet layouts are implemented: portrait phones use a phone-first editor (⋮ overflow for Export/Settings/view/modifiers, bottom horizontal tool bar with direct icon-only Style/Layers/Palette buttons, bottom-sheet panels/dialogs, bottom Fill tray, wrapped context menu, ruler-aware full-width page bar) plus compact Welcome, Onboarding, and Settings layouts; tablets/desktop keep the side rail and docked inspector. Real phone/tablet device checks remain part of the beta.
 - `flutter build apk --debug` and `flutter build apk --release` have both been verified on Android Gradle. The release APK was signed with the local upload certificate (`android/key.properties`); rerun after final code changes.
 - Release signing loads `android/key.properties` when present (gitignored) and falls back to debug signing only for local release testing; complete the keystore backup, Play App Signing enrollment, and release/Play SHA-1 Android OAuth client before publishing.

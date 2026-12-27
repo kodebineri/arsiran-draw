@@ -2964,6 +2964,15 @@ void main() {
       tester.widget<Text>(find.byKey(const ValueKey('panel-sheet-title'))).data,
       'Style',
     );
+    // Panel controls must rebuild the modal sheet on controller updates.
+    final fillEnabledBefore = controller.activeStyle.fillEnabled;
+    await tester.tap(find.byKey(const ValueKey('fill-enabled')));
+    await tester.pumpAndSettle();
+    expect(controller.activeStyle.fillEnabled, isNot(fillEnabledBefore));
+    expect(find.text('None'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('fill-enabled')));
+    await tester.pumpAndSettle();
+    expect(controller.activeStyle.fillEnabled, fillEnabledBefore);
     await tester.tap(find.byKey(const ValueKey('panel-sheet-close')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('panel-sheet')), findsNothing);

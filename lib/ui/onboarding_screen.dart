@@ -117,6 +117,7 @@ final List<_OnboardingSlideData> _onboardingSlides = [
       'Canvases up to ${maxArtboardPixels.round()} px & exports up to '
           '${kMaxExportDpi.round()} DPI',
       'Pro brushes, templates & print-ready tools',
+      'Special pricing on add-on packs with Pro',
     ],
     isPro: true,
   ),

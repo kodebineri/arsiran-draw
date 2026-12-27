@@ -522,6 +522,10 @@ class StudioController extends ChangeNotifier {
   /// Whether this platform/build exposes the add-on pack store.
   bool get packCatalogAvailable => _packs.isAvailable;
 
+  /// Whether the welcome-screen add-on pack offer popup has already been
+  /// shown during this app session, so returning to Welcome does not repeat it.
+  bool packOfferPopupShown = false;
+
   /// Injectable Google Drive integration used by Open/Insert/Export flows.
   GoogleDriveService get googleDriveService => _googleDrive;
 

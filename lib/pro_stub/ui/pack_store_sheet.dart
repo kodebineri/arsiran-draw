@@ -9,6 +9,25 @@ Future<bool> showPackStoreSheet(
   StudioController controller,
 ) async => false;
 
+Future<bool> showAddOnPackOffers(
+  BuildContext context,
+  StudioController controller,
+) async => false;
+
+Future<bool> showActivePackOfferPopup(
+  BuildContext context,
+  StudioController controller,
+) async => false;
+
+class ActivePackOfferPopup extends StatelessWidget {
+  const ActivePackOfferPopup({super.key, required this.controller});
+
+  final StudioController controller;
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
 class PackStoreSheet extends StatelessWidget {
   const PackStoreSheet({super.key, required this.controller});
 

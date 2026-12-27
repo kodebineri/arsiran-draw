@@ -31,6 +31,7 @@ class PackManager extends ChangeNotifier {
   bool get isAvailable => false;
   bool get initialized => false;
   bool get isLoadingCatalog => false;
+  bool get isLoadingOffers => false;
   String? get catalogError => null;
   List<RemotePack> get catalog => const [];
   Map<String, PackOffer> get offers => const {};
@@ -48,6 +49,7 @@ class PackManager extends ChangeNotifier {
 
   Future<void> init() async {}
   Future<void> loadCatalog() async {}
+  Future<void> refreshOffers() async {}
   Future<void> syncOwnedPacks() async {}
 
   Future<BillingActionResult> purchasePack(
