@@ -21,6 +21,7 @@ import 'package:arsiran_draw/core/google_drive_config.dart';
 import 'package:arsiran_draw/core/google_drive_service.dart';
 import 'package:arsiran_draw/core/project_store.dart';
 import 'package:arsiran_draw/core/print_service.dart';
+import 'package:arsiran_draw/core/push_notification_service.dart';
 import 'package:arsiran_draw/core/renderer.dart';
 import 'package:arsiran_draw/core/settings_store.dart';
 import 'package:arsiran_draw/core/sample_document.dart';
@@ -45,6 +46,7 @@ import 'package:arsiran_draw/ui/page_controls.dart';
 import 'package:arsiran_draw/ui/privacy_dialog.dart';
 import 'package:arsiran_draw/ui/rename_dialog.dart';
 import 'package:arsiran_draw/ui/review_prompt.dart';
+import 'package:arsiran_draw/ui/settings_page.dart';
 import 'package:arsiran_draw/ui/visual_effects.dart';
 import 'package:arsiran_draw/ui/inspector_panel.dart' show showColorPickerDialog;
 import 'package:arsiran_draw/ui/insert_image_source_dialog.dart';
@@ -260,6 +262,108 @@ class _FakeAccessCodeService implements AccessCodeService {
   }
 }
 
+class _FakePushNotificationService implements PushNotificationService {
+  bool available = true;
+  bool initializeResult = true;
+  bool permissionResult = true;
+  int initializeCalls = 0;
+  int permissionRequests = 0;
+  final List<String> subscribedTopics = [];
+  final List<String> unsubscribedTopics = [];
+  final Set<String> activeTopics = <String>{};
+  Object? subscribeError;
+  int subscribeFailuresRemaining = 0;
+  bool disposed = false;
+
+  @override
+  bool get isAvailable => available;
+
+  @override
+  Future<bool> detectAvailability() async => available;
+
+  @override
+  Future<bool> initialize() async {
+    initializeCalls++;
+    return initializeResult;
+  }
+
+  @override
+  Future<bool> requestPermission() async {
+    permissionRequests++;
+    return permissionResult;
+  }
+
+  @override
+  Future<void> subscribeToTopic(String topic) async {
+    if (subscribeError != null) throw subscribeError!;
+    if (subscribeFailuresRemaining > 0) {
+      subscribeFailuresRemaining--;
+      throw StateError('SERVICE_NOT_AVAILABLE');
+    }
+    subscribedTopics.add(topic);
+    activeTopics.add(topic);
+  }
+
+  @override
+  Future<void> unsubscribeFromTopic(String topic) async {
+    unsubscribedTopics.add(topic);
+    activeTopics.remove(topic);
+  }
+
+  @override
+  void dispose() {
+    disposed = true;
+  }
+}
+
+class _FakePackManager extends PackManager {
+  _FakePackManager({
+    required super.billing,
+    required this.testPacks,
+    required this.ownedPacks,
+  });
+
+  final List<RemotePack> testPacks;
+  Set<String> ownedPacks;
+
+  void setOwnedPacks(Set<String> keys) {
+    ownedPacks = keys;
+    notifyListeners();
+  }
+
+  @override
+  bool get isAvailable => true;
+
+  @override
+  List<RemotePack> get catalog => testPacks;
+
+  @override
+  bool owns(RemotePack pack) => ownedPacks.contains(pack.key);
+
+  @override
+  Future<void> init() async {}
+}
+
+RemotePack _testRemotePack(String key, String entitlementId) => RemotePack(
+      key: key,
+      title: key,
+      subtitle: '',
+      category: 'Test',
+      coverUrl: '',
+      productId: 'pack_$key',
+      memberProductId: null,
+      entitlementId: entitlementId,
+      version: 1,
+      schemaVersion: 1,
+      bundleUrl: 'https://example.com/$key.zip',
+      sizeBytes: 1,
+      sha256: 'test',
+      minAppVersion: '1.0.0',
+      available: true,
+      order: 1,
+      templateCount: 1,
+    );
+
 class _FakePrintService implements PrintService {
   @override
   bool isAvailable = true;
@@ -297,6 +401,15 @@ class _FakeBillingService extends BillingService {
 
   @override
   bool brushBundleUnlocked = false;
+
+  Set<String> entitledIds = <String>{};
+
+  @override
+  Set<String> get activeEntitlements => entitledIds;
+
+  @override
+  bool hasEntitlement(String entitlementId) =>
+      entitledIds.contains(entitlementId);
 
   @override
   BrushBundleOffer? offer;
@@ -7689,5 +7802,234 @@ void main() {
     expect(controller.settings.reviewPromptMilestone, 100);
     expect(controller.settings.reviewRated, isFalse);
     await tester.pump(const Duration(seconds: 3));
+  });
+
+  test(
+      'push notifications request permission, subscribe topic, persist and reset',
+      () async {
+    final push = _FakePushNotificationService();
+    final store = _MemorySettingsStore();
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: store,
+      pushNotificationService: push,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    expect(controller.pushNotificationsAvailable, isTrue);
+    expect(controller.settings.pushNotificationsEnabled, isFalse);
+    expect(push.subscribedTopics, isEmpty);
+
+    await controller.setPushNotificationsEnabled(true);
+    expect(push.initializeCalls, 1);
+    expect(push.permissionRequests, 1);
+    expect(push.subscribedTopics, [arsiranPushUpdatesTopic]);
+    expect(controller.settings.pushNotificationsEnabled, isTrue);
+    expect(store.settings.pushNotificationsEnabled, isTrue);
+    expect(store.settings.toJson()['pushNotificationsEnabled'], isTrue);
+    expect(
+      AppSettings.fromJson(store.settings.toJson()).pushNotificationsEnabled,
+      isTrue,
+    );
+    expect(controller.toast, 'Push notifications enabled');
+
+    await controller.setPushNotificationsEnabled(false);
+    expect(push.unsubscribedTopics, [arsiranPushUpdatesTopic]);
+    expect(controller.settings.pushNotificationsEnabled, isFalse);
+    expect(store.settings.pushNotificationsEnabled, isFalse);
+    expect(controller.toast, 'Push notifications disabled');
+
+    // Denied permission keeps notifications off.
+    push.permissionResult = false;
+    await controller.setPushNotificationsEnabled(true);
+    expect(controller.settings.pushNotificationsEnabled, isFalse);
+    expect(push.subscribedTopics, [arsiranPushUpdatesTopic]);
+    expect(controller.toast, contains('permission was not granted'));
+    push.permissionResult = true;
+
+    // Transient Play services/topic failure keeps opt-in enabled and schedules
+    // an automatic background retry instead of requiring another tap.
+    push.subscribeError = StateError('SERVICE_NOT_AVAILABLE');
+    await controller.setPushNotificationsEnabled(true);
+    expect(controller.settings.pushNotificationsEnabled, isTrue);
+    expect(controller.toast, contains('finishing Google Play services'));
+    await controller.setPushNotificationsEnabled(false);
+    expect(controller.settings.pushNotificationsEnabled, isFalse);
+    expect(controller.toast, 'Push notifications disabled');
+    push.subscribeError = null;
+
+    // Non-retryable failure keeps push off with a generic error toast.
+    push.subscribeError = StateError('invalid_config');
+    await controller.setPushNotificationsEnabled(true);
+    expect(controller.settings.pushNotificationsEnabled, isFalse);
+    expect(controller.toast, 'Could not enable push notifications');
+    push.subscribeError = null;
+
+    // Background retry succeeds without another tap and confirms with a toast.
+    final retryPush = _FakePushNotificationService()
+      ..subscribeFailuresRemaining = 1;
+    final retryStore = _MemorySettingsStore(
+      initial: const AppSettings(onboardingSeen: true),
+    );
+    final retrying = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: retryStore,
+      pushNotificationService: retryPush,
+      pushSubscriptionRetryDelay: const Duration(milliseconds: 5),
+    );
+    addTearDown(retrying.dispose);
+    await retrying.init();
+    await retrying.setPushNotificationsEnabled(true);
+    expect(retrying.settings.pushNotificationsEnabled, isTrue);
+    expect(retryPush.subscribedTopics, isEmpty);
+    expect(retrying.toast, contains('finishing Google Play services'));
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    expect(retryPush.subscribedTopics, [arsiranPushUpdatesTopic]);
+    expect(retrying.settings.pushNotificationsEnabled, isTrue);
+    expect(retrying.toast, 'Push notifications enabled');
+
+    // Pro and pack-collector segment topics follow local purchase state.
+    final segmentPush = _FakePushNotificationService();
+    final segmentBilling = _FakeBillingService()
+      ..brushBundleUnlocked = true
+      ..entitledIds = {'pack_a', 'pack_b'};
+    final packManager = _FakePackManager(
+      billing: segmentBilling,
+      testPacks: [
+        _testRemotePack('a', 'pack_a'),
+        _testRemotePack('b', 'pack_b'),
+        _testRemotePack('c', 'pack_c'),
+      ],
+      ownedPacks: {'a', 'b'},
+    );
+    final segmentController = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+      billingService: segmentBilling,
+      pushNotificationService: segmentPush,
+      packManager: packManager,
+    );
+    addTearDown(segmentController.dispose);
+    await segmentController.init();
+    await segmentController.setPushNotificationsEnabled(true);
+    expect(
+      segmentPush.subscribedTopics,
+      [arsiranPushUpdatesTopic, arsiranPushProTopic],
+    );
+    expect(
+      segmentPush.subscribedTopics,
+      isNot(contains(arsiranPushPackCollectorsTopic)),
+    );
+
+    // Owning the 3rd pack adds the pack-collector topic.
+    packManager.setOwnedPacks({'a', 'b', 'c'});
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(
+      segmentPush.subscribedTopics,
+      contains(arsiranPushPackCollectorsTopic),
+    );
+
+    // Losing Pro unsubscribes the Pro segment while keeping updates + packs.
+    segmentBilling.brushBundleUnlocked = false;
+    segmentBilling.notifyListeners();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(segmentPush.unsubscribedTopics, contains(arsiranPushProTopic));
+    expect(segmentPush.activeTopics, isNot(contains(arsiranPushProTopic)));
+    expect(
+      segmentPush.activeTopics,
+      containsAll([
+        arsiranPushUpdatesTopic,
+        arsiranPushPackCollectorsTopic,
+      ]),
+    );
+
+    // A saved enabled setting restores the topic subscription on startup.
+    final noGmsPush = _FakePushNotificationService()..available = false;
+    final noGmsStore = _MemorySettingsStore(
+      initial: const AppSettings(onboardingSeen: true),
+    );
+    final noGms = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: noGmsStore,
+      pushNotificationService: noGmsPush,
+    );
+    addTearDown(noGms.dispose);
+    await noGms.init();
+    expect(noGms.pushNotificationsAvailable, isFalse);
+    await noGms.setPushNotificationsEnabled(true);
+    expect(noGms.settings.pushNotificationsEnabled, isFalse);
+    expect(noGms.toast, contains('Google Play services'));
+
+    final restoreStore = _MemorySettingsStore(
+      initial: const AppSettings(
+        onboardingSeen: true,
+        pushNotificationsEnabled: true,
+      ),
+    );
+    final restorePush = _FakePushNotificationService();
+    final restored = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: restoreStore,
+      pushNotificationService: restorePush,
+    );
+    addTearDown(restored.dispose);
+    await restored.init();
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+    expect(restorePush.subscribedTopics, [arsiranPushUpdatesTopic]);
+    expect(restored.settings.pushNotificationsEnabled, isTrue);
+    expect(restored.toast, isNull);
+
+    // Reset Settings disables push notifications and unsubscribes.
+    await restored.resetAllSettings();
+    expect(restorePush.unsubscribedTopics, [arsiranPushUpdatesTopic]);
+    expect(restored.settings.pushNotificationsEnabled, isFalse);
+    expect(restoreStore.settings.pushNotificationsEnabled, isFalse);
+  });
+
+  testWidgets('settings push notification tile requests permission and toggles',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final push = _FakePushNotificationService();
+    final store = _MemorySettingsStore();
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: store,
+      pushNotificationService: push,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: SettingsPage(controller: controller),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final tile = find.byKey(const ValueKey('settings-push-notifications-tile'));
+    await tester.ensureVisible(tile);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-push-notifications')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('settings-push-notifications-status')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('settings-push-notifications')));
+    await tester.pumpAndSettle();
+    expect(push.subscribedTopics, [arsiranPushUpdatesTopic]);
+    expect(controller.settings.pushNotificationsEnabled, isTrue);
+    expect(store.settings.toJson()['pushNotificationsEnabled'], isTrue);
+    expect(
+      tester
+          .widget<Switch>(find.byKey(const ValueKey('settings-push-notifications')))
+          .value,
+      isTrue,
+    );
+    await tester.tap(find.byKey(const ValueKey('settings-push-notifications')));
+    await tester.pumpAndSettle();
+    expect(controller.settings.pushNotificationsEnabled, isFalse);
+    expect(push.unsubscribedTopics, [arsiranPushUpdatesTopic]);
   });
 }

@@ -7,6 +7,9 @@ import UIKit
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    // UIScene registers Flutter plugins after this returns; configure the
+    // notification center delegate early so FCM alerts work on iOS.
+    FLTFirebaseMessagingPlugin.configureNotificationCenterDelegate()
     NotificationCenter.default.addObserver(
       forName: UIScene.didActivateNotification,
       object: nil,

@@ -66,6 +66,7 @@ The implemented onboarding is a swipeable `PageView` with 5 slides. It is shown 
   - Narrow layout: compact mascot stage above the content.
 - Open-canvas slide content (no enclosing card): icon badge, eyebrow label, large display title, one-line description, interactive "real app" preview strip, and a short 3-item highlight list.
   - Preview strip examples: Draw → Edit → Export flow; stylus stroke preview; Bezier node/handle preview; import/export format chips; Pro chips (Unlimited / High DPI / Print-ready).
+  - **Push suggestion (final Pro slide):** when push notifications are supported on the platform, the final slide shows an optional compact `_OnboardingPushSuggestion` card (`onboarding-push-suggestion`, title `Stay in the loop`, status `onboarding-push-status`, button `onboarding-push-enable` / **Enable notifications**). Copy: "Optional updates about new brushes, templates, and features. No ads and no artwork data." Tapping requests OS permission and subscribes to FCM topic `arsiran_updates` via `StudioController.setPushNotificationsEnabled(true)`; success switches the card to **Notifications enabled** / "Notifications are on". It is off by default, hidden when push is unavailable, and does not block finishing/skipping onboarding.
 - Bottom navigation: **Back** (from slide 2 onward), page dots, **Next** / **Start Free**. On the Pro slide, gold is reserved for Pro actions (e.g. **See Pro details**); the primary **Start Free** CTA uses the standard accent so it clearly continues to the free editor rather than starting a purchase.
 - Page dots can be tapped to jump between slides.
 - Completion: tapping **Skip** or **Start Free** marks `onboardingSeen = true`, persists settings, and opens Welcome.
@@ -81,7 +82,7 @@ The implemented onboarding is a swipeable `PageView` with 5 slides. It is shown 
 | 2 | `feature-1` | FEATURE 1 OF 3 | **Draw naturally, edit precisely** | Natural stylus strokes plus clean shapes, text, and smart snapping. | Pen, pencil & brush strokes · Shapes, text & connectors · Snapping, guides & rulers |
 | 3 | `feature-2` | FEATURE 2 OF 3 | **Every curve stays editable** | Refine nodes, combine shapes, and organize layers across pages. | Nodes, Bezier handles & perspective · Booleans, masks, groups & layers · Multi-page projects & custom palettes |
 | 4 | `feature-3` | FEATURE 3 OF 3 | **From import to finished export** | Trace images, open design files, and export crisp vector artwork. | Image trace & SVG/PDF/AI/PSD import · Export SVG, PDF, PNG, JPG, HTML & JSON · Choose DPI and share from your phone or tablet |
-| 5 | `pro` | ARSIRAN DRAW PRO | **Go further with Arsiran Pro** | Optional one-time upgrade. No subscription or sign-up. | Unlimited pages, palettes & custom fonts · Canvases up to 65536 px & exports up to 2400 DPI · Pro brushes, templates & print-ready tools |
+| 5 | `pro` | ARSIRAN DRAW PRO | **Go further with Arsiran Pro** | Optional one-time upgrade. No subscription or sign-up. | Unlimited pages, palettes & custom fonts · Canvases up to 65536 px & exports up to 2400 DPI · Pro brushes, templates & print-ready tools · Optional **Enable notifications** push suggestion card on supported platforms |
 
 ### Mascot speech lines
 

@@ -25,6 +25,7 @@ import '../core/object_trace.dart';
 import '../core/path_break_apart.dart';
 import '../core/project_store.dart';
 import '../core/print_service.dart';
+import '../core/push_notification_service.dart';
 import '../core/renderer.dart' show cloneGradient;
 import '../core/sample_document.dart';
 import '../core/settings_store.dart';
@@ -88,7 +89,9 @@ class StudioController extends ChangeNotifier {
     GoogleDriveService? googleDriveService,
     PrintService? printService,
     AccessCodeService? accessCodeService,
+    PushNotificationService? pushNotificationService,
     PackManager? packManager,
+    Duration pushSubscriptionRetryDelay = const Duration(seconds: 10),
   })  : _store = store ?? ProjectStore(),
         _files = fileService ?? ProjectFileService(),
         _assets = assetService ?? FreeAssetService(),
@@ -97,8 +100,12 @@ class StudioController extends ChangeNotifier {
         _googleDrive =
             googleDriveService ?? createDefaultGoogleDriveService(),
         _printService = printService ?? createDefaultPrintService(),
-        _accessCode = accessCodeService ?? createDefaultAccessCodeService() {
+        _accessCode = accessCodeService ?? createDefaultAccessCodeService(),
+        _push =
+            pushNotificationService ?? createDefaultPushNotificationService(),
+        _pushRetryDelay = pushSubscriptionRetryDelay {
     _packs = packManager ?? PackManager(billing: _billing);
+    _packs.addListener(_handlePacksChanged);
     _billing.addListener(_handleBillingChanged);
     _syncFontEntitlement();
   }
@@ -111,7 +118,19 @@ class StudioController extends ChangeNotifier {
   final GoogleDriveService _googleDrive;
   final PrintService _printService;
   final AccessCodeService _accessCode;
+  final PushNotificationService _push;
+  final Duration _pushRetryDelay;
   late final PackManager _packs;
+  static const int _kPushRetryMaxAttempts = 6;
+  bool pushNotificationsBusy = false;
+  bool _pushActive = false;
+  bool _pushPendingConfirmation = false;
+  bool _pushTopicSyncRunning = false;
+  bool _pushTopicSyncAgain = false;
+  Future<void>? _pushTopicSyncFuture;
+  final Set<String> _pushSubscribedTopics = <String>{};
+  int _pushRetryAttempt = 0;
+  Timer? _pushRetryTimer;
   bool _disposed = false;
   bool _lastKnownProUnlocked = false;
   bool _awaitingUnlockConfirmation = false;
@@ -486,10 +505,12 @@ class StudioController extends ChangeNotifier {
     settingsNotifier.value = settings;
     doc = projects.isNotEmpty ? projects.first.doc : createBlankDocument();
     activeLayerId = doc.layers.isNotEmpty ? doc.layers.last.id : '';
+    await _push.detectAvailability();
     initialized = true;
     notifyListeners();
     await _billing.initialize();
     unawaited(_packs.init());
+    unawaited(_restorePushNotifications());
     _syncFontEntitlement();
     if (!_disposed) notifyListeners();
   }
@@ -503,11 +524,18 @@ class StudioController extends ChangeNotifier {
       notifyListeners();
       showToast('Arsiran Pro unlocked.', celebrate: true);
       _lastKnownProUnlocked = unlocked;
+      _refreshPushSegmentTopics();
       return;
     }
     _lastKnownProUnlocked = unlocked;
     _syncFontEntitlement();
     notifyListeners();
+    _refreshPushSegmentTopics();
+  }
+
+  void _handlePacksChanged() {
+    if (_disposed || !initialized) return;
+    _refreshPushSegmentTopics();
   }
 
   bool get billingAvailable => _billing.isAvailable;
@@ -515,6 +543,9 @@ class StudioController extends ChangeNotifier {
   bool get brushBundleUnlocked =>
       settings.accessCodeUnlocked || _billing.brushBundleUnlocked;
   BrushBundleOffer? get brushBundleOffer => _billing.offer;
+
+  /// Whether optional push announcements can be enabled on this platform/build.
+  bool get pushNotificationsAvailable => _push.isAvailable;
 
   /// Remote add-on pack catalog, downloads, and ownership checks.
   PackManager get packs => _packs;
@@ -715,7 +746,319 @@ class StudioController extends ChangeNotifier {
         settings.copyWith(gridSize: normalizeGridSize(size)),
       );
 
+  Set<String> _desiredPushTopics() {
+    final topics = <String>{arsiranPushUpdatesTopic};
+    if (isProUnlocked) topics.add(arsiranPushProTopic);
+    final catalog = _packs.catalog;
+    var ownedPacks = 0;
+    for (final pack in catalog) {
+      if (_packs.owns(pack)) ownedPacks++;
+    }
+    if (ownedPacks >= arsiranPushPackCollectorMinPacks) {
+      topics.add(arsiranPushPackCollectorsTopic);
+    }
+    return topics;
+  }
+
+  Future<void> _syncPushTopics() async {
+    if (_disposed ||
+        !settings.pushNotificationsEnabled ||
+        !_push.isAvailable) {
+      return;
+    }
+    final desired = _desiredPushTopics();
+    final stale = _pushSubscribedTopics.difference(desired).toList();
+    for (final topic in stale) {
+      try {
+        await _push.unsubscribeFromTopic(topic);
+      } catch (error) {
+        debugPrint('Could not unsubscribe push topic "$topic": $error');
+      }
+      if (_disposed) return;
+      _pushSubscribedTopics.remove(topic);
+    }
+    for (final topic in desired) {
+      if (_pushSubscribedTopics.contains(topic)) continue;
+      await _push.subscribeToTopic(topic);
+      if (_disposed) return;
+      _pushSubscribedTopics.add(topic);
+    }
+  }
+
+  Future<void> _syncPushTopicsOnce() {
+    final existing = _pushTopicSyncFuture;
+    if (existing != null) return existing;
+    late final Future<void> tracked;
+    tracked = _syncPushTopics().whenComplete(() {
+      if (identical(_pushTopicSyncFuture, tracked)) {
+        _pushTopicSyncFuture = null;
+      }
+    });
+    _pushTopicSyncFuture = tracked;
+    return tracked;
+  }
+
+  void _refreshPushSegmentTopics() {
+    if (_disposed || !initialized) return;
+    if (!settings.pushNotificationsEnabled || !_push.isAvailable) return;
+    if (setEquals(_desiredPushTopics(), _pushSubscribedTopics)) return;
+    if (_pushRetryTimer != null) return;
+    if (_pushTopicSyncRunning) {
+      _pushTopicSyncAgain = true;
+      return;
+    }
+    unawaited(_runPushTopicRefresh());
+  }
+
+  Future<void> _runPushTopicRefresh() async {
+    _pushTopicSyncRunning = true;
+    try {
+      do {
+        _pushTopicSyncAgain = false;
+        await _syncPushTopicsOnce();
+        if (_disposed) return;
+        _pushActive = true;
+        _cancelPushRetry();
+        if (!_disposed) notifyListeners();
+        debugPrint(
+          'Push notification topics synced: '
+          '${_pushSubscribedTopics.toList()}',
+        );
+      } while (_pushTopicSyncAgain &&
+          !_disposed &&
+          settings.pushNotificationsEnabled &&
+          _push.isAvailable);
+    } catch (error) {
+      debugPrint('Could not sync push notification topics: $error');
+      if (!_disposed && _isRetryablePushError(error)) {
+        _schedulePushRetry();
+      }
+    } finally {
+      _pushTopicSyncRunning = false;
+      if (_pushTopicSyncAgain &&
+          !_disposed &&
+          settings.pushNotificationsEnabled &&
+          _push.isAvailable &&
+          _pushRetryTimer == null) {
+        _pushTopicSyncAgain = false;
+        _refreshPushSegmentTopics();
+      }
+    }
+  }
+
+  Future<void> _restorePushNotifications() async {
+    if (!settings.pushNotificationsEnabled) return;
+    if (!_push.isAvailable) {
+      await _cancelPushNotifications();
+      if (!_disposed) {
+        await updateSettings(settings.copyWith(pushNotificationsEnabled: false));
+      }
+      return;
+    }
+    final ready = await _push.initialize();
+    if (!ready || _disposed) return;
+    final granted = await _push.requestPermission();
+    if (_disposed) return;
+    if (!granted) {
+      await _cancelPushNotifications();
+      if (!_disposed) {
+        await updateSettings(settings.copyWith(pushNotificationsEnabled: false));
+      }
+      return;
+    }
+    try {
+      await _syncPushTopicsOnce();
+      if (_disposed) return;
+      _pushActive = true;
+      _cancelPushRetry();
+    } catch (error) {
+      debugPrint('Could not restore push notifications: $error');
+      if (!_disposed && _isRetryablePushError(error)) {
+        _schedulePushRetry();
+      }
+    }
+  }
+
+  bool _isRetryablePushError(Object error) {
+    if (error is TimeoutException) return true;
+    final details = error.toString().toLowerCase();
+    return details.contains('service_not_available') ||
+        details.contains('network') ||
+        details.contains('unavailable') ||
+        details.contains('offline');
+  }
+
+  void _cancelPushRetry() {
+    final timer = _pushRetryTimer;
+    _pushRetryTimer = null;
+    timer?.cancel();
+    _pushRetryAttempt = 0;
+  }
+
+  void _schedulePushRetry() {
+    if (_disposed ||
+        !settings.pushNotificationsEnabled ||
+        !_push.isAvailable) {
+      return;
+    }
+    if (_pushRetryAttempt >= _kPushRetryMaxAttempts) return;
+    _pushRetryTimer?.cancel();
+    final attempt = ++_pushRetryAttempt;
+    _pushRetryTimer = Timer(_pushRetryDelay * attempt, () {
+      _pushRetryTimer = null;
+      if (_disposed || !settings.pushNotificationsEnabled) return;
+      unawaited(_retryPushSubscription());
+    });
+  }
+
+  Future<void> _retryPushSubscription() async {
+    if (_disposed ||
+        !settings.pushNotificationsEnabled ||
+        !_push.isAvailable) {
+      return;
+    }
+    try {
+      await _syncPushTopicsOnce();
+      if (_disposed) return;
+      _cancelPushRetry();
+      _pushActive = true;
+      debugPrint(
+        'Push notification topics ready: ${_pushSubscribedTopics.toList()}',
+      );
+      if (_pushPendingConfirmation) {
+        _pushPendingConfirmation = false;
+        if (!_disposed) showToast('Push notifications enabled');
+      }
+      if (!_disposed) notifyListeners();
+    } catch (error) {
+      debugPrint('Push notification topic retry failed: $error');
+      if (_disposed) return;
+      if (_isRetryablePushError(error)) {
+        _schedulePushRetry();
+      }
+    }
+  }
+
+  Future<void> _cancelPushNotifications() async {
+    _cancelPushRetry();
+    _pushPendingConfirmation = false;
+    final topics = _pushSubscribedTopics.toList();
+    final wasActive =
+        _pushActive || settings.pushNotificationsEnabled || topics.isNotEmpty;
+    _pushActive = false;
+    _pushSubscribedTopics.clear();
+    if (!wasActive) return;
+    final toUnsubscribe = topics.isEmpty
+        ? const <String>[arsiranPushUpdatesTopic]
+        : topics;
+    for (final topic in toUnsubscribe) {
+      try {
+        await _push.unsubscribeFromTopic(topic);
+      } catch (error) {
+        debugPrint('Could not unsubscribe from push topic "$topic": $error');
+      }
+    }
+  }
+
+  /// Enables or disables optional Arsiran Draw announcements. Enabling requests
+  /// OS notification permission and subscribes this device to the FCM topic.
+  Future<void> setPushNotificationsEnabled(bool enabled) async {
+    if (_disposed || pushNotificationsBusy) return;
+    if (!enabled) {
+      final wasEnabled = settings.pushNotificationsEnabled || _pushActive;
+      await _cancelPushNotifications();
+      if (!_disposed) {
+        await updateSettings(settings.copyWith(pushNotificationsEnabled: false));
+      }
+      if (wasEnabled && !_disposed) showToast('Push notifications disabled');
+      return;
+    }
+    if (!_push.isAvailable) {
+      showToast(
+        'Push notifications are not supported on this device. On Android, '
+        'Google Play services is required.',
+      );
+      return;
+    }
+    pushNotificationsBusy = true;
+    notifyListeners();
+    try {
+      final ready = await _push.initialize();
+      if (!ready) {
+        if (!_disposed) {
+          showToast(
+            'Push notifications are not available right now. Check Google '
+            'Play services and your internet connection, then try again.',
+          );
+        }
+        return;
+      }
+      final granted = await _push.requestPermission();
+      if (!granted) {
+        if (!_disposed) {
+          showToast(
+            'Notification permission was not granted. Enable notifications '
+            'for Arsiran Draw in system settings.',
+          );
+        }
+        return;
+      }
+      await updateSettings(settings.copyWith(pushNotificationsEnabled: true));
+      if (_disposed) return;
+      await _syncPushTopicsOnce();
+      if (_disposed) return;
+      _pushActive = true;
+      _pushPendingConfirmation = false;
+      _cancelPushRetry();
+      if (!_disposed) showToast('Push notifications enabled');
+    } catch (error) {
+      debugPrint('Could not enable push notifications: $error');
+      if (_disposed) return;
+      if (_isRetryablePushError(error)) {
+        if (!settings.pushNotificationsEnabled) {
+          await updateSettings(settings.copyWith(pushNotificationsEnabled: true));
+        }
+        if (_disposed) return;
+        _pushActive = false;
+        _pushPendingConfirmation = true;
+        _schedulePushRetry();
+        showToast(
+          'Notifications enabled - finishing Google Play services setup in '
+          'the background...',
+        );
+      } else {
+        if (settings.pushNotificationsEnabled) {
+          await updateSettings(settings.copyWith(pushNotificationsEnabled: false));
+        }
+        if (!_disposed) showToast(_pushEnableErrorMessage(error));
+      }
+    } finally {
+      pushNotificationsBusy = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  String _pushEnableErrorMessage(Object error) {
+    final details = error.toString().toLowerCase();
+    if (error is TimeoutException ||
+        details.contains('service_not_available')) {
+      return 'Push notifications could not connect to Google Play services. '
+          'Update Google Play services and check your internet connection, '
+          'then try again.';
+    }
+    if (details.contains('network') ||
+        details.contains('unavailable') ||
+        details.contains('offline')) {
+      return 'Push notifications need an internet connection. Check your '
+          'connection and try again.';
+    }
+    return 'Could not enable push notifications';
+  }
+
   Future<void> resetAllSettings() async {
+    if (settings.pushNotificationsEnabled || _pushActive) {
+      await _cancelPushNotifications();
+    }
     // Preserve user-created presets, onboarding/first-export milestones, and
     // access-code unlock; reset the rating-prompt counters so Reset Settings
     // restarts the 1st/10th/100th/200th prompt schedule.
@@ -745,6 +1088,7 @@ class StudioController extends ChangeNotifier {
       await updateSettings(settings.copyWith(accessCodeUnlocked: true));
       _syncFontEntitlement();
       if (!_disposed) notifyListeners();
+      _refreshPushSegmentTopics();
     }
     showToast('Access code accepted · Arsiran Pro unlocked', celebrate: true);
     return result;
@@ -4272,7 +4616,11 @@ class StudioController extends ChangeNotifier {
     FontManager.instance.clearProUnlocked(this);
     _toastTimer?.cancel();
     _autosaveTimer?.cancel();
+    _packs.removeListener(_handlePacksChanged);
     _packs.dispose();
+    _pushRetryTimer?.cancel();
+    _pushRetryTimer = null;
+    _push.dispose();
     _billing.removeListener(_handleBillingChanged);
     _billing.dispose();
     settingsNotifier.dispose();

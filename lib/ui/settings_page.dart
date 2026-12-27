@@ -578,6 +578,19 @@ class SettingsPage extends StatelessWidget {
                                 ],
                               ),
                             ),
+                            if (controller.pushNotificationsAvailable)
+                              _SettingsSection(
+                                panel: panel,
+                                border: border,
+                                icon: LucideIcons.bellRing,
+                                title: 'Push Notifications',
+                                subtitle: 'Optional Arsiran Draw announcements about new brushes, templates, features, and updates. Uses Firebase Cloud Messaging; no ads and no artwork data.',
+                                child: _PushNotificationTile(
+                                  enabled: settings.pushNotificationsEnabled,
+                                  busy: controller.pushNotificationsBusy,
+                                  onChanged: controller.setPushNotificationsEnabled,
+                                ),
+                              ),
                             if (controller.googleDriveService.isAvailable)
                               _GoogleDriveSettingsSection(
                                 controller: controller,
@@ -1465,6 +1478,91 @@ class _VisualEffectsTile extends StatelessWidget {
               key: const ValueKey('settings-visual-effects'),
               value: enabled,
               onChanged: onChanged,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PushNotificationTile extends StatelessWidget {
+  const _PushNotificationTile({
+    required this.enabled,
+    required this.busy,
+    required this.onChanged,
+  });
+
+  final bool enabled;
+  final bool busy;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = ArsiranPalette.mutedText;
+    return InkWell(
+      key: const ValueKey('settings-push-notifications-tile'),
+      onTap: busy ? null : () => onChanged(!enabled),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: ArsiranPalette.adapt(const Color(0x0FFFFFFF)),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: ArsiranPalette.border),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: ArsiranPalette.adapt(const Color(0x264F7DF3)),
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Icon(
+                LucideIcons.bellRing,
+                size: 17,
+                color: ArsiranPalette.accentSoft,
+              ),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Announcements',
+                    style: TextStyle(
+                      color: ArsiranPalette.primaryText,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      fontFamily: 'Plus Jakarta Sans',
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    busy
+                        ? 'Updating notification permission...'
+                        : enabled
+                            ? 'On - occasional news about new brushes, templates, and updates. No ads; no artwork or project data is sent.'
+                            : 'Off - no push notifications. Turn on to receive occasional Arsiran Draw announcements.',
+                    key: const ValueKey('settings-push-notifications-status'),
+                    style: TextStyle(
+                      color: muted,
+                      fontSize: 10.5,
+                      height: 1.35,
+                      fontFamily: 'Plus Jakarta Sans',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Switch(
+              key: const ValueKey('settings-push-notifications'),
+              value: enabled,
+              onChanged: busy ? null : onChanged,
             ),
           ],
         ),

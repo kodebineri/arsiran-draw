@@ -2563,10 +2563,24 @@ class _TemplateCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  child: _DocumentThumbnail(
-                    doc: previewDoc,
-                    padding: 0,
-                    background: ArsiranPalette.adapt(Color(0xFF0D0F14)),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      _DocumentThumbnail(
+                        doc: previewDoc,
+                        padding: 0,
+                        background: ArsiranPalette.adapt(Color(0xFF0D0F14)),
+                      ),
+                      if (previewDoc.pages.length > 1)
+                        Positioned(
+                          top: 8,
+                          right: 8,
+                          child: _PagesBadge(
+                            key: ValueKey('template-pages-${template.id}'),
+                            count: previewDoc.pages.length,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
@@ -2731,10 +2745,26 @@ class _TemplateCard extends StatelessWidget {
                       height: 80,
                       color: previewBg,
                       padding: const EdgeInsets.all(6),
-                      child: _DocumentThumbnail(
-                        doc: previewDoc,
-                        padding: 0,
-                        background: previewBg,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          _DocumentThumbnail(
+                            doc: previewDoc,
+                            padding: 0,
+                            background: previewBg,
+                          ),
+                          if (previewDoc.pages.length > 1)
+                            Positioned(
+                              top: 4,
+                              right: 4,
+                              child: _PagesBadge(
+                                key: ValueKey(
+                                  'template-pages-${template.id}',
+                                ),
+                                count: previewDoc.pages.length,
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ),
@@ -2857,6 +2887,42 @@ class _TemplateCard extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _PagesBadge extends StatelessWidget {
+  const _PagesBadge({super.key, required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: ArsiranPalette.adapt(const Color(0xE60D0F14)),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: _accent.withValues(alpha: 0.65)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(LucideIcons.layers, size: 9, color: _accentSoft),
+          const SizedBox(width: 3),
+          Text(
+            '$count PAGES',
+            style: TextStyle(
+              fontSize: 9,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.6,
+              color: _accentSoft,
+              fontFamily: 'JetBrains Mono',
+              height: 1.1,
+            ),
+          ),
+        ],
       ),
     );
   }

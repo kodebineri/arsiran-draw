@@ -101,7 +101,7 @@ class _PrivacyPolicyDialog extends StatelessWidget {
                     ),
                     SizedBox(height: 6),
                     _BodyText(
-                      'There are no Arsiran Draw accounts and no Arsiran-controlled cloud sync. There is no advertising and no analytics or crash-reporting uploads. Your artwork and projects are never sent to Arsiran Draw servers; there is no Arsiran Draw server.',
+                      'There are no Arsiran Draw accounts and no Arsiran-controlled cloud sync. There is no advertising and no analytics or crash-reporting uploads. Your artwork and projects are never sent to Arsiran Draw servers; there is no Arsiran Draw server. Optional push notifications are off unless you enable Push Notifications in Settings.',
                     ),
                     SizedBox(height: 6),
                     _BodyText(
@@ -146,6 +146,12 @@ class _PrivacyPolicyDialog extends StatelessWidget {
                       label: 'Access codes',
                       text:
                           'If you enter an access code in About, Firebase Cloud Firestore (Google Firebase) receives the code and standard connection data such as your IP address to verify whether the code is active. No artwork or project data is sent. Access codes are optional and used only to unlock features locally on the device.',
+                    ),
+                    SizedBox(height: 6),
+                    _Bullet(
+                      label: 'Push notifications',
+                      text:
+                          'Optional and off by default. When you enable Push Notifications in Settings, the app requests notification permission and subscribes to Arsiran Draw announcement topics through Firebase Cloud Messaging (Google Firebase): arsiran_updates for general announcements, plus arsiran_pro when Arsiran Pro is active and arsiran_pack_collectors when you own at least three add-on packs. Firebase receives a device messaging token/identifier, app/device/platform details, and connection data such as your IP address so announcements can be delivered. No ads, no analytics, and no artwork or project data are sent. Disable Push Notifications to unsubscribe all topics; Reset All Settings also disables it.',
                     ),
                     SizedBox(height: 6),
                     _Bullet(
@@ -194,7 +200,7 @@ class _PrivacyPolicyDialog extends StatelessWidget {
                   ],
                 ),
                 _BodyText(
-                  'Third-party services referenced by optional features: Iconify (iconify.design), Openverse (openverse.org), Wikimedia Commons, Picsum (picsum.photos), Unsplash (unsplash.com), Google Fonts (fonts.google.com), Google Drive API and Google Sign-In (google.com), Firebase Cloud Firestore (firebase.google.com), RevenueCat (revenuecat.com), Google Play, and the Apple App Store.',
+                  'Third-party services referenced by optional features: Iconify (iconify.design), Openverse (openverse.org), Wikimedia Commons, Picsum (picsum.photos), Unsplash (unsplash.com), Google Fonts (fonts.google.com), Google Drive API and Google Sign-In (google.com), Firebase Cloud Firestore and Firebase Cloud Messaging (firebase.google.com), RevenueCat (revenuecat.com), Google Play, and the Apple App Store.',
                 ),
               ],
             ),

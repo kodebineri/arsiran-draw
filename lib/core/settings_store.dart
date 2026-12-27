@@ -45,6 +45,7 @@ class AppSettings {
     this.exportCount = 0,
     this.reviewPromptMilestone = 0,
     this.reviewRated = false,
+    this.pushNotificationsEnabled = false,
     this.palmRejection = false,
     this.accessCodeUnlocked = false,
     this.exportPresets = const [],
@@ -89,6 +90,9 @@ class AppSettings {
   /// Whether the user chose to rate the app; stops later rating prompts.
   final bool reviewRated;
 
+  /// Whether optional Arsiran Draw push announcements are enabled.
+  final bool pushNotificationsEnabled;
+
   /// Beta palm rejection / stylus-priority input handling. When enabled,
   /// styluses draw/edit while touch pointers only pan/zoom when no stylus is
   /// down and are ignored while a stylus is active.
@@ -126,6 +130,7 @@ class AppSettings {
     int? exportCount,
     int? reviewPromptMilestone,
     bool? reviewRated,
+    bool? pushNotificationsEnabled,
     bool? palmRejection,
     bool? accessCodeUnlocked,
     List<ExportPreset>? exportPresets,
@@ -155,6 +160,8 @@ class AppSettings {
                 ? 0
                 : reviewPromptMilestone,
         reviewRated: reviewRated ?? this.reviewRated,
+        pushNotificationsEnabled:
+            pushNotificationsEnabled ?? this.pushNotificationsEnabled,
         palmRejection: palmRejection ?? this.palmRejection,
         accessCodeUnlocked: accessCodeUnlocked ?? this.accessCodeUnlocked,
         exportPresets: exportPresets == null
@@ -182,6 +189,7 @@ class AppSettings {
         if (reviewPromptMilestone > 0)
           'reviewPromptMilestone': reviewPromptMilestone,
         if (reviewRated) 'reviewRated': true,
+        if (pushNotificationsEnabled) 'pushNotificationsEnabled': true,
         'palmRejection': palmRejection,
         if (accessCodeUnlocked) 'accessCodeUnlocked': true,
         if (exportPresets.isNotEmpty)
@@ -272,6 +280,7 @@ class AppSettings {
               .clamp(0, 1 << 31)
           : 0,
       reviewRated: json['reviewRated'] == true,
+      pushNotificationsEnabled: json['pushNotificationsEnabled'] == true,
       palmRejection: json['palmRejection'] == true,
       accessCodeUnlocked: json['accessCodeUnlocked'] == true,
       exportPresets: exportPresets,

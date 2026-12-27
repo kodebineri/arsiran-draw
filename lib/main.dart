@@ -10,6 +10,7 @@ import 'core/env_config.dart';
 import 'core/font_manager.dart';
 import 'core/import_types.dart';
 import 'core/open_with_service.dart';
+import 'core/push_notification_service.dart';
 import 'core/settings_store.dart';
 import 'models/vector.dart' show Point;
 import 'state/studio_controller.dart';
@@ -27,6 +28,7 @@ import 'ui/welcome_screen.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await EnvConfig.load();
+  registerFirebaseMessagingBackgroundHandler();
   LucideIcons.forceCompileTimeTreeShaking();
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(

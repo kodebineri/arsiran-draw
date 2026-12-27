@@ -1,4 +1,5 @@
 import 'package:arsiran_draw/core/project_store.dart';
+import 'package:arsiran_draw/core/push_notification_service.dart';
 import 'package:arsiran_draw/core/sample_document.dart';
 import 'package:arsiran_draw/core/settings_store.dart';
 import 'package:arsiran_draw/main.dart';
@@ -32,6 +33,38 @@ class _MemorySettingsStore extends SettingsStore {
   }
 }
 
+class _FakePushNotificationService implements PushNotificationService {
+  bool available = true;
+  bool permissionResult = true;
+  final List<String> subscribedTopics = [];
+  final List<String> unsubscribedTopics = [];
+
+  @override
+  bool get isAvailable => available;
+
+  @override
+  Future<bool> detectAvailability() async => available;
+
+  @override
+  Future<bool> initialize() async => true;
+
+  @override
+  Future<bool> requestPermission() async => permissionResult;
+
+  @override
+  Future<void> subscribeToTopic(String topic) async {
+    subscribedTopics.add(topic);
+  }
+
+  @override
+  Future<void> unsubscribeFromTopic(String topic) async {
+    unsubscribedTopics.add(topic);
+  }
+
+  @override
+  void dispose() {}
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -43,9 +76,11 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     final settingsStore = _MemorySettingsStore();
+    final push = _FakePushNotificationService();
     final controller = StudioController(
       store: _MemoryProjectStore(),
       settingsStore: settingsStore,
+      pushNotificationService: push,
     );
     addTearDown(controller.dispose);
     await controller.init();
@@ -110,12 +145,28 @@ void main() {
     expect(find.text('Start Free'), findsOneWidget);
     expect(find.text('Get Started'), findsNothing);
 
+    // Final slide suggests enabling optional push notifications.
+    expect(
+      find.byKey(const ValueKey('onboarding-push-suggestion')),
+      findsOneWidget,
+    );
+    expect(find.text('Stay in the loop'), findsOneWidget);
+    expect(find.text('Enable notifications'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('onboarding-push-enable')));
+    await tester.pumpAndSettle();
+    expect(push.subscribedTopics, [arsiranPushUpdatesTopic]);
+    expect(controller.settings.pushNotificationsEnabled, isTrue);
+    expect(settingsStore.settings.pushNotificationsEnabled, isTrue);
+    expect(find.text('Notifications enabled'), findsOneWidget);
+    expect(find.text('Notifications are on'), findsOneWidget);
+
     await tester.tap(find.byKey(const ValueKey('onboarding-finish')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('onboarding-screen')), findsNothing);
     expect(find.text('Welcome to Arsiran Draw'), findsOneWidget);
     expect(controller.settings.onboardingSeen, isTrue);
     expect(settingsStore.settings.onboardingSeen, isTrue);
+    expect(settingsStore.settings.pushNotificationsEnabled, isTrue);
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 2));
   });
@@ -162,9 +213,11 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
+    final push = _FakePushNotificationService();
     final controller = StudioController(
       store: _MemoryProjectStore(),
       settingsStore: _MemorySettingsStore(),
+      pushNotificationService: push,
     );
     addTearDown(controller.dispose);
     await controller.init();
@@ -179,6 +232,16 @@ void main() {
       expect(tester.takeException(), isNull);
     }
     expect(find.byKey(const ValueKey('onboarding-finish')), findsOneWidget);
+    final pushSuggestion = find.byKey(
+      const ValueKey('onboarding-push-suggestion'),
+    );
+    expect(pushSuggestion, findsOneWidget);
+    await tester.ensureVisible(pushSuggestion);
+    await tester.pumpAndSettle();
+    expect(find.text('Enable notifications'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.byKey(const ValueKey('onboarding-finish')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('onboarding-finish')));
     await tester.pumpAndSettle();
     expect(find.text('Welcome to Arsiran Draw'), findsOneWidget);

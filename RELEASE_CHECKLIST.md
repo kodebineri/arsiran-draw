@@ -12,7 +12,7 @@ This is the practical checklist for taking the current workspace to a Play Store
 ## Current status snapshot
 
 - `flutter analyze` is clean in both Pro-overlay and standalone Free modes.
-- Pro-overlay test suite currently passes: **247 tests** (standalone Free build: **191 passed + 5 skipped**).
+- Pro-overlay test suite currently passes: **251 tests** (standalone Free build: **193 passed + 5 skipped**).
 - Phone portrait and tablet layouts are implemented: portrait phones use a phone-first editor (⋮ overflow for Export/Settings/view/modifiers, bottom horizontal tool bar with direct icon-only Style/Layers/Palette buttons, bottom-sheet panels/dialogs, bottom Fill tray, wrapped context menu, ruler-aware full-width page bar) plus compact Welcome, Onboarding, and Settings layouts; tablets/desktop keep the side rail and docked inspector. Real phone/tablet device checks remain part of the beta.
 - `flutter build apk --debug` and `flutter build apk --release` have both been verified on Android Gradle. The release APK was signed with the local upload certificate (`android/key.properties`); rerun after final code changes.
 - Release signing loads `android/key.properties` when present (gitignored) and falls back to debug signing only for local release testing; complete the keystore backup, Play App Signing enrollment, and release/Play SHA-1 Android OAuth client before publishing.
@@ -228,6 +228,20 @@ Google Drive Open from Drive, Insert Image → Google Drive, and single-file Sav
 
 ---
 
+## 6c. Push notifications setup (Firebase Cloud Messaging)
+
+Push announcements are **optional and off by default**. They use the existing Firebase project (`android/app/google-services.json` for `com.kodebineri.arsiran.draw`), topic segments `arsiran_updates` (all), `arsiran_pro` (Pro active), and `arsiran_pack_collectors` (3+ add-on packs owned), and a local Android notification channel/icon (`arsiran_updates` / `ic_stat_notify`). On Android, FCM requires real Google Play services (`com.google.android.gms`); devices without it (e.g. China ROM/de-Googled or emulators with only Google Play Services for AR) hide the Settings toggle and onboarding suggestion via `MainActivity`'s `isGooglePlayServicesAvailable` check. See [PUSH_NOTIFICATION_SETUP.md](PUSH_NOTIFICATION_SETUP.md) for the full setup, sending, and verification guide.
+
+- [ ] Confirm Firebase Cloud Messaging is enabled for the Firebase project and the Android app registration matches `com.kodebineri.arsiran.draw`.
+- [ ] On a slow first Play services registration, verify the toggle stays On with the "finishing Google Play services setup" toast and completes automatically in the background without a second tap; disabling/resetting cancels retries.
+- [ ] On a device/emulator, enable **Settings → Push Notifications** and grant notification permission (Android 13+ prompts `POST_NOTIFICATIONS`); confirm the toggle shows On.
+- [ ] Verify topic segment subscriptions: general opt-in joins `arsiran_updates`; Pro unlock/restore joins `arsiran_pro` (and losing Pro unsubscribes it); owning 3+ catalog add-on packs joins `arsiran_pack_collectors`; disabling push/Reset Settings unsubscribes all segment topics. Send test campaigns from Firebase Console to each topic.
+- [ ] Send a test from Firebase Console → **Messaging → New campaign → Topic `arsiran_updates`** (or a test message to the registered installation) and verify foreground (Android local notification), background, and terminated delivery.
+- [ ] Verify notification tap opens the app without errors; disabling **Push Notifications** unsubscribes the topic; **Reset All Settings** disables push and unsubscribes.
+- [ ] iOS (Mac required): add `ios/Runner/GoogleService-Info.plist` to the Runner target in Xcode, enable the **Push Notifications** capability (APNs entitlements), upload an APNs authentication key to Firebase Cloud Messaging, then verify foreground/background/terminated delivery on a physical device. `Info.plist` already declares `UIBackgroundModes` `remote-notification` and `AppDelegate.swift` configures the notification center delegate.
+
+---
+
 ## 7. Build the signed release bundle
 
 With the production RevenueCat key in `.env`:
@@ -255,7 +269,7 @@ Install from the Play internal-testing link on a real Android device/tablet (plu
 
 ### First run and UI
 - [ ] Splash appears cleanly with no static logo-only launch screen before it.
-- [ ] First launch shows the 5-slide onboarding.
+- [ ] First launch shows the 5-slide onboarding; final Pro slide shows the optional **Enable notifications** push suggestion card on devices where push is available (off by default; tapping requests permission and enables `arsiran_updates`; hidden on unsupported builds).
 - [ ] `Start Free` leads to Welcome; Skip also works.
 - [ ] Returning launch does not show onboarding again.
 - [ ] Dark, Light, Liquid Glass Dark, Liquid Glass Light all render correctly.
@@ -284,6 +298,7 @@ Install from the Play internal-testing link on a real Android device/tablet (plu
 - [ ] Purchase Support opens Customer Center when configured.
 
 ### Feature checks
+- [ ] **Push notifications:** enable Settings → Push Notifications, grant permission, verify foreground/background/terminated notifications from topic `arsiran_updates`, check notification icon/channel, disable unsubscribe and Reset Settings behavior, and confirm the privacy disclosure matches `PRIVACY.md`.
 - [ ] **Reviewer access code:** open Settings → About Arsiran Draw → tap Version 1.0.0 four times → modal opens → inactive/wrong code shows error and keeps Pro locked → active Firestore code (`user_access` `is_active: true`) unlocks Pro locally and persists after relaunch; Reset Settings preserves unlock.
 - [ ] **Palm Rejection (Beta)** in Settings → Stylus Input toggles and persists; with it on, stylus drags draw/edit, palm/finger touches during a stylus stroke are ignored (no cancelled stroke, pinch, pan, or context menu), active touch pan is cancelled when a stylus goes down, and touch pans/zooms only when no stylus is down. Test on real stylus hardware/tablets before removing the beta label or claiming verified palm rejection.
 - [ ] Pro brushes, pattern fills, Pro templates, vector packs, and palettes unlock correctly.
@@ -320,6 +335,7 @@ Use the full copy/spec kit in `../arsiran-draw-pro/docs/play_store_listing_googl
   - Optional on-demand Google Drive actions use Google Sign-In and Google Drive API (`drive.readonly` + `drive.file`): Google receives the Google account identity, file names/metadata and contents selected or uploaded, and connection data such as IP. Files move directly between the device and the user's Drive; there is no Arsiran Draw server. Declare Personal info / email (Google account) and Files and docs / app activity as required by current Play definitions; data is encrypted in transit and Drive access is revocable via Settings → Google Drive → Unlink Google Drive Account or Google Account permissions.
   - Printing renders a PDF locally and hands it to the device print service/printer; no developer server receives print jobs.
   - Optional access codes entered in About send the entered code and standard connection data such as IP address to Firebase Cloud Firestore to verify whether the code is active; no artwork/project data is sent, and this happens only when the user enters a code.
+  - Optional push notifications (off by default; enabled only from Settings → Push Notifications) subscribe the device to FCM announcement topics `arsiran_updates` (all opted-in), `arsiran_pro` (Pro active), and `arsiran_pack_collectors` (owns 3+ add-on packs); Firebase Cloud Messaging (Google Firebase) receives a device messaging token/identifier, app/device/platform info, and standard connection data such as IP address to deliver Arsiran Draw announcements, and topic membership reflects purchase/entitlement status. No ads, analytics, artwork or project data are sent; disabling push unsubscribes all topics. Declare Device or other IDs (push token), app activity/other as required by current Play definitions; encrypted in transit.
   - No ads, analytics, or crash-report collection.
   - Artwork/projects/card details are not sent to RevenueCat; no automatic cloud backup or Arsiran cloud sync exists.
   - Verify against RevenueCat's and Google's current Play Data Safety / User Data Policy guidance and `PRIVACY.md`.
@@ -371,6 +387,7 @@ flutter build apk --release
 - **Pro markers:** crown icons, never padlocks; header shows a crown **PRO** badge only while active.
 - **Onboarding final CTA:** **Start Free** in standard accent color (not a gold Pro buy button).
 - **Phone & tablet layouts:** portrait phones use the phone-first editor layout (⋮ menu for Export/Settings/view controls/modifiers, bottom horizontal tool bar with icon-only Style/Layers/Palette buttons, bottom-sheet panels/dialogs, ruler-aware full-width page bar, bottom Fill tray, wrapped context menu) plus compact Welcome/Onboarding/Settings layouts; tablets/desktop keep the vertical tool rail and docked 320px side inspector. Onboarding copy says phone & tablet and uses a compact mascot row with left-facing bubble tail on phones.
+- **Push notifications (optional, off by default):** Settings → Push Notifications requests OS permission and subscribes to FCM topic `arsiran_updates`; foreground Android notifications use local channel `arsiran_updates`/icon `ic_stat_notify`; disabling unsubscribes; Reset Settings disables. Uses Firebase Cloud Messaging (Google); no ads/analytics/artwork data. iOS requires `GoogleService-Info.plist`, Push Notifications capability, and APNs key in Firebase.
 - **Legal consistency:** `PRIVACY.md`, `lib/ui/privacy_dialog.dart`, `PRO_TERMS_OF_SERVICE.md`/`pro_terms.dart`, and `PRO_ASSET_LICENSE.md`/`pro_license.dart` must stay in sync.
 
 ---

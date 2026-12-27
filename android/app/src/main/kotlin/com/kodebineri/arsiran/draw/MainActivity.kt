@@ -11,6 +11,8 @@ import android.os.Bundle
 import android.provider.OpenableColumns
 import android.view.DragEvent
 import android.view.View
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailability
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -22,9 +24,11 @@ class MainActivity : FlutterFragmentActivity() {
     private val channelName = "com.kodebineri.arsiran.draw/open_with"
     private val dragDropChannelName = "com.kodebineri.arsiran.draw/drag_drop"
     private val accessChannelName = "com.kodebineri.arsiran.draw/access"
+    private val pushChannelName = "com.kodebineri.arsiran.draw/push"
     private var channel: MethodChannel? = null
     private var dragDropChannel: MethodChannel? = null
     private var accessChannel: MethodChannel? = null
+    private var pushChannel: MethodChannel? = null
     private val pendingFiles = mutableListOf<String>()
     private var copyCounter = 0
     private val dragListener = View.OnDragListener { _, event ->
@@ -62,6 +66,28 @@ class MainActivity : FlutterFragmentActivity() {
             } else {
                 result.notImplemented()
             }
+        }
+        pushChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            pushChannelName
+        )
+        pushChannel?.setMethodCallHandler { call, result ->
+            if (call.method == "isGooglePlayServicesAvailable") {
+                result.success(isGooglePlayServicesAvailable())
+            } else {
+                result.notImplemented()
+            }
+        }
+    }
+
+    private fun isGooglePlayServicesAvailable(): Boolean {
+        return try {
+            // Checks installed + enabled + sufficient Play services version.
+            val status = GoogleApiAvailability.getInstance()
+                .isGooglePlayServicesAvailable(this)
+            status == ConnectionResult.SUCCESS
+        } catch (_: Throwable) {
+            false
         }
     }
 
