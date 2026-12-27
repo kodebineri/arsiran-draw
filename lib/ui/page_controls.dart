@@ -8,6 +8,7 @@ import '../models/vector.dart';
 import '../state/studio_controller.dart';
 import 'artboard_limit_dialog.dart';
 import 'glass_surface.dart';
+import 'phone_sheet.dart';
 import 'rename_dialog.dart';
 
 Color get _accent => ArsiranPalette.adapt(Color(0xFF4F7DF3));
@@ -22,17 +23,98 @@ class PageNavigator extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = controller;
+    final phone = isPhonePortrait(context);
     final total = c.doc.pages.length;
     final index = c.doc.activePageIndex;
     final pageNumber = index + 1;
     final activeName =
         c.doc.pages.isNotEmpty ? c.doc.pages[index].name : 'Page $pageNumber';
     final pageLocked = !c.isProUnlocked && !c.canAddPage;
+    final nameStyle = TextStyle(
+      fontSize: phone ? 13 : 11.5,
+      fontWeight: FontWeight.w600,
+      color: _slate300,
+      height: 1.1,
+      fontFamily: 'Plus Jakarta Sans',
+    );
+    final countStyle = TextStyle(
+      fontSize: phone ? 10.5 : 8.5,
+      color: _muted,
+      height: 1.1,
+      fontFamily: 'Plus Jakarta Sans',
+    );
+    final overview = InkWell(
+      key: ValueKey('page-overview-button'),
+      onTap: () => showPagesDialog(context, c),
+      borderRadius: BorderRadius.circular(phone ? 10 : 8),
+      child: Container(
+        height: phone ? 44 : 32,
+        padding: EdgeInsets.symmetric(horizontal: phone ? 10 : 9),
+        alignment: Alignment.center,
+        child: Row(
+          mainAxisSize: phone ? MainAxisSize.max : MainAxisSize.min,
+          children: [
+            Icon(
+              LucideIcons.files,
+              size: phone ? 16 : 13,
+              color: _accentSoft,
+            ),
+            SizedBox(width: phone ? 7 : 5),
+            if (phone)
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      activeName,
+                      key: ValueKey('page-active-name'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: nameStyle,
+                    ),
+                    Text(
+                      'Page $pageNumber / $total',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: countStyle,
+                    ),
+                  ],
+                ),
+              )
+            else
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 130),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      activeName,
+                      key: ValueKey('page-active-name'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: nameStyle,
+                    ),
+                    Text(
+                      'Page $pageNumber / $total',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: countStyle,
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
     return GlassSurface(
-      height: 40,
-      padding: EdgeInsets.all(3),
+      key: const ValueKey('page-navigator'),
+      height: phone ? 54 : 40,
+      padding: EdgeInsets.all(phone ? 4 : 3),
       color: ArsiranPalette.adapt(Color(0xF2191C23)),
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(phone ? 14 : 12),
       border: Border.all(
         color: ArsiranPalette.adapt(
           ArsiranPalette.isLiquid
@@ -49,7 +131,7 @@ class PageNavigator extends StatelessWidget {
       ],
       blurSigma: 18,
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: phone ? MainAxisSize.max : MainAxisSize.min,
         children: [
           _PageNavIcon(
             key: ValueKey('page-prev'),
@@ -58,60 +140,7 @@ class PageNavigator extends StatelessWidget {
             enabled: index > 0,
             onTap: c.selectPreviousPage,
           ),
-          InkWell(
-            key: ValueKey('page-overview-button'),
-            onTap: () => showPagesDialog(context, c),
-            borderRadius: BorderRadius.circular(8),
-            child: Container(
-              height: 32,
-              padding: EdgeInsets.symmetric(horizontal: 9),
-              alignment: Alignment.center,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    LucideIcons.files,
-                    size: 13,
-                    color: _accentSoft,
-                  ),
-                  SizedBox(width: 5),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: 130),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          activeName,
-                          key: ValueKey('page-active-name'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: _slate300,
-                            height: 1.1,
-                            fontFamily: 'Plus Jakarta Sans',
-                          ),
-                        ),
-                        Text(
-                          'Page $pageNumber / $total',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 8.5,
-                            color: _muted,
-                            height: 1.1,
-                            fontFamily: 'Plus Jakarta Sans',
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          if (phone) Expanded(child: overview) else overview,
           _PageNavIcon(
             key: ValueKey('page-next'),
             icon: LucideIcons.chevronRight,
@@ -119,7 +148,7 @@ class PageNavigator extends StatelessWidget {
             enabled: index < total - 1,
             onTap: c.selectNextPage,
           ),
-          SizedBox(width: 2),
+          SizedBox(width: phone ? 4 : 2),
           _PageNavIcon(
             key: ValueKey('new-page-button'),
             icon: pageLocked ? LucideIcons.crown : LucideIcons.plus,
@@ -158,24 +187,25 @@ class _PageNavIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final phone = isPhonePortrait(context);
     return Tooltip(
       message: tooltip,
       child: Opacity(
         opacity: !enabled ? 0.35 : (locked ? 0.5 : 1),
         child: InkWell(
           onTap: enabled ? onTap : null,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(phone ? 10 : 8),
           child: Container(
-            width: 32,
-            height: 32,
+            width: phone ? 44 : 32,
+            height: phone ? 44 : 32,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: highlighted ? _accent : Colors.transparent,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(phone ? 10 : 8),
             ),
             child: Icon(
               icon,
-              size: 15,
+              size: phone ? 18 : 15,
               color: highlighted
                   ? ArsiranPalette.onAccent
                   : (locked ? _accentSoft : _slate300),
@@ -211,9 +241,10 @@ Future<void> showNewPageDialog(
     return;
   }
   if (!context.mounted) return;
-  final spec = await showDialog<_NewPageSpec>(
+  final spec = await showPhoneAwareDialog<_NewPageSpec>(
     context: context,
-    builder: (_) => _NewPageDialog(controller: controller),
+    builder: (_, sheet) =>
+        _NewPageDialog(controller: controller, sheet: sheet),
   );
   if (spec == null) return;
   await controller.createPage(
@@ -224,9 +255,13 @@ Future<void> showNewPageDialog(
 }
 
 class _NewPageDialog extends StatefulWidget {
-  const _NewPageDialog({required this.controller});
+  const _NewPageDialog({
+    required this.controller,
+    this.sheet = false,
+  });
 
   final StudioController controller;
+  final bool sheet;
 
   @override
   State<_NewPageDialog> createState() => _NewPageDialogState();
@@ -397,7 +432,7 @@ class _NewPageDialogState extends State<_NewPageDialog> {
     final summary = pxW == null || pxH == null
         ? 'Enter valid dimensions'
         : '${pxW.round()} × ${pxH.round()} px';
-    return AlertDialog(
+    final dialog = AlertDialog(
       backgroundColor: ArsiranPalette.dialogSurface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
@@ -499,6 +534,7 @@ class _NewPageDialogState extends State<_NewPageDialog> {
         ),
       ],
     );
+    return presentPhoneDialog(sheet: widget.sheet, dialog: dialog);
   }
 }
 
@@ -506,16 +542,18 @@ Future<void> showPagesDialog(
   BuildContext context,
   StudioController controller,
 ) {
-  return showDialog<void>(
+  return showPhoneAwareDialog<void>(
     context: context,
-    builder: (_) => _PagesDialog(controller: controller),
+    builder: (_, sheet) =>
+        _PagesDialog(controller: controller, sheet: sheet),
   );
 }
 
 class _PagesDialog extends StatelessWidget {
-  const _PagesDialog({required this.controller});
+  const _PagesDialog({required this.controller, this.sheet = false});
 
   final StudioController controller;
+  final bool sheet;
 
   Future<void> _rename(BuildContext context, DocumentPage page) async {
     final next = await showRenameDialog(
@@ -529,7 +567,7 @@ class _PagesDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    final dialog = AlertDialog(
       backgroundColor: ArsiranPalette.dialogSurface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
@@ -633,6 +671,7 @@ class _PagesDialog extends StatelessWidget {
         ),
       ],
     );
+    return presentPhoneDialog(sheet: sheet, dialog: dialog);
   }
 }
 
@@ -658,39 +697,48 @@ class _PageRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final phone = isPhonePortrait(context);
     return InkWell(
       onTap: onSelect,
       borderRadius: BorderRadius.circular(10),
       child: Container(
-        padding: EdgeInsets.all(10),
+        padding: EdgeInsets.all(phone ? 12 : 10),
         decoration: BoxDecoration(
-          color: active ? ArsiranPalette.adapt(Color(0x334F7DF3)) : ArsiranPalette.adapt(Color(0x40000000)),
+          color: active
+              ? ArsiranPalette.adapt(Color(0x334F7DF3))
+              : ArsiranPalette.adapt(Color(0x40000000)),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: active ? _accentSoft : ArsiranPalette.adapt(Color(0x1FFFFFFF)),
+            color: active
+                ? _accentSoft
+                : ArsiranPalette.adapt(Color(0x1FFFFFFF)),
           ),
         ),
         child: Row(
           children: [
             Container(
-              width: 34,
-              height: 34,
+              width: phone ? 38 : 34,
+              height: phone ? 38 : 34,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: active ? _accent : ArsiranPalette.adapt(Color(0x14FFFFFF)),
+                color: active
+                    ? _accent
+                    : ArsiranPalette.adapt(Color(0x14FFFFFF)),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
                 '${index + 1}',
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: phone ? 13 : 12,
                   fontWeight: FontWeight.w700,
-                  color: active ? ArsiranPalette.onAccent : ArsiranPalette.white,
+                  color: active
+                      ? ArsiranPalette.onAccent
+                      : ArsiranPalette.white,
                   fontFamily: 'JetBrains Mono',
                 ),
               ),
             ),
-            SizedBox(width: 10),
+            SizedBox(width: phone ? 12 : 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -700,7 +748,7 @@ class _PageRow extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: phone ? 13.5 : 12.5,
                       fontWeight: FontWeight.w600,
                       color: _slate300,
                       fontFamily: 'Plus Jakarta Sans',
@@ -709,8 +757,10 @@ class _PageRow extends StatelessWidget {
                   SizedBox(height: 2),
                   Text(
                     formatPhysicalDimensions(page.artboard),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 10,
+                      fontSize: phone ? 10.5 : 10,
                       color: _muted,
                       fontFamily: 'JetBrains Mono',
                     ),
@@ -757,26 +807,32 @@ class _PageRowButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final phone = isPhonePortrait(context);
+    final size = phone ? 38.0 : 28.0;
     return Tooltip(
       message: tooltip,
       child: Opacity(
         opacity: enabled ? 1 : 0.35,
         child: InkWell(
           onTap: enabled ? onTap : null,
-          borderRadius: BorderRadius.circular(7),
+          borderRadius: BorderRadius.circular(phone ? 9 : 7),
           child: Container(
-            width: 28,
-            height: 28,
-            margin: EdgeInsets.only(left: 4),
+            width: size,
+            height: size,
+            margin: EdgeInsets.only(left: phone ? 6 : 4),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: danger ? ArsiranPalette.adapt(Color(0x26F43F5E)) : ArsiranPalette.adapt(Color(0x14FFFFFF)),
-              borderRadius: BorderRadius.circular(7),
+              color: danger
+                  ? ArsiranPalette.adapt(Color(0x26F43F5E))
+                  : ArsiranPalette.adapt(Color(0x14FFFFFF)),
+              borderRadius: BorderRadius.circular(phone ? 9 : 7),
             ),
             child: Icon(
               icon,
-              size: 13,
-              color: danger ? ArsiranPalette.adapt(Color(0xFFFDA4AF)) : _slate300,
+              size: phone ? 16 : 13,
+              color: danger
+                  ? ArsiranPalette.adapt(Color(0xFFFDA4AF))
+                  : _slate300,
             ),
           ),
         ),

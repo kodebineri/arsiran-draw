@@ -28,6 +28,7 @@ import 'inspector_panel.dart';
 import 'missing_fonts_dialog.dart';
 import '../pro_bridge/pro_api.dart';
 import 'page_controls.dart';
+import 'phone_sheet.dart';
 import 'rename_dialog.dart';
 import 'settings_page.dart';
 import 'slider_batch_scope.dart';
@@ -40,6 +41,9 @@ Color get _panel => ArsiranPalette.adapt(Color(0xFF191C23));
 Color get _accent => ArsiranPalette.adapt(Color(0xFF4F7DF3));
 Color get _accentSoft => ArsiranPalette.adapt(Color(0xFF7DA2FF));
 Color get _muted => ArsiranPalette.adapt(Color(0xFF94A3B8));
+
+/// Height of the horizontal tool bar shown on portrait phones.
+const double _kBottomToolBarHeight = 60;
 
 class StudioScreen extends StatefulWidget {
   const StudioScreen({super.key, required this.controller, this.canvasAreaKey});
@@ -63,18 +67,63 @@ class _StudioScreenState extends State<StudioScreen> {
     if (!_rightTabInitialized) {
       _rightTabInitialized = true;
       _rightTab = MediaQuery.sizeOf(context).width >= 1024 ? 'style' : null;
+    } else if (_isPortraitPhone && _rightTab != null) {
+      // Rotated into portrait with a side panel open: move it to the sheet.
+      final tab = _rightTab!;
+      _rightTab = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openPhonePanelSheet(tab);
+      });
     }
   }
 
+  bool get _isPortraitPhone {
+    final size = MediaQuery.sizeOf(context);
+    return size.width < 768 && size.height > size.width;
+  }
+
   void _toggleRightTab(String tab) {
+    if (_isPortraitPhone) {
+      _openPhonePanelSheet(tab);
+      return;
+    }
     setState(() => _rightTab = _rightTab == tab ? null : tab);
   }
 
-  Future<void> _openDocumentModal() async {
-    final result = await showDialog<_DocumentSettingsResult>(
+  /// Portrait phones open Style/Layers/Palette as a modal bottom sheet rather
+  /// than the docked side panel or a centered dialog. The route gives us the
+  /// scrim, slide/fade transition, swipe-to-dismiss and Android back handling
+  /// for free, which is the expected mobile pattern for a tall inspector.
+  Future<void> _openPhonePanelSheet(String initialTab) {
+    return showModalBottomSheet<void>(
       context: context,
-      builder: (_) => _DocumentSettingsDialog(controller: c),
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      barrierColor: ArsiranPalette.adapt(Color(0x80000000)),
+      constraints: const BoxConstraints(maxWidth: 560),
+      builder: (_) => _PanelBottomSheet(
+        controller: c,
+        initialTab: initialTab,
+      ),
     );
+  }
+
+  Future<void> _openDocumentModal() async {
+    final phoneSheet = isPhonePortrait(context);
+    final result = phoneSheet
+        ? await showPhoneSheet<_DocumentSettingsResult>(
+            context: context,
+            heightFactor: 0.86,
+            maxHeight: 680,
+            builder: (_) =>
+                _DocumentSettingsDialog(controller: c, sheet: true),
+          )
+        : await showDialog<_DocumentSettingsResult>(
+            context: context,
+            builder: (_) => _DocumentSettingsDialog(controller: c),
+          );
     if (result == null) return;
     c.commitDoc(
       c.doc.copyWith(
@@ -219,22 +268,39 @@ class _StudioScreenState extends State<StudioScreen> {
                     child: LayoutBuilder(
                       builder: (context, constraints) {
                         final wide = constraints.maxWidth >= 1024;
+                        // Portrait phones put the tool rail on the bottom so
+                        // the canvas gets the full screen width.
+                        final portraitPhone =
+                            constraints.maxWidth < 768 &&
+                            constraints.maxHeight > constraints.maxWidth;
                         final panel = _rightTab == null
                             ? null
                             : InspectorPanel(controller: c, tab: _rightTab!);
-                        final workspace = Row(
-                          children: [
-                            _ToolRail(
-                              controller: c,
-                              onInsertFreeAsset: _openFreeAssetDialog,
-                              onInsertImage: _openInsertImage,
-                            ),
-                            Expanded(child: _buildCanvasArea()),
-                            if (wide && panel != null)
-                              SizedBox(width: 320, child: panel),
-                          ],
+                        final toolRail = _ToolRail(
+                          controller: c,
+                          onInsertFreeAsset: _openFreeAssetDialog,
+                          onInsertImage: _openInsertImage,
+                          horizontal: portraitPhone,
+                          onOpenPanel: _toggleRightTab,
                         );
-                        if (wide || panel == null) return workspace;
+                        final workspace = portraitPhone
+                            ? Column(
+                                children: [
+                                  Expanded(child: _buildCanvasArea()),
+                                  toolRail,
+                                ],
+                              )
+                            : Row(
+                                children: [
+                                  toolRail,
+                                  Expanded(child: _buildCanvasArea()),
+                                  if (wide && panel != null)
+                                    SizedBox(width: 320, child: panel),
+                                ],
+                              );
+                        if (wide || panel == null || portraitPhone) {
+                          return workspace;
+                        }
                         return Stack(
                           children: [
                             workspace,
@@ -298,6 +364,10 @@ class _StudioScreenState extends State<StudioScreen> {
   }
 
   Widget _buildCanvasArea() {
+    final phonePortrait = isPhonePortrait(context);
+    final phoneFillTray = c.activeTool == ToolId.fill && phonePortrait;
+    // Keep the phone page bar clear of the 22 px top/left ruler strips.
+    final phoneNavInset = c.showRulers ? 28.0 : 8.0;
     return Stack(
       key: widget.canvasAreaKey,
       children: [
@@ -307,10 +377,10 @@ class _StudioScreenState extends State<StudioScreen> {
         Positioned(
           left: 0,
           right: 0,
-          bottom: 16,
+          bottom: phonePortrait ? 8 : 16,
           child: Center(
             child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16),
+              padding: EdgeInsets.symmetric(horizontal: phonePortrait ? 8 : 16),
               child: c.multiSelectMode
                   ? _MultiSelectBar(controller: c)
                   : _ContextBar(controller: c),
@@ -318,12 +388,31 @@ class _StudioScreenState extends State<StudioScreen> {
           ),
         ),
         if (c.activeTool == ToolId.fill)
+          phoneFillTray
+              ? Positioned(
+                  left: 8,
+                  right: 8,
+                  bottom: 8,
+                  child: _FillFloatingPanel(controller: c, phone: true),
+                )
+              : Positioned(
+                  top: 16,
+                  left: 16,
+                  child: _FillFloatingPanel(controller: c),
+                ),
+        if (phonePortrait)
           Positioned(
-            top: 16,
-            left: 16,
-            child: _FillFloatingPanel(controller: c),
+            top: phoneNavInset,
+            left: phoneNavInset,
+            right: 8,
+            child: PageNavigator(controller: c),
+          )
+        else
+          Positioned(
+            top: c.showRulers ? 28 : 16,
+            right: 16,
+            child: PageNavigator(controller: c),
           ),
-        Positioned(top: 16, right: 16, child: PageNavigator(controller: c)),
       ],
     );
   }
@@ -345,6 +434,13 @@ class _StudioScreenState extends State<StudioScreen> {
             final showLabels = constraints.maxWidth >= 800;
             final showBrand = constraints.maxWidth >= 900;
             final showZoomControls = constraints.maxWidth >= 1180;
+            // Phones: the fixed header cluster (settings/undo/redo + panel
+            // toggles) plus the left buttons' minimum widths overflow ~360 dp
+            // screens, so compact undo/redo and keep the panel switches on the
+            // phone bottom tool bar instead of a nested header menu.
+            final compactHeader = constraints.maxWidth < 768;
+            final phonePortrait = isPhonePortrait(context);
+            final showPanelToggles = !compactHeader;
             final showProBadge =
                 c.isProUnlocked && constraints.maxWidth >= 460;
             return Row(
@@ -393,39 +489,56 @@ class _StudioScreenState extends State<StudioScreen> {
                           maxWidth: showBrand ? 230 : 140,
                         ),
                       ),
-                      SizedBox(width: 6),
-                      _HeaderTextButton(
-                        icon: LucideIcons.share2,
-                        label: null,
-                        onTap: _openExportDialog,
-                        tooltip: 'Export artwork',
-                        maxWidth: 110,
-                      ),
+                      if (!phonePortrait) ...[
+                        SizedBox(width: 6),
+                        _HeaderTextButton(
+                          icon: LucideIcons.share2,
+                          label: null,
+                          onTap: _openExportDialog,
+                          tooltip: 'Export artwork',
+                          maxWidth: 110,
+                        ),
+                      ],
                     ],
                   ),
                 ),
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    _HeaderIconButton(
-                      key: ValueKey('studio-settings-button'),
-                      icon: LucideIcons.settings,
-                      tooltip: 'Settings',
-                      compact: true,
-                      onTap: _openSettingsPage,
-                    ),
+                    if (!compactHeader)
+                      _HeaderIconButton(
+                        key: ValueKey('studio-settings-button'),
+                        icon: LucideIcons.settings,
+                        tooltip: 'Settings',
+                        compact: true,
+                        onTap: _openSettingsPage,
+                      ),
                     _HeaderIconButton(
                       icon: LucideIcons.undo2,
                       tooltip: 'Undo',
+                      compact: compactHeader,
                       enabled: c.historyPast.isNotEmpty,
                       onTap: c.undo,
                     ),
                     _HeaderIconButton(
                       icon: LucideIcons.redo2,
                       tooltip: 'Redo',
+                      compact: compactHeader,
                       enabled: c.historyFuture.isNotEmpty,
                       onTap: c.redo,
                     ),
+                    if (compactHeader) ...[
+                      if (!phonePortrait)
+                        _HeaderPanelsButton(
+                          activePanel: _rightTab,
+                          onTogglePanel: _toggleRightTab,
+                        ),
+                      _HeaderOverflowButton(
+                        controller: c,
+                        onOpenSettings: _openSettingsPage,
+                        onOpenExport: _openExportDialog,
+                      ),
+                    ],
                     if (constraints.maxWidth >= 768) ...[
                       SizedBox(width: 6),
                       Container(
@@ -506,35 +619,37 @@ class _StudioScreenState extends State<StudioScreen> {
                     ],
                   ],
                 ),
-                SizedBox(width: 8),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _PanelToggle(
-                      key: ValueKey('panel-toggle-style'),
-                      icon: LucideIcons.slidersHorizontal,
-                      label: showLabels ? 'Style' : null,
-                      active: _rightTab == 'style',
-                      onTap: () => _toggleRightTab('style'),
-                    ),
-                    SizedBox(width: 6),
-                    _PanelToggle(
-                      key: ValueKey('panel-toggle-layers'),
-                      icon: LucideIcons.layers,
-                      label: showLabels ? 'Layers' : null,
-                      active: _rightTab == 'layers',
-                      onTap: () => _toggleRightTab('layers'),
-                    ),
-                    SizedBox(width: 6),
-                    _PanelToggle(
-                      key: ValueKey('panel-toggle-palette'),
-                      icon: LucideIcons.palette,
-                      label: showLabels ? 'Palette' : null,
-                      active: _rightTab == 'palette',
-                      onTap: () => _toggleRightTab('palette'),
-                    ),
-                  ],
-                ),
+                if (showPanelToggles) ...[
+                  SizedBox(width: 8),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _PanelToggle(
+                        key: ValueKey('panel-toggle-style'),
+                        icon: LucideIcons.slidersHorizontal,
+                        label: showLabels ? 'Style' : null,
+                        active: _rightTab == 'style',
+                        onTap: () => _toggleRightTab('style'),
+                      ),
+                      SizedBox(width: 6),
+                      _PanelToggle(
+                        key: ValueKey('panel-toggle-layers'),
+                        icon: LucideIcons.layers,
+                        label: showLabels ? 'Layers' : null,
+                        active: _rightTab == 'layers',
+                        onTap: () => _toggleRightTab('layers'),
+                      ),
+                      SizedBox(width: 6),
+                      _PanelToggle(
+                        key: ValueKey('panel-toggle-palette'),
+                        icon: LucideIcons.palette,
+                        label: showLabels ? 'Palette' : null,
+                        active: _rightTab == 'palette',
+                        onTap: () => _toggleRightTab('palette'),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             );
           },
@@ -567,9 +682,15 @@ class _DocumentSettingsResult {
 }
 
 class _DocumentSettingsDialog extends StatefulWidget {
-  const _DocumentSettingsDialog({required this.controller});
+  const _DocumentSettingsDialog({
+    required this.controller,
+    this.sheet = false,
+  });
 
   final StudioController controller;
+
+  /// Renders inside [PhoneSheetScaffold] instead of an [AlertDialog].
+  final bool sheet;
 
   @override
   State<_DocumentSettingsDialog> createState() =>
@@ -786,6 +907,254 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
     );
   }
 
+  Widget _buildFormContent({required String summary, required double dpi}) {
+    final controller = widget.controller;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _field('Project Name', _nameController),
+        SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(
+              child: _field(
+                'Width (${_unit.label})',
+                _widthController,
+                keyboard: TextInputType.number,
+                mono: true,
+                fieldKey: ValueKey('document-width-field'),
+              ),
+            ),
+            SizedBox(width: 12),
+            Expanded(
+              child: _field(
+                'Height (${_unit.label})',
+                _heightController,
+                keyboard: TextInputType.number,
+                mono: true,
+                fieldKey: ValueKey('document-height-field'),
+              ),
+            ),
+          ],
+        ),
+        SizedBox(height: 14),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final unitBlock = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Length Unit',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+                SizedBox(height: 6),
+                Row(
+                  children: [
+                    for (final unit in LengthUnit.values) ...[
+                      Expanded(
+                        child: _DocumentUnitButton(
+                          key: ValueKey('document-unit-${unit.name}'),
+                          label: unit.label,
+                          selected: _unit == unit,
+                          onTap: () => _selectUnit(unit),
+                        ),
+                      ),
+                      if (unit != LengthUnit.inch) SizedBox(width: 6),
+                    ],
+                  ],
+                ),
+              ],
+            );
+            final dpiField = _field(
+              'Resolution (DPI)',
+              _dpiController,
+              keyboard: TextInputType.number,
+              mono: true,
+              fieldKey: ValueKey('document-dpi-field'),
+            );
+            if (constraints.maxWidth < 380) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  unitBlock,
+                  SizedBox(height: 14),
+                  SizedBox(width: 140, child: dpiField),
+                ],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(child: unitBlock),
+                SizedBox(width: 14),
+                SizedBox(width: 128, child: dpiField),
+              ],
+            );
+          },
+        ),
+        SizedBox(height: 8),
+        Text(
+          summary,
+          style: TextStyle(
+            fontSize: 11,
+            color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
+            fontFamily: 'JetBrains Mono',
+          ),
+        ),
+        SizedBox(height: 4),
+        if (controller.isProUnlocked)
+          Text(
+            'Max per side: ${formatArtboardLimitValue(maxArtboardPixels, _unit, dpi: dpi)} (${maxArtboardPixels.round()} px)',
+            key: ValueKey('document-max-size-hint'),
+            style: TextStyle(
+              fontSize: 10.5,
+              color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
+              fontFamily: 'Plus Jakarta Sans',
+            ),
+          )
+        else
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                LucideIcons.crown,
+                size: 12,
+                color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
+              ),
+              SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  'Free max per side: ${formatArtboardLimitValue(kFreeMaxCanvasPixels, _unit, dpi: dpi)} (${kFreeMaxCanvasPixels.round()} px) · Upgrade to Pro for larger canvases',
+                  key: ValueKey('document-max-size-hint'),
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        if (!controller.isProUnlocked) ...[
+          SizedBox(height: 3),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                LucideIcons.crown,
+                size: 12,
+                color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
+              ),
+              SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  'Free resolution up to ${kFreeMaxExportDpi.round()} DPI · Upgrade to Pro for higher DPI',
+                  key: ValueKey('document-dpi-limit-hint'),
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+        SizedBox(height: 14),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Rotation Unit',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+                fontFamily: 'Plus Jakarta Sans',
+              ),
+            ),
+            SizedBox(height: 6),
+            Row(
+              children: [
+                for (final unit in RotationUnit.values) ...[
+                  Expanded(
+                    child: _DocumentUnitButton(
+                      key: ValueKey('document-rotation-unit-${unit.name}'),
+                      label: unit.label,
+                      selected: _rotationUnit == unit,
+                      onTap: () => setState(() => _rotationUnit = unit),
+                    ),
+                  ),
+                  if (unit != RotationUnit.rad) SizedBox(width: 6),
+                ],
+              ],
+            ),
+          ],
+        ),
+        SizedBox(height: 14),
+        _field('Background Hex', _bgController),
+        SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Transparent Artboard',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+            ),
+            Switch(
+              value: _transparent,
+              activeThumbColor: ArsiranPalette.onAccent,
+              activeTrackColor: _accent,
+              inactiveThumbColor: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+              inactiveTrackColor: ArsiranPalette.adapt(Color(0x33FFFFFF)),
+              trackOutlineColor: WidgetStatePropertyAll(Colors.transparent),
+              onChanged: (v) => setState(() => _transparent = v),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _cancelButton(BuildContext context) {
+    return TextButton(
+      onPressed: () => Navigator.of(context).pop(),
+      style: TextButton.styleFrom(
+        foregroundColor: _muted,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+      ),
+      child: Text('Cancel'),
+    );
+  }
+
+  Widget _applyButton() {
+    return FilledButton(
+      key: ValueKey('document-apply'),
+      onPressed: _apply,
+      style: FilledButton.styleFrom(
+        backgroundColor: _accent,
+        foregroundColor: ArsiranPalette.onAccent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+      ),
+      child: Text('Apply Changes'),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pxW = _currentPxWidth();
@@ -794,6 +1163,32 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
     final summary = pxW == null || pxH == null
         ? 'Enter valid dimensions'
         : '≈ ${pxW.round().clamp(1, 99999)} × ${pxH.round().clamp(1, 99999)} px at ${dpi.round()} DPI';
+    final form = _buildFormContent(summary: summary, dpi: dpi);
+
+    if (widget.sheet) {
+      return PhoneSheetScaffold(
+        key: const ValueKey('document-settings-sheet'),
+        title: 'Document Settings',
+        closeKey: const ValueKey('document-settings-close'),
+        onClose: () => Navigator.of(context).pop(),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+          child: form,
+        ),
+        footer: Row(
+          children: [
+            Expanded(
+              child: SizedBox(height: 44, child: _cancelButton(context)),
+            ),
+            SizedBox(width: 10),
+            Expanded(
+              flex: 2,
+              child: SizedBox(height: 44, child: _applyButton()),
+            ),
+          ],
+        ),
+      );
+    }
 
     return AlertDialog(
       backgroundColor: ArsiranPalette.dialogSurface,
@@ -813,241 +1208,11 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
       ),
       content: SizedBox(
         width: 480,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _field('Project Name', _nameController),
-              SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: _field(
-                      'Width (${_unit.label})',
-                      _widthController,
-                      keyboard: TextInputType.number,
-                      mono: true,
-                      fieldKey: ValueKey('document-width-field'),
-                    ),
-                  ),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: _field(
-                      'Height (${_unit.label})',
-                      _heightController,
-                      keyboard: TextInputType.number,
-                      mono: true,
-                      fieldKey: ValueKey('document-height-field'),
-                    ),
-                  ),
-                ],
-              ),
-              SizedBox(height: 14),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Length Unit',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
-                            fontFamily: 'Plus Jakarta Sans',
-                          ),
-                        ),
-                        SizedBox(height: 6),
-                        Row(
-                          children: [
-                            for (final unit in LengthUnit.values) ...[
-                              Expanded(
-                                child: _DocumentUnitButton(
-                                  key: ValueKey('document-unit-${unit.name}'),
-                                  label: unit.label,
-                                  selected: _unit == unit,
-                                  onTap: () => _selectUnit(unit),
-                                ),
-                              ),
-                              if (unit != LengthUnit.inch) SizedBox(width: 6),
-                            ],
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  SizedBox(width: 14),
-                  SizedBox(
-                    width: 128,
-                    child: _field(
-                      'Resolution (DPI)',
-                      _dpiController,
-                      keyboard: TextInputType.number,
-                      mono: true,
-                      fieldKey: ValueKey('document-dpi-field'),
-                    ),
-                  ),
-                ],
-              ),
-              SizedBox(height: 8),
-              Text(
-                summary,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
-                  fontFamily: 'JetBrains Mono',
-                ),
-              ),
-              SizedBox(height: 4),
-              if (widget.controller.isProUnlocked)
-                Text(
-                  'Max per side: ${formatArtboardLimitValue(maxArtboardPixels, _unit, dpi: dpi)} (${maxArtboardPixels.round()} px)',
-                  key: ValueKey('document-max-size-hint'),
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
-                    fontFamily: 'Plus Jakarta Sans',
-                  ),
-                )
-              else
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      LucideIcons.crown,
-                      size: 12,
-                      color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
-                    ),
-                    SizedBox(width: 5),
-                    Expanded(
-                      child: Text(
-                        'Free max per side: ${formatArtboardLimitValue(kFreeMaxCanvasPixels, _unit, dpi: dpi)} (${kFreeMaxCanvasPixels.round()} px) · Upgrade to Pro for larger canvases',
-                        key: ValueKey('document-max-size-hint'),
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
-                          fontFamily: 'Plus Jakarta Sans',
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              if (!widget.controller.isProUnlocked) ...[
-                SizedBox(height: 3),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      LucideIcons.crown,
-                      size: 12,
-                      color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
-                    ),
-                    SizedBox(width: 5),
-                    Expanded(
-                      child: Text(
-                        'Free resolution up to ${kFreeMaxExportDpi.round()} DPI · Upgrade to Pro for higher DPI',
-                        key: ValueKey('document-dpi-limit-hint'),
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
-                          fontFamily: 'Plus Jakarta Sans',
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-              SizedBox(height: 14),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Rotation Unit',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
-                      fontFamily: 'Plus Jakarta Sans',
-                    ),
-                  ),
-                  SizedBox(height: 6),
-                  Row(
-                    children: [
-                      for (final unit in RotationUnit.values) ...[
-                        Expanded(
-                          child: _DocumentUnitButton(
-                            key: ValueKey(
-                              'document-rotation-unit-${unit.name}',
-                            ),
-                            label: unit.label,
-                            selected: _rotationUnit == unit,
-                            onTap: () => setState(() => _rotationUnit = unit),
-                          ),
-                        ),
-                        if (unit != RotationUnit.rad) SizedBox(width: 6),
-                      ],
-                    ],
-                  ),
-                ],
-              ),
-              SizedBox(height: 14),
-              _field('Background Hex', _bgController),
-              SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Transparent Artboard',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
-                        fontFamily: 'Plus Jakarta Sans',
-                      ),
-                    ),
-                  ),
-                  Switch(
-                    value: _transparent,
-                    activeThumbColor: ArsiranPalette.onAccent,
-                    activeTrackColor: _accent,
-                    inactiveThumbColor: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
-                    inactiveTrackColor: ArsiranPalette.adapt(Color(0x33FFFFFF)),
-                    trackOutlineColor: WidgetStatePropertyAll(
-                      Colors.transparent,
-                    ),
-                    onChanged: (v) => setState(() => _transparent = v),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
+        child: SingleChildScrollView(child: form),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          style: TextButton.styleFrom(
-            foregroundColor: _muted,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-          ),
-          child: Text('Cancel'),
-        ),
-        FilledButton(
-          key: ValueKey('document-apply'),
-          onPressed: _apply,
-          style: FilledButton.styleFrom(
-            backgroundColor: _accent,
-            foregroundColor: ArsiranPalette.onAccent,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-          ),
-          child: Text('Apply Changes'),
-        ),
+        _cancelButton(context),
+        _applyButton(),
       ],
     );
   }
@@ -1248,6 +1413,357 @@ class _HeaderIconButton extends StatelessWidget {
   }
 }
 
+/// Phone-width header overflow ("⋮") menu. At <768dp the header has no room
+/// for the grid/snap/ruler and zoom controls, so they collapse into this menu
+/// while staying reachable. Mirrors the >=768dp header buttons' behavior.
+class _HeaderOverflowButton extends StatelessWidget {
+  const _HeaderOverflowButton({
+    required this.controller,
+    required this.onOpenSettings,
+    required this.onOpenExport,
+  });
+
+  final StudioController controller;
+  final VoidCallback onOpenSettings;
+  final VoidCallback onOpenExport;
+
+  PopupMenuItem<String> _item({
+    required String value,
+    required IconData icon,
+    required String label,
+    bool active = false,
+  }) {
+    return PopupMenuItem<String>(
+      value: value,
+      key: ValueKey('overflow-$value'),
+      height: 44,
+      padding: EdgeInsets.symmetric(horizontal: 14),
+      child: SizedBox(
+        width: 196,
+        child: Row(
+          children: [
+            Icon(icon, size: 18, color: active ? _accentSoft : _muted),
+            SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                  color: ArsiranPalette.secondaryText,
+                ),
+              ),
+            ),
+            if (active) Icon(LucideIcons.check, size: 16, color: _accentSoft),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final visible = c.settings.visibleToolbarItems.toSet();
+    final showConstrain = visible.contains('constrain');
+    final showStylusPen = visible.contains('stylusPen');
+    final showModifierItems = showConstrain || showStylusPen;
+    return PopupMenuButton<String>(
+      key: const ValueKey('header-overflow-menu'),
+      tooltip: 'Canvas view & zoom',
+      position: PopupMenuPosition.under,
+      borderRadius: BorderRadius.circular(12),
+      color: ArsiranPalette.dialogSurface,
+      elevation: 16,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      onSelected: (value) {
+        switch (value) {
+          case 'zoom-in':
+            c.zoomBy(1.18);
+            break;
+          case 'zoom-out':
+            c.zoomBy(0.85);
+            break;
+          case 'fit':
+            c.fitToScreen();
+            break;
+          case 'grid':
+            c.setShowGrid(!c.showGrid);
+            break;
+          case 'snap':
+            c.setSnapEnabled(!c.snapEnabled);
+            c.showToast(c.snapEnabled ? 'Smart Snap On' : 'Smart Snap Off');
+            break;
+          case 'rulers':
+            c.setShowRulers(!c.showRulers);
+            break;
+          case 'constrain': {
+            final next = !c.constrainMode;
+            c.setConstrainMode(next);
+            c.showToast(next ? '1:1 & 45° Constrain On' : 'Constrain Off');
+            break;
+          }
+          case 'stylusPen': {
+            final next = !c.palmRejection;
+            c.setPalmRejection(next);
+            c.showToast(
+              next ? 'Palm Rejection (Beta) On' : 'Palm Rejection (Beta) Off',
+            );
+            break;
+          }
+          case 'export':
+            onOpenExport();
+            break;
+          case 'settings':
+            onOpenSettings();
+            break;
+        }
+      },
+      itemBuilder: (context) => [
+        _item(
+          value: 'export',
+          icon: LucideIcons.share2,
+          label: 'Export Artwork',
+        ),
+        PopupMenuDivider(height: 8),
+        _item(value: 'zoom-in', icon: LucideIcons.zoomIn, label: 'Zoom In'),
+        _item(value: 'zoom-out', icon: LucideIcons.zoomOut, label: 'Zoom Out'),
+        _item(
+          value: 'fit',
+          icon: LucideIcons.maximize2,
+          label: 'Fit to Screen',
+        ),
+        PopupMenuDivider(height: 8),
+        _item(
+          value: 'grid',
+          icon: LucideIcons.grid3x3,
+          label: 'Grid',
+          active: c.showGrid,
+        ),
+        _item(
+          value: 'snap',
+          icon: LucideIcons.magnet,
+          label: 'Smart Snap',
+          active: c.snapEnabled,
+        ),
+        _item(
+          value: 'rulers',
+          icon: LucideIcons.ruler,
+          label: 'Rulers & Guides',
+          active: c.showRulers,
+        ),
+        if (showModifierItems) ...[
+          PopupMenuDivider(height: 8),
+          if (showConstrain)
+            _item(
+              value: 'constrain',
+              icon: LucideIcons.lock,
+              label: '1:1 Constrain',
+              active: c.constrainMode,
+            ),
+          if (showStylusPen)
+            _item(
+              value: 'stylusPen',
+              icon: LucideIcons.tablet,
+              label: 'Palm Rejection',
+              active: c.palmRejection,
+            ),
+        ],
+        PopupMenuDivider(height: 8),
+        _item(
+          value: 'settings',
+          icon: LucideIcons.settings,
+          label: 'Settings',
+        ),
+      ],
+      child: Container(
+        width: 40,
+        height: 40,
+        alignment: Alignment.center,
+        child: Icon(
+          LucideIcons.ellipsisVertical,
+          size: 20,
+          color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+        ),
+      ),
+    );
+  }
+}
+
+/// Phone-width panel switcher. The three header toggles (Style/Layers/Palette)
+/// don't fit at <768dp, so they collapse into one compact button that opens a
+/// menu instead of adding more buttons to the vertical tool rail.
+class _HeaderPanelsButton extends StatelessWidget {
+  const _HeaderPanelsButton({
+    required this.activePanel,
+    required this.onTogglePanel,
+  });
+
+  final String? activePanel;
+  final ValueChanged<String> onTogglePanel;
+
+  PopupMenuItem<String> _item(String value, IconData icon, String label) {
+    final active = activePanel == value;
+    return PopupMenuItem<String>(
+      value: value,
+      key: ValueKey('panels-$value'),
+      height: 44,
+      padding: EdgeInsets.symmetric(horizontal: 14),
+      child: SizedBox(
+        width: 160,
+        child: Row(
+          children: [
+            Icon(icon, size: 18, color: active ? _accentSoft : _muted),
+            SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                  color: ArsiranPalette.secondaryText,
+                ),
+              ),
+            ),
+            if (active) Icon(LucideIcons.check, size: 16, color: _accentSoft),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<String>(
+      key: const ValueKey('header-panels-menu'),
+      tooltip: 'Panels: Style, Layers & Palette',
+      position: PopupMenuPosition.under,
+      borderRadius: BorderRadius.circular(12),
+      color: ArsiranPalette.dialogSurface,
+      elevation: 16,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      onSelected: onTogglePanel,
+      itemBuilder: (context) => [
+        _item('style', LucideIcons.slidersHorizontal, 'Style'),
+        _item('layers', LucideIcons.layers, 'Layers'),
+        _item('palette', LucideIcons.palette, 'Palette'),
+      ],
+      child: Container(
+        width: 40,
+        height: 40,
+        alignment: Alignment.center,
+        child: Icon(
+          LucideIcons.panelRight,
+          size: 20,
+          color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+        ),
+      ),
+    );
+  }
+}
+
+/// Portrait-phone inspector shown with [showModalBottomSheet]. A fixed-height
+/// sheet with a drag handle, current-panel title, close button, and scrollable
+/// content. Panel switching happens from the phone bottom toolbar, so there is
+/// no duplicate Style/Layers/Palette tab strip inside the sheet.
+class _PanelBottomSheet extends StatelessWidget {
+  const _PanelBottomSheet({
+    required this.controller,
+    required this.initialTab,
+  });
+
+  final StudioController controller;
+  final String initialTab;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.sizeOf(context);
+    final sheetHeight = math.min(600.0, media.height * 0.82);
+    final topRadius = BorderRadius.vertical(top: Radius.circular(20));
+    final (label, icon) = switch (initialTab) {
+      'layers' => ('Layers', LucideIcons.layers),
+      'palette' => ('Palette', LucideIcons.palette),
+      _ => ('Style', LucideIcons.slidersHorizontal),
+    };
+    return Material(
+      key: const ValueKey('panel-sheet'),
+      color: ArsiranPalette.dialogSurface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 16,
+      shadowColor: ArsiranPalette.adapt(Color(0xCC000000)),
+      shape: RoundedRectangleBorder(
+        borderRadius: topRadius,
+        side: BorderSide(color: ArsiranPalette.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        height: sheetHeight,
+        child: SafeArea(
+          top: false,
+          child: Column(
+            children: [
+              const SizedBox(height: 8),
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: ArsiranPalette.borderStrong,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                child: Row(
+                  children: [
+                    Icon(icon, size: 18, color: _accentSoft),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        label,
+                        key: const ValueKey('panel-sheet-title'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: ArsiranPalette.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          fontFamily: 'Plus Jakarta Sans',
+                        ),
+                      ),
+                    ),
+                    _HeaderIconButton(
+                      key: const ValueKey('panel-sheet-close'),
+                      icon: LucideIcons.x,
+                      tooltip: 'Close Panel',
+                      compact: true,
+                      onTap: () => Navigator.of(context).pop(),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                height: 1,
+                color: ArsiranPalette.adapt(Color(0x1AFFFFFF)),
+              ),
+              Expanded(
+                child: InspectorPanel(
+                  controller: controller,
+                  tab: initialTab,
+                  popup: true,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _PanelToggle extends StatelessWidget {
   const _PanelToggle({
     super.key,
@@ -1315,9 +1831,13 @@ class _PanelToggle extends StatelessWidget {
 }
 
 class _FillFloatingPanel extends StatelessWidget {
-  const _FillFloatingPanel({required this.controller});
+  const _FillFloatingPanel({required this.controller, this.phone = false});
 
   final StudioController controller;
+
+  /// Portrait-phone layout: a bottom-docked, full-width scrollable tray so the
+  /// canvas above stays visible and tappable for filling objects.
+  final bool phone;
 
   static final _fillStyles = <(FillType, String)>[
     (FillType.solid, 'Solid'),
@@ -1334,31 +1854,16 @@ class _FillFloatingPanel extends StatelessWidget {
     final style = c.activeStyle;
     final fillType = style.fillType;
     final transparency = (1 - style.fillOpacity).clamp(0.0, 1.0);
-    final panelWidth = math.max(
-      200.0,
-      math.min(268.0, MediaQuery.sizeOf(context).width - 100),
-    );
+    final media = MediaQuery.sizeOf(context);
+    final panelWidth = phone
+        ? math.max(200.0, media.width - 16)
+        : math.max(200.0, math.min(268.0, media.width - 100));
+    final maxTrayHeight = math.min(420.0, media.height * 0.46);
+    final closeSize = phone ? 36.0 : 26.0;
+    final swatchWidth = phone ? 46.0 : 38.0;
+    final swatchHeight = phone ? 36.0 : 32.0;
 
-    return GlassSurface(
-      key: ValueKey('fill-floating-panel'),
-      width: panelWidth,
-      padding: EdgeInsets.all(14),
-      color: ArsiranPalette.adapt(Color(0xF2191C23)),
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(
-        color: ArsiranPalette.adapt(
-          ArsiranPalette.isLiquid ? Color(0x24FFFFFF) : Color(0x1FFFFFFF),
-        ),
-      ),
-      boxShadow: [
-        BoxShadow(
-          color: ArsiranPalette.adapt(Color(0x73000000)),
-          blurRadius: 24,
-          offset: Offset(0, 10),
-        ),
-      ],
-      blurSigma: 20,
-      child: Column(
+    final content = Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1398,9 +1903,13 @@ class _FillFloatingPanel extends StatelessWidget {
                   borderRadius: BorderRadius.circular(8),
                   onTap: () => c.setTool(ToolId.select),
                   child: SizedBox(
-                    width: 26,
-                    height: 26,
-                    child: Icon(LucideIcons.x, size: 15, color: _muted),
+                    width: closeSize,
+                    height: closeSize,
+                    child: Icon(
+                      LucideIcons.x,
+                      size: phone ? 18 : 15,
+                      color: _muted,
+                    ),
                   ),
                 ),
               ),
@@ -1432,8 +1941,8 @@ class _FillFloatingPanel extends StatelessWidget {
                   }
                 },
                 child: Container(
-                  width: 38,
-                  height: 32,
+                  width: swatchWidth,
+                  height: swatchHeight,
                   decoration: BoxDecoration(
                     color: parseColor(style.fillColor)
                         .withValues(alpha: style.fillOpacity.clamp(0.0, 1.0)),
@@ -1482,6 +1991,7 @@ class _FillFloatingPanel extends StatelessWidget {
                       child: _FillStyleChip(
                         key: ValueKey('fill-panel-style-${fillStyle.$1.name}'),
                         label: fillStyle.$2,
+                        height: phone ? 36 : 32,
                         active: fillType == fillStyle.$1,
                         pro: fillStyle.$1 == FillType.pattern,
                         onTap: () {
@@ -1530,8 +2040,57 @@ class _FillFloatingPanel extends StatelessWidget {
           ],
           SizedBox(height: 12),
           _FillTransparencyControl(controller: c, transparency: transparency),
+      ],
+    );
+
+    if (phone) {
+      return GlassSurface(
+        key: const ValueKey('fill-floating-panel'),
+        width: panelWidth,
+        constraints: BoxConstraints(maxHeight: maxTrayHeight),
+        padding: EdgeInsets.all(14),
+        color: ArsiranPalette.adapt(Color(0xF2191C23)),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: ArsiranPalette.adapt(
+            ArsiranPalette.isLiquid ? Color(0x24FFFFFF) : Color(0x1FFFFFFF),
+          ),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: ArsiranPalette.adapt(Color(0x73000000)),
+            blurRadius: 24,
+            offset: Offset(0, 10),
+          ),
         ],
+        blurSigma: 20,
+        child: SingleChildScrollView(
+          key: const ValueKey('fill-panel-phone-scroll'),
+          child: content,
+        ),
+      );
+    }
+
+    return GlassSurface(
+      key: const ValueKey('fill-floating-panel'),
+      width: panelWidth,
+      padding: EdgeInsets.all(14),
+      color: ArsiranPalette.adapt(Color(0xF2191C23)),
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(
+        color: ArsiranPalette.adapt(
+          ArsiranPalette.isLiquid ? Color(0x24FFFFFF) : Color(0x1FFFFFFF),
+        ),
       ),
+      boxShadow: [
+        BoxShadow(
+          color: ArsiranPalette.adapt(Color(0x73000000)),
+          blurRadius: 24,
+          offset: Offset(0, 10),
+        ),
+      ],
+      blurSigma: 20,
+      child: content,
     );
   }
 }
@@ -1636,12 +2195,14 @@ class _FillStyleChip extends StatelessWidget {
     required this.active,
     required this.onTap,
     this.pro = false,
+    this.height = 32,
   });
 
   final String label;
   final bool active;
   final VoidCallback onTap;
   final bool pro;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
@@ -1652,7 +2213,7 @@ class _FillStyleChip extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Container(
-        height: 32,
+        height: height,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: active ? _accent : ArsiranPalette.adapt(Color(0x14FFFFFF)),
@@ -1698,11 +2259,21 @@ class _ToolRail extends StatelessWidget {
     required this.controller,
     required this.onInsertImage,
     this.onInsertFreeAsset,
+    this.horizontal = false,
+    this.onOpenPanel,
   });
 
   final StudioController controller;
   final VoidCallback onInsertImage;
   final VoidCallback? onInsertFreeAsset;
+
+  /// Portrait phones show the tools as a horizontal bottom bar so the canvas
+  /// keeps the full screen width instead of losing 60px to a side rail.
+  final bool horizontal;
+
+  /// Phone bottom bar panel shortcuts (Style/Layers/Palette); opens the panel
+  /// bottom sheet directly instead of going through a header popup menu.
+  final ValueChanged<String>? onOpenPanel;
 
   static final _tools = <(ToolId, IconData, String)>[
     (ToolId.select, LucideIcons.mousePointer2, 'Select'),
@@ -1731,7 +2302,9 @@ class _ToolRail extends StatelessWidget {
   }) {
     final active = onTap == null && controller.activeTool == tool;
     return Padding(
-      padding: EdgeInsets.only(bottom: 4),
+      padding: horizontal
+          ? EdgeInsets.only(right: 4)
+          : EdgeInsets.only(bottom: 4),
       child: Tooltip(
         message: label,
         waitDuration: Duration(milliseconds: 400),
@@ -1779,63 +2352,169 @@ class _ToolRail extends StatelessWidget {
     final visible = controller.settings.visibleToolbarItems.toSet();
     final showConstrain = visible.contains('constrain');
     final showStylusPen = visible.contains('stylusPen');
+    final borderColor = ArsiranPalette.adapt(
+      ArsiranPalette.isLiquid ? Color(0x24FFFFFF) : Color(0x1AFFFFFF),
+    );
+    final toolButtons = <Widget>[
+      for (final (tool, icon, label) in _tools) ...[
+        if (visible.contains(tool.name)) _toolButton(tool, icon, label),
+        if (tool == ToolId.text) ...[
+          if (visible.contains('button'))
+            _toolButton(
+              ToolId.select,
+              LucideIcons.mousePointerClick,
+              'Insert Button',
+              onTap: () => controller.insertButton(),
+            ),
+          if (visible.contains('connector'))
+            _toolButton(
+              ToolId.select,
+              LucideIcons.arrowRight,
+              'Insert Connector Arrow',
+              onTap: () => controller.insertConnector(),
+            ),
+          if (visible.contains('image'))
+            _toolButton(
+              ToolId.select,
+              LucideIcons.imagePlus,
+              'Insert Image',
+              onTap: onInsertImage,
+            ),
+          if (visible.contains('freeAsset'))
+            _toolButton(
+              ToolId.select,
+              LucideIcons.boxes,
+              'Insert Free Asset',
+              onTap: onInsertFreeAsset,
+            ),
+        ],
+      ],
+    ];
+    final modifiers = <Widget>[
+      if (showConstrain)
+        _ModifierButton(
+          icon: LucideIcons.lock,
+          label: '1:1',
+          active: controller.constrainMode,
+          activeColor: ArsiranPalette.adapt(Color(0xFFFCD34D)),
+          activeBackground: ArsiranPalette.adapt(Color(0x33F59E0B)),
+          activeBorder: ArsiranPalette.adapt(Color(0x80F59E0B)),
+          tooltip: 'Lock 1:1 Aspect & 45° Angles',
+          onTap: () {
+            final next = !controller.constrainMode;
+            controller.setConstrainMode(next);
+            controller.showToast(
+              next ? '1:1 & 45° Constrain On' : 'Constrain Off',
+            );
+          },
+        ),
+      if (showStylusPen)
+        _ModifierButton(
+          icon: LucideIcons.tablet,
+          label: 'Palm',
+          active: controller.palmRejection,
+          activeColor: ArsiranPalette.adapt(Color(0xFF6EE7B7)),
+          activeBackground: ArsiranPalette.adapt(Color(0x3310B981)),
+          activeBorder: ArsiranPalette.adapt(Color(0x806EE7B7)),
+          tooltip: controller.palmRejection
+              ? 'Palm Rejection (Beta) Active — Stylus Draws, Touch Pans/Zooms When Stylus Is Up'
+              : 'Palm Rejection (Beta) Off — Finger + Stylus Draw',
+          onTap: () {
+            final next = !controller.palmRejection;
+            controller.setPalmRejection(next);
+            controller.showToast(
+              next
+                  ? 'Palm Rejection (Beta) On'
+                  : 'Palm Rejection (Beta) Off',
+            );
+          },
+        ),
+    ];
+
+    if (horizontal) {
+      return GlassSurface(
+        key: const ValueKey('tool-bottom-bar'),
+        height: _kBottomToolBarHeight,
+        color: ArsiranPalette.adapt(Color(0xF2191C23)),
+        borderRadius: BorderRadius.zero,
+        border: Border(top: BorderSide(color: borderColor)),
+        blurSigma: 18,
+        padding: EdgeInsets.symmetric(horizontal: 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                key: const ValueKey('tool-bottom-bar-scroll'),
+                scrollDirection: Axis.horizontal,
+                child: Row(children: toolButtons),
+              ),
+            ),
+            if (onOpenPanel != null) ...[
+              Container(
+                width: 1,
+                height: 28,
+                margin: EdgeInsets.symmetric(horizontal: 8),
+                color: borderColor,
+              ),
+              _ModifierButton(
+                key: const ValueKey('phone-panel-style'),
+                icon: LucideIcons.slidersHorizontal,
+                label: 'Style',
+                showLabel: false,
+                active: false,
+                activeColor: ArsiranPalette.onAccent,
+                activeBackground: _accent,
+                activeBorder: _accent,
+                tooltip: 'Style Panel',
+                onTap: () => onOpenPanel!('style'),
+              ),
+              SizedBox(width: 4),
+              _ModifierButton(
+                key: const ValueKey('phone-panel-layers'),
+                icon: LucideIcons.layers,
+                label: 'Layers',
+                showLabel: false,
+                active: false,
+                activeColor: ArsiranPalette.onAccent,
+                activeBackground: _accent,
+                activeBorder: _accent,
+                tooltip: 'Layers Panel',
+                onTap: () => onOpenPanel!('layers'),
+              ),
+              SizedBox(width: 4),
+              _ModifierButton(
+                key: const ValueKey('phone-panel-palette'),
+                icon: LucideIcons.palette,
+                label: 'Palette',
+                showLabel: false,
+                active: false,
+                activeColor: ArsiranPalette.onAccent,
+                activeBackground: _accent,
+                activeBorder: _accent,
+                tooltip: 'Palette Panel',
+                onTap: () => onOpenPanel!('palette'),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
     return GlassSurface(
+      key: const ValueKey('tool-rail'),
       width: 60,
       color: ArsiranPalette.adapt(Color(0xF2191C23)),
       borderRadius: BorderRadius.zero,
-      border: Border(
-        right: BorderSide(
-          color: ArsiranPalette.adapt(
-            ArsiranPalette.isLiquid ? Color(0x24FFFFFF) : Color(0x1AFFFFFF),
-          ),
-        ),
-      ),
+      border: Border(right: BorderSide(color: borderColor)),
       blurSigma: 18,
       child: Column(
         children: [
           Expanded(
             child: _ToolListScroller(
-              child: Column(
-                children: [
-                  for (final (tool, icon, label) in _tools) ...[
-                    if (visible.contains(tool.name))
-                      _toolButton(tool, icon, label),
-                    if (tool == ToolId.text) ...[
-                      if (visible.contains('button'))
-                        _toolButton(
-                          ToolId.select,
-                          LucideIcons.mousePointerClick,
-                          'Insert Button',
-                          onTap: () => controller.insertButton(),
-                        ),
-                      if (visible.contains('connector'))
-                        _toolButton(
-                          ToolId.select,
-                          LucideIcons.arrowRight,
-                          'Insert Connector Arrow',
-                          onTap: () => controller.insertConnector(),
-                        ),
-                      if (visible.contains('image'))
-                        _toolButton(
-                          ToolId.select,
-                          LucideIcons.imagePlus,
-                          'Insert Image',
-                          onTap: onInsertImage,
-                        ),
-                      if (visible.contains('freeAsset'))
-                        _toolButton(
-                          ToolId.select,
-                          LucideIcons.boxes,
-                          'Insert Free Asset',
-                          onTap: onInsertFreeAsset,
-                        ),
-                    ],
-                  ],
-                ],
-              ),
+              child: Column(children: toolButtons),
             ),
           ),
-          if (showConstrain || showStylusPen)
+          if (modifiers.isNotEmpty)
             Container(
               padding: EdgeInsets.fromLTRB(8, 8, 8, 8),
               decoration: BoxDecoration(
@@ -1847,45 +2526,10 @@ class _ToolRail extends StatelessWidget {
               ),
               child: Column(
                 children: [
-                  if (showConstrain)
-                    _ModifierButton(
-                      icon: LucideIcons.lock,
-                      label: '1:1',
-                      active: controller.constrainMode,
-                      activeColor: ArsiranPalette.adapt(Color(0xFFFCD34D)),
-                      activeBackground: ArsiranPalette.adapt(Color(0x33F59E0B)),
-                      activeBorder: ArsiranPalette.adapt(Color(0x80F59E0B)),
-                      tooltip: 'Lock 1:1 Aspect & 45° Angles',
-                      onTap: () {
-                        final next = !controller.constrainMode;
-                        controller.setConstrainMode(next);
-                        controller.showToast(
-                          next ? '1:1 & 45° Constrain On' : 'Constrain Off',
-                        );
-                      },
-                    ),
-                  if (showConstrain && showStylusPen) SizedBox(height: 6),
-                  if (showStylusPen)
-                    _ModifierButton(
-                      icon: LucideIcons.tablet,
-                      label: 'Palm',
-                      active: controller.palmRejection,
-                      activeColor: ArsiranPalette.adapt(Color(0xFF6EE7B7)),
-                      activeBackground: ArsiranPalette.adapt(Color(0x3310B981)),
-                      activeBorder: ArsiranPalette.adapt(Color(0x806EE7B7)),
-                      tooltip: controller.palmRejection
-                          ? 'Palm Rejection (Beta) Active — Stylus Draws, Touch Pans/Zooms When Stylus Is Up'
-                          : 'Palm Rejection (Beta) Off — Finger + Stylus Draw',
-                      onTap: () {
-                        final next = !controller.palmRejection;
-                        controller.setPalmRejection(next);
-                        controller.showToast(
-                          next
-                              ? 'Palm Rejection (Beta) On'
-                              : 'Palm Rejection (Beta) Off',
-                        );
-                      },
-                    ),
+                  for (var i = 0; i < modifiers.length; i++) ...[
+                    if (i > 0) SizedBox(height: 6),
+                    modifiers[i],
+                  ],
                 ],
               ),
             ),
@@ -2023,6 +2667,7 @@ class _ToolListScrollerState extends State<_ToolListScroller> {
 
 class _ModifierButton extends StatelessWidget {
   const _ModifierButton({
+    super.key,
     required this.icon,
     required this.label,
     required this.active,
@@ -2031,6 +2676,7 @@ class _ModifierButton extends StatelessWidget {
     required this.activeBorder,
     required this.tooltip,
     required this.onTap,
+    this.showLabel = true,
   });
 
   final IconData icon;
@@ -2041,6 +2687,7 @@ class _ModifierButton extends StatelessWidget {
   final Color activeBorder;
   final String tooltip;
   final VoidCallback onTap;
+  final bool showLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -2062,17 +2709,23 @@ class _ModifierButton extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 14, color: active ? activeColor : _muted),
-              SizedBox(height: 2),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: label == 'Pen' ? 9.5 : 10,
-                  fontWeight: FontWeight.w600,
-                  color: active ? activeColor : _muted,
-                  height: 1,
-                ),
+              Icon(
+                icon,
+                size: showLabel ? 14 : 20,
+                color: active ? activeColor : _muted,
               ),
+              if (showLabel) ...[
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: label == 'Pen' ? 9.5 : 10,
+                    fontWeight: FontWeight.w600,
+                    color: active ? activeColor : _muted,
+                    height: 1,
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -2094,9 +2747,19 @@ class _FloatingPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final phone = isPhonePortrait(context);
+    final media = MediaQuery.sizeOf(context);
+    final phoneWidth = math.max(200.0, media.width - 16);
+    final maxTrayHeight = math.min(420.0, media.height * 0.46);
     return GlassSurface(
-      constraints: BoxConstraints(maxWidth: 1000),
-      padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      key: phone ? const ValueKey('floating-menu-phone') : null,
+      width: phone ? phoneWidth : null,
+      constraints: phone
+          ? BoxConstraints(maxHeight: maxTrayHeight)
+          : BoxConstraints(maxWidth: 1000),
+      padding: phone
+          ? EdgeInsets.symmetric(horizontal: 10, vertical: 10)
+          : EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       color: ArsiranPalette.adapt(Color(0xF2191C23)),
       borderRadius: BorderRadius.circular(16),
       border: Border.all(
@@ -2116,10 +2779,20 @@ class _FloatingPill extends StatelessWidget {
         ),
       ],
       blurSigma: 20,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(mainAxisSize: MainAxisSize.min, children: children),
-      ),
+      child: phone
+          ? SingleChildScrollView(
+              key: const ValueKey('floating-menu-phone-scroll'),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: children,
+              ),
+            )
+          : SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(mainAxisSize: MainAxisSize.min, children: children),
+            ),
     );
   }
 }

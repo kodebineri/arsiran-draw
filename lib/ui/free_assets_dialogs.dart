@@ -9,6 +9,7 @@ import '../core/free_assets.dart';
 import '../core/renderer.dart' show paintVectorObject;
 import '../core/svg_import.dart';
 import '../models/vector.dart';
+import 'phone_sheet.dart';
 import 'privacy_dialog.dart';
 
 Color get _accent => ArsiranPalette.adapt(Color(0xFF4F7DF3));
@@ -50,6 +51,19 @@ Future<FreeAssetSelection?> showFreeAssetDialog(
   FreeAssetTab initialTab = FreeAssetTab.icons,
   List<AssetAttribution> attributions = const [],
 }) {
+  if (isPhonePortrait(context)) {
+    return showPhoneSheet<FreeAssetSelection>(
+      context: context,
+      heightFactor: 0.92,
+      maxHeight: 780,
+      builder: (_) => _FreeAssetDialog(
+        service: service ?? FreeAssetService(),
+        initialTab: initialTab,
+        attributions: attributions,
+        sheet: true,
+      ),
+    );
+  }
   return showDialog<FreeAssetSelection>(
     context: context,
     builder: (_) => _FreeAssetDialog(
@@ -111,11 +125,15 @@ class _FreeAssetDialog extends StatefulWidget {
     required this.service,
     required this.initialTab,
     required this.attributions,
+    this.sheet = false,
   });
 
   final FreeAssetService service;
   final FreeAssetTab initialTab;
   final List<AssetAttribution> attributions;
+
+  /// Renders inside [PhoneSheetScaffold] instead of a centered [Dialog].
+  final bool sheet;
 
   @override
   State<_FreeAssetDialog> createState() => _FreeAssetDialogState();
@@ -144,8 +162,190 @@ class _FreeAssetDialogState extends State<_FreeAssetDialog> {
     Navigator.of(context).pop(selection);
   }
 
+  Widget _buildTabBar({required bool compact}) {
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 18),
+      child: Container(
+        padding: EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: ArsiranPalette.adapt(Color(0x66000000)),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: ArsiranPalette.adapt(Color(0x14FFFFFF))),
+        ),
+        child: Row(
+          children: [
+            for (final tab in FreeAssetTab.values)
+              Expanded(
+                child: _AssetTabButton(
+                  key: ValueKey('free-asset-tab-${tab.name}'),
+                  tab: tab,
+                  label: switch (tab) {
+                    FreeAssetTab.icons => compact ? 'Icons' : 'Free Icons',
+                    FreeAssetTab.vectors =>
+                      compact ? 'Vectors' : 'Vector Designs',
+                    FreeAssetTab.images =>
+                      compact ? 'Images' : 'Free Images',
+                  },
+                  icon: switch (tab) {
+                    FreeAssetTab.icons => LucideIcons.shapes,
+                    FreeAssetTab.vectors => LucideIcons.component,
+                    FreeAssetTab.images => LucideIcons.imageDown,
+                  },
+                  active: _tab == tab,
+                  onTap: () => _selectTab(tab),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPanels() {
+    return IndexedStack(
+      index: _tab.index,
+      children: [
+        for (final tab in FreeAssetTab.values)
+          if (_visited.contains(tab))
+            switch (tab) {
+              FreeAssetTab.icons => _IconsPanel(
+                  service: widget.service,
+                  onInsert: (selection) =>
+                      _finish(FreeAssetSelection.icon(selection)),
+                ),
+              FreeAssetTab.vectors => _VectorsPanel(
+                  service: widget.service,
+                  onInsert: (selection) =>
+                      _finish(FreeAssetSelection.vector(selection)),
+                ),
+              FreeAssetTab.images => _ImagesPanel(
+                  service: widget.service,
+                  onInsert: (selection) =>
+                      _finish(FreeAssetSelection.image(selection)),
+                ),
+            }
+          else
+            SizedBox.shrink(),
+      ],
+    );
+  }
+
+  Widget _buildDisclosure({required bool compact}) {
+    const text =
+        'Results and previews are fetched over the internet from Iconify, Openverse and Picsum. Licensed vectors and images that need credit get a framed credit caption.';
+    final privacyButton = InkWell(
+      key: const ValueKey('free-asset-privacy-button'),
+      onTap: () => showPrivacyPolicyDialog(
+        context,
+        attributions: widget.attributions,
+      ),
+      borderRadius: BorderRadius.circular(7),
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        child: Text(
+          'Privacy & Network',
+          style: TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w600,
+            color: _accentSoft,
+            fontFamily: 'Plus Jakarta Sans',
+          ),
+        ),
+      ),
+    );
+    if (compact) {
+      return Container(
+        key: const ValueKey('free-asset-network-disclosure'),
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+        decoration: BoxDecoration(
+          color: ArsiranPalette.adapt(Color(0x40000000)),
+          border: Border(
+            top: BorderSide(color: ArsiranPalette.adapt(Color(0x1AFFFFFF))),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(LucideIcons.globe, size: 14, color: _muted),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    text,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      height: 1.35,
+                      color: _muted,
+                      fontFamily: 'Plus Jakarta Sans',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            Align(alignment: Alignment.centerRight, child: privacyButton),
+          ],
+        ),
+      );
+    }
+    return Container(
+      key: const ValueKey('free-asset-network-disclosure'),
+      padding: EdgeInsets.fromLTRB(18, 8, 12, 8),
+      decoration: BoxDecoration(
+        color: ArsiranPalette.adapt(Color(0x40000000)),
+        border: Border(
+          top: BorderSide(color: ArsiranPalette.adapt(Color(0x1AFFFFFF))),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            LucideIcons.globe,
+            size: 14,
+            color: _muted,
+          ),
+          SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                height: 1.35,
+                color: _muted,
+                fontFamily: 'Plus Jakarta Sans',
+              ),
+            ),
+          ),
+          SizedBox(width: 8),
+          privacyButton,
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (widget.sheet) {
+      return PhoneSheetScaffold(
+        key: const ValueKey('free-asset-sheet'),
+        title: 'Insert Free Asset',
+        titleKey: const ValueKey('free-asset-title'),
+        closeKey: const ValueKey('free-asset-close'),
+        onClose: () => Navigator.of(context).pop(),
+        body: Column(
+          children: [
+            SizedBox(height: 10),
+            _buildTabBar(compact: true),
+            SizedBox(height: 10),
+            Expanded(child: _buildPanels()),
+            _buildDisclosure(compact: true),
+          ],
+        ),
+      );
+    }
     final view = MediaQuery.sizeOf(context);
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -215,124 +415,10 @@ class _FreeAssetDialogState extends State<_FreeAssetDialog> {
                   ],
                 ),
               ),
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: 18),
-                child: Container(
-                  padding: EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: ArsiranPalette.adapt(Color(0x66000000)),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: ArsiranPalette.adapt(Color(0x14FFFFFF))),
-                  ),
-                  child: Row(
-                    children: [
-                      for (final tab in FreeAssetTab.values)
-                        Expanded(
-                          child: _AssetTabButton(
-                            key: ValueKey('free-asset-tab-${tab.name}'),
-                            tab: tab,
-                            label: switch (tab) {
-                              FreeAssetTab.icons => 'Free Icons',
-                              FreeAssetTab.vectors => 'Vector Designs',
-                              FreeAssetTab.images => 'Free Images',
-                            },
-                            icon: switch (tab) {
-                              FreeAssetTab.icons => LucideIcons.shapes,
-                              FreeAssetTab.vectors => LucideIcons.component,
-                              FreeAssetTab.images => LucideIcons.imageDown,
-                            },
-                            active: _tab == tab,
-                            onTap: () => _selectTab(tab),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
+              _buildTabBar(compact: false),
               SizedBox(height: 10),
-              Expanded(
-                child: IndexedStack(
-                  index: _tab.index,
-                  children: [
-                    for (final tab in FreeAssetTab.values)
-                      if (_visited.contains(tab))
-                        switch (tab) {
-                          FreeAssetTab.icons => _IconsPanel(
-                              service: widget.service,
-                              onInsert: (selection) =>
-                                  _finish(FreeAssetSelection.icon(selection)),
-                            ),
-                          FreeAssetTab.vectors => _VectorsPanel(
-                              service: widget.service,
-                              onInsert: (selection) =>
-                                  _finish(FreeAssetSelection.vector(selection)),
-                            ),
-                          FreeAssetTab.images => _ImagesPanel(
-                              service: widget.service,
-                              onInsert: (selection) =>
-                                  _finish(FreeAssetSelection.image(selection)),
-                            ),
-                        }
-                      else
-                        SizedBox.shrink(),
-                  ],
-                ),
-              ),
-              Container(
-                key: ValueKey('free-asset-network-disclosure'),
-                padding: EdgeInsets.fromLTRB(18, 8, 12, 8),
-                decoration: BoxDecoration(
-                  color: ArsiranPalette.adapt(Color(0x40000000)),
-                  border: Border(top: BorderSide(color: ArsiranPalette.adapt(Color(0x1AFFFFFF)))),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      LucideIcons.globe,
-                      size: 14,
-                      color: _muted,
-                    ),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Results and previews are fetched over the internet from Iconify, Openverse and Picsum. Licensed vectors and images that need credit get a framed credit caption.',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          height: 1.35,
-                          color: _muted,
-                          fontFamily: 'Plus Jakarta Sans',
-                        ),
-                      ),
-                    ),
-                    SizedBox(width: 8),
-                    InkWell(
-                      key: ValueKey('free-asset-privacy-button'),
-                      onTap: () => showPrivacyPolicyDialog(
-                        context,
-                        attributions: widget.attributions,
-                      ),
-                      borderRadius: BorderRadius.circular(7),
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 5,
-                        ),
-                        child: Text(
-                          'Privacy & Network',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w600,
-                            color: _accentSoft,
-                            fontFamily: 'Plus Jakarta Sans',
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              Expanded(child: _buildPanels()),
+              _buildDisclosure(compact: false),
             ],
           ),
         ),

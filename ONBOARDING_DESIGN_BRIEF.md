@@ -10,11 +10,11 @@
 
 ## 1. Product in one sentence
 
-> **Arsiran Draw is a tablet-first, offline vector drawing studio for stylus creatives — sketch naturally, edit every curve precisely, and export print- or client-ready files from one app.**
+> **Arsiran Draw is a phone-and-tablet, offline vector drawing studio for stylus and touch creatives — sketch naturally, edit every curve precisely, and export print- or client-ready files from one app.**
 
 ### Short pitch options
 
-- **For the onboarding hero:** “Draw, refine, and export real vector artwork on your tablet.”
+- **For the onboarding hero:** “Draw, refine, and export real vector artwork on your phone or tablet.”
 - **For the store / marketing:** “A complete stylus-first vector studio with Pro tools for production work — one-time purchase, no subscription, no sign-up.”
 - **For a designer-facing tagline:** “Professional vector drawing that feels as natural as pen on paper.”
 
@@ -27,7 +27,7 @@ Use this order when designing onboarding or deciding what to emphasize first.
 | Rank | Strength | Why it matters | Where to show it |
 |---|---|---|---|
 | 1 | **Real vector editing, not a pixel sketchpad** | Every stroke, shape, text object, and traced detail stays editable. Pens, shapes, nodes, Bezier handles, booleans, masks, layers, multi-page. | Intro + Feature 2 of 3 |
-| 2 | **Built for stylus and tablet workflows** | Pressure/speed-aware brush strokes, stylus-only drawing mode, pinch zoom/pan, smart snapping, guides, rulers, and touch-friendly controls. | Feature 1 of 3 |
+| 2 | **Built for stylus and touch on phone and tablet** | Pressure/speed-aware brush strokes, stylus-only drawing mode, pinch zoom/pan, smart snapping, guides, rulers, and touch-friendly controls. | Feature 1 of 3 |
 | 3 | **Complete finish-to-file workflow** | Import images, SVG, EPS, PDF, AI, and PSD; trace images; export SVG, PDF, PNG, JPG, HTML, and editable JSON with DPI control. | Feature 3 of 3 |
 | 4 | **Offline, local, and private by default** | Projects and settings stay on-device. No sign-up required; no forced cloud. Network is used only for user-chosen features like Google Fonts or Free Assets. | Intro / trust line |
 | 5 | **Arsiran Pro turns it into a production toolkit** | Removes free-tier limits and adds Pro brushes, patterns, templates, packs, palettes, and print/production export tools. | Pro slide + upgrade prompts |
@@ -38,7 +38,7 @@ Use this order when designing onboarding or deciding what to emphasize first.
 - **Truly offline local ownership:** no account wall, no subscription, projects stored locally.
 - **One-time Pro unlock:** permanent entitlement, not a monthly plan.
 - **Production-minded export:** print-ready PDF with bleed/crop marks, batch export, SVG cleanup/minify, saved presets, high-DPI output.
-- **Built for tablets first:** large touch targets, floating context bar, responsive side panels, and pointer/stylus handling.
+- **Built for phones and tablets:** large touch targets, floating context bar, phone bottom toolbar, bottom-sheet panels and dialogs, responsive side panels on tablets, and pointer/stylus handling.
 
 ---
 
@@ -46,7 +46,7 @@ Use this order when designing onboarding or deciding what to emphasize first.
 
 Design onboarding for these three user types in this order:
 
-1. **Tablet artists and illustrators** — want natural pen/pencil/brush feel, pressure-sensitive strokes, and clean exported artwork.
+1. **Phone and tablet artists and illustrators** — want natural pen/pencil/brush feel, pressure-sensitive strokes, and clean exported artwork.
 2. **Sticker, POD, social-media, and print designers** — want templates, bleed/crop marks, high-DPI export, batch output, and reusable presets.
 3. **Logo / brand / freelance designers** — want editable vector curves, boolean operations, image tracing, font control, `.arsiran.json` project files, and client-ready SVG/PDF.
 
@@ -77,10 +77,10 @@ The implemented onboarding is a swipeable `PageView` with 5 slides. It is shown 
 
 | # | ID | Eyebrow | Title | Description | Highlights |
 |---|---|---|---|---|---|
-| 1 | `intro` | WELCOME | **What is Arsiran Draw?** | A tablet vector studio for stylus drawing, precise editing, and clean exports—all offline. | Draw, trace, and edit real vector artwork · Stylus, shapes, text, layers & multi-page projects · Projects saved locally on your device |
+| 1 | `intro` | WELCOME | **What is Arsiran Draw?** | A phone & tablet vector studio for stylus drawing, precise editing, and clean exports—all offline. | Draw, trace, and edit real vector artwork · Stylus, shapes, text, layers & multi-page projects · Projects saved locally on your device |
 | 2 | `feature-1` | FEATURE 1 OF 3 | **Draw naturally, edit precisely** | Natural stylus strokes plus clean shapes, text, and smart snapping. | Pen, pencil & brush strokes · Shapes, text & connectors · Snapping, guides & rulers |
 | 3 | `feature-2` | FEATURE 2 OF 3 | **Every curve stays editable** | Refine nodes, combine shapes, and organize layers across pages. | Nodes, Bezier handles & perspective · Booleans, masks, groups & layers · Multi-page projects & custom palettes |
-| 4 | `feature-3` | FEATURE 3 OF 3 | **From import to finished export** | Trace images, open design files, and export crisp vector artwork. | Image trace & SVG/PDF/AI/PSD import · Export SVG, PDF, PNG, JPG, HTML & JSON · Choose DPI and share from your tablet |
+| 4 | `feature-3` | FEATURE 3 OF 3 | **From import to finished export** | Trace images, open design files, and export crisp vector artwork. | Image trace & SVG/PDF/AI/PSD import · Export SVG, PDF, PNG, JPG, HTML & JSON · Choose DPI and share from your phone or tablet |
 | 5 | `pro` | ARSIRAN DRAW PRO | **Go further with Arsiran Pro** | Optional one-time upgrade. No subscription or sign-up. | Unlimited pages, palettes & custom fonts · Canvases up to 65536 px & exports up to 2400 DPI · Pro brushes, templates & print-ready tools |
 
 ### Mascot speech lines
@@ -127,25 +127,24 @@ The implemented onboarding is a swipeable `PageView` with 5 slides. It is shown 
 └───────────────────────────────┴──────────────────────────────────┘
 ```
 
-**Narrow (phone / portrait, < 900 px)**
+**Narrow (phone / portrait, < 600 px)**
 
 ```text
 ┌─────────────────────────────┐
-│ [logo] Arsiran Draw   Skip  │
-│  “Hi! I'm your sidekick.”   │
-│        (fox mascot)         │
+│ [logo]              [🎨] Skip│
+│   (fox)  “Hi! I'm your       │
+│           sidekick.”         │
 │  ┌───────────────────────┐  │
-│  │ [icon] WELCOME        │  │
+│  │ WELCOME               │  │
 │  │ Title                 │  │
 │  │ One-line description  │  │
 │  │ [preview strip]       │  │
-│  │ ✓ highlight           │  │
-│  │ ✓ highlight           │  │
-│  │ ✓ highlight           │  │
 │  └───────────────────────┘  │
-│   ‹ Back   ● ○ ○ ○ ○  [Next]│
+│      ● ○ ○ ○ ○  [  Next  ]  │
 └─────────────────────────────┘
 ```
+
+The phone layout uses a compact horizontal mascot row (bubble beside the mascot with a left-facing tail pointing at it), a plain uppercase eyebrow without the icon badge, tighter title/description/preview spacing, hides the slide bullet list (and the Pro preview’s extra feature strip), wraps export format buttons 3 per row, and uses centered dots with a wide Next / Start Free button. Onboarding copy positions the app as “A phone & tablet vector studio…” and says to choose DPI/share from your phone or tablet.
 
 ---
 
@@ -363,7 +362,9 @@ User-selectable custom accent color replaces the accent and alpha overlays at ru
 
 - Wide split layout: `width >= 900` (mascot left, content right).
 - Compact top bar: `width < 600`.
-- Narrow phone stack: `width < 900` (mascot above content).
+- Narrow stack (600–899 px): mascot above content.
+- Phone layout (`width < 600`): compact horizontal mascot+bubble row, plain eyebrow label, slide bullet list hidden, export format tabs wrapped 3 per row, compact dots + wide Next/Start Free button.
+- Tablet/desktop keeps the slide bullet list and single-row export format tabs.
 - Test frame targets:
   - Phone portrait: **360 × 800**
   - Tablet portrait / small tablet: **768 × 1024**
@@ -395,7 +396,7 @@ User-selectable custom accent color replaces the accent and alpha overlays at ru
 6. **Mascot behavior rule:** mascot appears on every slide and reacts with a short per-slide speech bubble; keep it compact on small devices and content-heavy slides.
 7. **Smart skip rule:** opening a document, template, saved project, or external file marks onboarding seen; existing users with saved projects skip onboarding after migration.
 8. **Accessibility check:** test at `360×800` and with larger text scale (1.3–2.0); keep content scrollable and preview strips scale-down safe.
-9. **Replay path (future):** add “Show onboarding again” in Settings or About for users and QA.
+9. **Replay path (shipped):** “Show Onboarding Again” in Settings replays the flow without touching the active document.
 
 ### 8.9 Accessibility & content rules
 
@@ -481,7 +482,7 @@ Before handoff, provide:
 **Slide 1**
 - Eyebrow: WELCOME
 - Title: What is Arsiran Draw?
-- Body: A tablet vector studio for stylus drawing, precise editing, and clean exports—all offline.
+- Body: A phone & tablet vector studio for stylus drawing, precise editing, and clean exports—all offline.
 - Mascot bubble: “Hi! I'm your drawing sidekick.”
 - Bullets:
   - Draw, trace, and edit real vector artwork
@@ -516,7 +517,7 @@ Before handoff, provide:
 - Bullets:
   - Image trace & SVG/PDF/AI/PSD import
   - Export SVG, PDF, PNG, JPG, HTML & JSON
-  - Choose DPI and share from your tablet
+  - Choose DPI and share from your phone or tablet
 
 **Slide 5**
 - Eyebrow: ARSIRAN DRAW PRO

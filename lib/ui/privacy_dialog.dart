@@ -1,6 +1,7 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'app_palette.dart';
+import 'phone_sheet.dart';
 
 import '../models/vector.dart';
 
@@ -8,21 +9,26 @@ Future<void> showPrivacyPolicyDialog(
   BuildContext context, {
   List<AssetAttribution> attributions = const [],
 }) {
-  return showDialog<void>(
+  return showPhoneAwareDialog<void>(
     context: context,
-    builder: (_) => _PrivacyPolicyDialog(attributions: attributions),
+    builder: (_, sheet) =>
+        _PrivacyPolicyDialog(attributions: attributions, sheet: sheet),
   );
 }
 
 class _PrivacyPolicyDialog extends StatelessWidget {
-  const _PrivacyPolicyDialog({required this.attributions});
+  const _PrivacyPolicyDialog({
+    required this.attributions,
+    this.sheet = false,
+  });
 
   final List<AssetAttribution> attributions;
+  final bool sheet;
 
   @override
   Widget build(BuildContext context) {
     final maxHeight = MediaQuery.sizeOf(context).height * 0.62;
-    return AlertDialog(
+    final dialog = AlertDialog(
       key: ValueKey('privacy-dialog'),
       backgroundColor: ArsiranPalette.dialogSurface,
       surfaceTintColor: Colors.transparent,
@@ -209,6 +215,7 @@ class _PrivacyPolicyDialog extends StatelessWidget {
         ),
       ],
     );
+    return presentPhoneDialog(sheet: sheet, dialog: dialog);
   }
 
   Widget _section({

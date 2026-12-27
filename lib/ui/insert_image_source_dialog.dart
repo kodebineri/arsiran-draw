@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_palette.dart';
+import 'phone_sheet.dart';
 
 enum InsertImageSource { local, googleDrive }
 
@@ -11,6 +12,18 @@ Future<InsertImageSource?> showInsertImageSourceDialog(
   BuildContext context, {
   bool googleDriveAvailable = true,
 }) {
+  if (isPhonePortrait(context)) {
+    return showPhoneSheet<InsertImageSource>(
+      context: context,
+      fitContent: true,
+      heightFactor: 0.8,
+      maxHeight: 560,
+      builder: (_) => _InsertImageSourceDialog(
+        googleDriveAvailable: googleDriveAvailable,
+        sheet: true,
+      ),
+    );
+  }
   return showDialog<InsertImageSource>(
     context: context,
     builder: (_) => _InsertImageSourceDialog(
@@ -20,9 +33,44 @@ Future<InsertImageSource?> showInsertImageSourceDialog(
 }
 
 class _InsertImageSourceDialog extends StatelessWidget {
-  const _InsertImageSourceDialog({required this.googleDriveAvailable});
+  const _InsertImageSourceDialog({
+    required this.googleDriveAvailable,
+    this.sheet = false,
+  });
 
   final bool googleDriveAvailable;
+
+  /// Renders inside [PhoneSheetScaffold] instead of a centered [Dialog].
+  final bool sheet;
+
+  Widget _cards(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _sourceCard(
+          key: const ValueKey('insert-image-source-local'),
+          icon: LucideIcons.imagePlus,
+          title: 'Local device',
+          detail:
+              'Choose images, SVG, PDF, AI, EPS, or PSD files from this device',
+          onTap: () =>
+              Navigator.of(context).pop(InsertImageSource.local),
+        ),
+        if (googleDriveAvailable) ...[
+          const SizedBox(height: 10),
+          _sourceCard(
+            key: const ValueKey('insert-image-source-google-drive'),
+            icon: LucideIcons.cloudDownload,
+            title: 'Google Drive',
+            detail: 'Browse and insert files from your Google Drive',
+            onTap: () => Navigator.of(context).pop(
+              InsertImageSource.googleDrive,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -30,6 +78,34 @@ class _InsertImageSourceDialog extends StatelessWidget {
     final muted = ArsiranPalette.mutedText;
     final border = ArsiranPalette.border;
     final accentSoft = ArsiranPalette.accentSoft;
+    if (sheet) {
+      return PhoneSheetScaffold(
+        key: const ValueKey('insert-image-source-sheet'),
+        title: 'Insert Image',
+        closeKey: const ValueKey('insert-image-source-close'),
+        onClose: () => Navigator.of(context).pop(),
+        fitContent: true,
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Choose where to insert artwork from.',
+                style: TextStyle(
+                  color: muted,
+                  fontSize: 11.5,
+                  height: 1.35,
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+              const SizedBox(height: 12),
+              _cards(context),
+            ],
+          ),
+        ),
+      );
+    }
     return Dialog(
       key: const ValueKey('insert-image-source-dialog'),
       backgroundColor: ArsiranPalette.dialogSurface,
@@ -100,32 +176,7 @@ class _InsertImageSourceDialog extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _sourceCard(
-                    key: const ValueKey('insert-image-source-local'),
-                    icon: LucideIcons.imagePlus,
-                    title: 'Local device',
-                    detail:
-                        'Choose images, SVG, PDF, AI, EPS, or PSD files from this device',
-                    onTap: () =>
-                        Navigator.of(context).pop(InsertImageSource.local),
-                  ),
-                  if (googleDriveAvailable) ...[
-                    const SizedBox(height: 10),
-                    _sourceCard(
-                      key: const ValueKey('insert-image-source-google-drive'),
-                      icon: LucideIcons.cloudDownload,
-                      title: 'Google Drive',
-                      detail: 'Browse and insert files from your Google Drive',
-                      onTap: () => Navigator.of(context).pop(
-                        InsertImageSource.googleDrive,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+              child: _cards(context),
             ),
           ],
         ),

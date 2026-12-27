@@ -1,6 +1,6 @@
 # Release Checklist - Arsiran Draw
 
-**Last reviewed:** 26 December 2026  
+**Last reviewed:** 27 December 2026  
 **Target:** Google Play release (Android), with iOS noted where relevant  
 **App ID:** `com.kodebineri.arsiran.draw`  
 **Current version:** `1.0.0+1` (`pubspec.yaml`)
@@ -12,10 +12,11 @@ This is the practical checklist for taking the current workspace to a Play Store
 ## Current status snapshot
 
 - `flutter analyze` is clean in both Pro-overlay and standalone Free modes.
-- Pro-overlay test suite currently passes: **203 tests** (standalone Free build: **172 passed + 5 skipped**).
+- Pro-overlay test suite currently passes: **216 tests** (standalone Free build: **182 passed + 5 skipped**).
+- Phone portrait and tablet layouts are implemented: portrait phones use a phone-first editor (⋮ overflow for Export/Settings/view/modifiers, bottom horizontal tool bar with direct icon-only Style/Layers/Palette buttons, bottom-sheet panels/dialogs, bottom Fill tray, wrapped context menu, ruler-aware full-width page bar) plus compact Welcome, Onboarding, and Settings layouts; tablets/desktop keep the side rail and docked inspector. Real phone/tablet device checks remain part of the beta.
 - `flutter build apk --debug` and `flutter build apk --release` have both been verified on Android Gradle. The release APK was signed with the local upload certificate (`android/key.properties`); rerun after final code changes.
 - Release signing loads `android/key.properties` when present (gitignored) and falls back to debug signing only for local release testing; complete the keystore backup, Play App Signing enrollment, and release/Play SHA-1 Android OAuth client before publishing.
-- Production RevenueCat / Play Console configuration, Google Drive OAuth production configuration/verification, store graphics/screenshots/video, and real-device purchase/Drive/print verification are still pending.
+- Production RevenueCat / Play Console configuration, Google Drive OAuth production configuration/verification, phone/tablet screenshots + preview video (512 icon + 1024×500 feature graphic supplied), and real-device purchase/Drive/print verification are still pending.
 - `.env` (gitignored) holds configurable RevenueCat and Google Drive client IDs/keys; `.env.example` is committed and `tool/setup_env.ps1`/`.sh` copies it on clean checkouts. No `--dart-define` is required (optional fallback remains).
 - Firebase/Firestore access-code verification uses `android/app/google-services.json`; Firestore `user_access` docs need `code` (string) and `is_active` (boolean), plus rules for the one-document query. Reviewer unlock instructions and privacy disclosure are in `../arsiran-draw-pro/docs/access_code_setup.md` and the Privacy & Network dialog.
 - iOS cannot be built on Windows; treat iOS as a separate release track.
@@ -32,7 +33,8 @@ This is the practical checklist for taking the current workspace to a Play Store
 - [ ] Google Drive OAuth consent screen configured for `drive.readonly` + `drive.file`, Android OAuth client(s) cover debug/release/Play SHA-1, **Web** client ID in `GOOGLE_DRIVE_SERVER_CLIENT_ID`, test users added while in Testing mode, and Google OAuth restricted-scope verification completed before public release.
 - [ ] Signed release AAB uploaded to **Internal testing** and smoke-tested from the Play testing link.
 - [ ] Play license-tester purchase, cancel, pending, restore, reinstall, and offline entitlement verified.
-- [ ] Final store assets produced: 512 icon, 1024×500 feature graphic, phone + tablet screenshots, optional preview video, alt text.
+- [x] 512×512 Play Store icon supplied at `store_assets/play/icon_512x512.png` (32-bit RGBA PNG, 416,770 bytes) and 1024×500 feature graphic supplied at `store_assets/play/feature_graphic_1024x500.jpg` (JPEG, 24-bit RGB, 569,829 bytes).
+- [ ] Final remaining store assets produced: phone + tablet screenshots, optional preview video, alt text.
 - [ ] Public legal URLs live on the public GitHub repository (`kodebineri/arsiran-draw`, `main`): `PRIVACY.md`, `PRO_TERMS_OF_SERVICE.md`, `PRO_ASSET_LICENSE.md`.
 - [ ] Play Console declarations completed: Data Safety (including optional Google Drive/Google Sign-In data), content rating, target audience, ads/IAP/access questions.
 
@@ -82,7 +84,7 @@ flutter build apk --release
 
 Expected:
 - `flutter analyze` — no issues.
-- `flutter test` — all tests pass (currently 201 with the overlay).
+- `flutter test` — all tests pass (currently 216 with the overlay).
 - `flutter build apk --debug` — Android Gradle succeeds.
 - `flutter build apk --release` — Android Gradle succeeds and signs with `android/key.properties` (release certificate, not debug).
 
@@ -258,6 +260,8 @@ Install from the Play internal-testing link on a real Android device/tablet (plu
 - [ ] Returning launch does not show onboarding again.
 - [ ] Dark, Light, Liquid Glass Dark, Liquid Glass Light all render correctly.
 - [ ] Pro sheet looks correct in light/dark/liquid themes and fits narrow phones.
+- [ ] Portrait phone checks: welcome flow (Start New/Continue → Saved Projects → templates) fits without clipping; header keeps back/doc-name/undo/redo/⋮ and Export is in ⋮; bottom tool bar scrolls with icon-only Style/Layers/Palette buttons opening bottom sheets without duplicate tabs; Document Settings, Export, Free Assets, Insert Image source chooser, Color Picker, Drive picker, Pages/New Page, and other dialogs open as bottom sheets; Fill tray and wrapped floating context menu fit without overflow; page bar clears the 22px rulers with rulers on; onboarding mascot row/bubble left tail and wrapped export tabs fit without cramped clipping; Settings option grids reflow at 320–430dp.
+- [ ] Tablet/desktop checks: side rail and docked 320px inspector unchanged, page pill clears the top ruler when rulers are on, dialogs remain centered dialogs.
 
 ### Free tier checks
 - [ ] 3 pages per project limit; opening an existing 5-page project keeps all pages accessible.
@@ -290,7 +294,7 @@ Install from the Play internal-testing link on a real Android device/tablet (plu
 - [ ] Import SVG/PDF/AI/EPS/PSD/images and drag/drop/open-with flows work.
 - [ ] Export SVG/PDF/PNG/JPG/HTML/JSON and share sheet works.
 - [ ] Privacy & Network dialog and legal links open (Drive, Print, unlink disclosures match `PRIVACY.md`).
-- [ ] Large-screen/tablet layout, back gesture, and Android 7.0+ minimum behavior verified.
+- [ ] Phone and tablet layouts, both orientations, back gesture, and Android 7.0+ minimum behavior verified.
 
 ---
 
@@ -300,12 +304,12 @@ Use the full copy/spec kit in `../arsiran-draw-pro/docs/play_store_listing_googl
 
 - [ ] Title: `Arsiran Draw: Vector Studio` (27/30 chars).
 - [ ] Short description: `Draw with a stylus. Edit every curve. Export clean SVG, PDF & PNG.` (66/80 chars).
-- [ ] Full description: use the copy in the listing doc (character count in the doc) and check it still matches shipped caps, Print, and Google Drive free/Pro features.
+- [ ] Full description: use the copy in the listing doc (character count in the doc) and check it still matches shipped caps, Print, Google Drive free/Pro features, and phone + tablet positioning.
 - [ ] Release notes: first-release copy in the listing doc.
-- [ ] 512×512 app icon (32-bit PNG with alpha, ≤1024 KB), exported from `assets/branding/app_icon.png`.
-- [ ] 1024×500 feature graphic (no alpha).
-- [ ] Phone screenshots (2–8) and 10-inch/7-inch tablet screenshots (at least 4 recommended); no fake UI.
-- [ ] Optional 30-second preview video and alt text.
+- [x] 512×512 app icon (32-bit PNG with alpha, ≤1024 KB) supplied at `store_assets/play/icon_512x512.png` (416,770 bytes).
+- [x] 1024×500 feature graphic (no alpha) supplied at `store_assets/play/feature_graphic_1024x500.jpg` (569,829 bytes).
+- [ ] Phone screenshots (2–8, portrait UI using bottom toolbar/bottom sheets/compact welcome/onboarding) and 10-inch/7-inch tablet screenshots (at least 4 recommended, docked side panel layout); no fake UI.
+- [ ] Optional 30-second preview video, phone/tablet screenshot alt text, and final on-screen copy check.
 - [ ] App access reviewer note (Play Console **Sign in details**):
   Name: `Reviewer access (Pro + Drive)`. Username/password: dedicated review Google account (no 2FA, added as OAuth test user). Instructions:
   `No Arsiran Draw account is required. Start New opens the full free editor; drawing, local import, export, print and settings/themes work without sign-in or purchase. Optional Google Drive actions can be tested with the provided Google test account, or skipped by choosing Local device. To test Arsiran Pro without purchase, open Settings > About Arsiran Draw, tap Version 1.0.0 four times, and enter access code [ACTIVE CODE].`
@@ -330,7 +334,7 @@ Use the full copy/spec kit in `../arsiran-draw-pro/docs/play_store_listing_googl
 ## 10. Rollout
 
 1. **Internal testing:** team + license testers, signed AAB; verify install, purchase, restore, exports.
-2. **Closed testing / beta:** 20–30 Android tablet artists; collect artwork, exported files, feedback, crash/performance notes. Fix pre-launch report issues.
+2. **Closed testing / beta:** 20–30 Android phone/tablet artists (include stylus-tablet and non-stylus phone users); collect artwork, exported files, feedback, crash/performance notes, and phone portrait/tablet layout reports. Fix pre-launch report issues.
 3. **Open testing:** optional wider beta; watch ratings, reviews, refunds, conversion.
 4. **Production:** staged rollout 10% → 20% → 50% → 100%; monitor Android vitals, purchase/restore errors, refunds.
 5. **Post-launch:** publish additional Pro template packs, keep legal URLs and in-app constants in sync, collect “Made with Arsiran Draw” gallery with permission.
@@ -365,6 +369,7 @@ flutter build apk --release
 - **Existing content is never deleted or locked** when Pro is inactive; limits only block new content creation beyond free caps.
 - **Pro markers:** crown icons, never padlocks; header shows a crown **PRO** badge only while active.
 - **Onboarding final CTA:** **Start Free** in standard accent color (not a gold Pro buy button).
+- **Phone & tablet layouts:** portrait phones use the phone-first editor layout (⋮ menu for Export/Settings/view controls/modifiers, bottom horizontal tool bar with icon-only Style/Layers/Palette buttons, bottom-sheet panels/dialogs, ruler-aware full-width page bar, bottom Fill tray, wrapped context menu) plus compact Welcome/Onboarding/Settings layouts; tablets/desktop keep the vertical tool rail and docked 320px side inspector. Onboarding copy says phone & tablet and uses a compact mascot row with left-facing bubble tail on phones.
 - **Legal consistency:** `PRIVACY.md`, `lib/ui/privacy_dialog.dart`, `PRO_TERMS_OF_SERVICE.md`/`pro_terms.dart`, and `PRO_ASSET_LICENSE.md`/`pro_license.dart` must stay in sync.
 
 ---

@@ -819,6 +819,96 @@ void main() {
     expect(inserted!.id, 'picsum-7');
     await tester.pump(const Duration(seconds: 2));
   });
+
+  testWidgets('free asset dialog uses a bottom sheet on portrait phones',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final service = _FakeAssetService(
+      icons: const [
+        FreeIconResult(id: 'lucide:house', prefix: 'lucide', name: 'house'),
+      ],
+      vectors: const [
+        FreeVectorResult(
+          id: 'vec-1',
+          title: 'Mountain Scene',
+          creator: 'Ann',
+          license: 'CC BY 4.0',
+          licenseUrl: '',
+          sourceUrl: '',
+          svgUrl: 'https://example.com/mountain.svg',
+        ),
+      ],
+      images: const [_openverseImage],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () =>
+                    showFreeAssetDialog(context, service: service),
+                child: const Text('Open Free Assets'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open Free Assets'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final sheet = find.byKey(const ValueKey('free-asset-sheet'));
+    expect(sheet, findsOneWidget);
+    expect(find.byKey(const ValueKey('free-asset-title')), findsOneWidget);
+    final sheetRect = tester.getRect(sheet);
+    expect(sheetRect.left, closeTo(0, 1));
+    expect(sheetRect.right, closeTo(360, 1));
+    expect(sheetRect.bottom, closeTo(800, 1));
+    expect(sheetRect.top, closeTo(64, 2));
+    expect(find.byKey(const ValueKey('free-asset-tab-icons')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('free-asset-tab-vectors')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('free-asset-tab-images')), findsOneWidget);
+    expect(find.text('Free Icons'), findsNothing);
+    expect(find.byKey(const ValueKey('free-icon-lucide:house')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('free-asset-network-disclosure')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('free-asset-privacy-button')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('free-asset-tab-vectors')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('free-vector-search')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('free-asset-tab-images')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('free-image-search')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const ValueKey('free-asset-close')));
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
+
+    // Fits a 320dp phone too.
+    tester.view.physicalSize = const Size(320, 700);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open Free Assets'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('free-asset-sheet')), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+  });
 }
 
 BoundingBox _combinedPathBounds(List<VectorObject> objects) {

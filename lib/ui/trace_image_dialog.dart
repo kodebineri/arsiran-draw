@@ -8,6 +8,7 @@ import 'package:image/image.dart' as img;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'app_palette.dart';
+import 'phone_sheet.dart';
 
 import '../core/image_trace.dart';
 import '../core/renderer.dart' show drawCheckerboard, paintVectorObject;
@@ -88,6 +89,15 @@ Future<TraceSettings?> showTraceImageDialog(
   required ImageObject image,
   TraceSettings initial = const TraceSettings(),
 }) {
+  if (isPhonePortrait(context)) {
+    return showPhoneSheet<TraceSettings>(
+      context: context,
+      heightFactor: 0.92,
+      maxHeight: 760,
+      builder: (_) =>
+          _TraceImageDialog(image: image, initial: initial, sheet: true),
+    );
+  }
   return showDialog<TraceSettings>(
     context: context,
     builder: (_) => _TraceImageDialog(image: image, initial: initial),
@@ -95,10 +105,17 @@ Future<TraceSettings?> showTraceImageDialog(
 }
 
 class _TraceImageDialog extends StatefulWidget {
-  const _TraceImageDialog({required this.image, required this.initial});
+  const _TraceImageDialog({
+    required this.image,
+    required this.initial,
+    this.sheet = false,
+  });
 
   final ImageObject image;
   final TraceSettings initial;
+
+  /// Renders inside [PhoneSheetScaffold] instead of a centered [Dialog].
+  final bool sheet;
 
   @override
   State<_TraceImageDialog> createState() => _TraceImageDialogState();
@@ -453,6 +470,110 @@ class _TraceImageDialogState extends State<_TraceImageDialog> {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.sizeOf(context);
+    final settingsBody = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildPreview(),
+        SizedBox(height: 14),
+        _slider(
+          key: const ValueKey('trace-colors'),
+          label: 'Colors',
+          valueLabel:
+              _colors == 1 ? 'Silhouette' : '$_colors layers',
+          value: _colors.toDouble(),
+          min: 1,
+          max: 8,
+          divisions: 7,
+          onChanged: (v) => _updateSettings(
+            () => _colors = v.round(),
+          ),
+        ),
+        _slider(
+          key: const ValueKey('trace-threshold'),
+          label: 'Threshold / Background Cutoff',
+          valueLabel: '${(_threshold * 100).round()}%',
+          value: _threshold,
+          min: 0,
+          max: 1,
+          onChanged: (v) => _updateSettings(
+            () => _threshold = v,
+          ),
+        ),
+        _slider(
+          key: const ValueKey('trace-detail'),
+          label: 'Detail & Smoothing',
+          valueLabel: '${(_detail * 100).round()}%',
+          value: _detail,
+          min: 0,
+          max: 1,
+          onChanged: (v) => _updateSettings(
+            () => _detail = v,
+          ),
+        ),
+        SizedBox(height: 4),
+        Text(
+          'Lower detail smooths edges into fewer curve points. Higher detail follows the original image more closely and keeps small features. The original image is replaced by the traced paths and can be restored with Undo.',
+          style: TextStyle(
+            fontSize: 10.5,
+            height: 1.4,
+            color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
+            fontFamily: 'Plus Jakarta Sans',
+          ),
+        ),
+      ],
+    );
+    final cancelButton = TextButton(
+      onPressed: () => Navigator.of(context).pop(),
+      child: Text(
+        'Cancel',
+        style: TextStyle(
+          color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+          fontFamily: 'Plus Jakarta Sans',
+        ),
+      ),
+    );
+    final confirmButton = FilledButton.icon(
+      key: const ValueKey('trace-confirm'),
+      onPressed: () => Navigator.of(context).pop(
+        TraceSettings(
+          colors: _colors,
+          threshold: _threshold,
+          detail: _detail,
+        ),
+      ),
+      icon: const Icon(LucideIcons.spline, size: 16),
+      label: const Text(
+        'Trace to Vector',
+        style: TextStyle(
+          fontWeight: FontWeight.w600,
+          fontFamily: 'Plus Jakarta Sans',
+        ),
+      ),
+    );
+    if (widget.sheet) {
+      return PhoneSheetScaffold(
+        key: const ValueKey('trace-image-sheet'),
+        title: 'Trace Image to Vector',
+        closeKey: const ValueKey('trace-close'),
+        onClose: () => Navigator.of(context).pop(),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+          child: settingsBody,
+        ),
+        footer: Row(
+          children: [
+            Expanded(
+              child: SizedBox(height: 44, child: cancelButton),
+            ),
+            SizedBox(width: 10),
+            Expanded(
+              flex: 2,
+              child: SizedBox(height: 44, child: confirmButton),
+            ),
+          ],
+        ),
+      );
+    }
     return Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: EdgeInsets.all(16),
@@ -519,94 +640,15 @@ class _TraceImageDialogState extends State<_TraceImageDialog> {
               ),
               SizedBox(height: 12),
               Flexible(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _buildPreview(),
-                      SizedBox(height: 14),
-                      _slider(
-                        key: const ValueKey('trace-colors'),
-                        label: 'Colors',
-                        valueLabel:
-                            _colors == 1 ? 'Silhouette' : '$_colors layers',
-                        value: _colors.toDouble(),
-                        min: 1,
-                        max: 8,
-                        divisions: 7,
-                        onChanged: (v) => _updateSettings(
-                          () => _colors = v.round(),
-                        ),
-                      ),
-                      _slider(
-                        key: const ValueKey('trace-threshold'),
-                        label: 'Threshold / Background Cutoff',
-                        valueLabel: '${(_threshold * 100).round()}%',
-                        value: _threshold,
-                        min: 0,
-                        max: 1,
-                        onChanged: (v) => _updateSettings(
-                          () => _threshold = v,
-                        ),
-                      ),
-                      _slider(
-                        key: const ValueKey('trace-detail'),
-                        label: 'Detail & Smoothing',
-                        valueLabel: '${(_detail * 100).round()}%',
-                        value: _detail,
-                        min: 0,
-                        max: 1,
-                        onChanged: (v) => _updateSettings(
-                          () => _detail = v,
-                        ),
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        'Lower detail smooths edges into fewer curve points. Higher detail follows the original image more closely and keeps small features. The original image is replaced by the traced paths and can be restored with Undo.',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          height: 1.4,
-                          color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
-                          fontFamily: 'Plus Jakarta Sans',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                child: SingleChildScrollView(child: settingsBody),
               ),
               SizedBox(height: 12),
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: Text(
-                      'Cancel',
-                      style: TextStyle(
-                        color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
-                        fontFamily: 'Plus Jakarta Sans',
-                      ),
-                    ),
-                  ),
+                  cancelButton,
                   SizedBox(width: 8),
-                  FilledButton.icon(
-                    key: const ValueKey('trace-confirm'),
-                    onPressed: () => Navigator.of(context).pop(
-                      TraceSettings(
-                        colors: _colors,
-                        threshold: _threshold,
-                        detail: _detail,
-                      ),
-                    ),
-                    icon: const Icon(LucideIcons.spline, size: 16),
-                    label: const Text(
-                      'Trace to Vector',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontFamily: 'Plus Jakarta Sans',
-                      ),
-                    ),
-                  ),
+                  confirmButton,
                 ],
               ),
             ],

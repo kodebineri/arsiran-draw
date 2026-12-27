@@ -30,15 +30,21 @@ import 'package:arsiran_draw/core/units.dart';
 import 'package:arsiran_draw/main.dart';
 import 'package:arsiran_draw/models/vector.dart';
 import 'package:arsiran_draw/state/studio_controller.dart';
+import 'package:arsiran_draw/ui/access_code_dialog.dart';
 import 'package:arsiran_draw/ui/app_palette.dart';
+import 'package:arsiran_draw/ui/artboard_limit_dialog.dart';
 import 'package:arsiran_draw/ui/brand_mark.dart';
 import 'package:arsiran_draw/ui/export_dialog.dart';
 import 'package:arsiran_draw/ui/google_drive_picker_dialog.dart';
 import 'package:arsiran_draw/ui/font_catalog_dialog.dart';
 import 'package:arsiran_draw/ui/glass_surface.dart';
 import 'package:arsiran_draw/ui/liquid_glass_background.dart';
+import 'package:arsiran_draw/ui/page_controls.dart';
+import 'package:arsiran_draw/ui/privacy_dialog.dart';
+import 'package:arsiran_draw/ui/rename_dialog.dart';
 import 'package:arsiran_draw/ui/visual_effects.dart';
 import 'package:arsiran_draw/ui/inspector_panel.dart' show showColorPickerDialog;
+import 'package:arsiran_draw/ui/insert_image_source_dialog.dart';
 import 'package:arsiran_draw/ui/slider_batch_scope.dart';
 import 'package:arsiran_draw/ui/studio_canvas.dart';
 import 'package:arsiran_draw/ui/studio_screen.dart';
@@ -795,6 +801,72 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.showWelcome, isFalse);
     expect(controller.doc.name, 'Poster One');
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('welcome screen uses a phone layout with compact cards and saved projects first',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final store = _MemoryProjectStore();
+    final seed = StudioController(store: store);
+    await seed.init();
+    await seed.createCustomProject(
+      name: 'Poster One',
+      width: 900,
+      height: 1200,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await seed.returnToWelcome();
+    seed.dispose();
+
+    final controller = StudioController(
+      store: store,
+      settingsStore: _MemorySettingsStore(),
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await tester.pumpWidget(ArsiranApp(controller: controller));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    expect(find.text('Welcome to Arsiran Draw'), findsOneWidget);
+    expect(find.byKey(const ValueKey('welcome-brand-logo')), findsOneWidget);
+
+    // Phone order: primary actions -> saved projects -> create section.
+    final startRect = tester.getRect(
+      find.byKey(const ValueKey('welcome-start-section')),
+    );
+    final savedRect = tester.getRect(
+      find.byKey(const ValueKey('welcome-saved-section')),
+    );
+    expect(savedRect.top, greaterThanOrEqualTo(startRect.bottom));
+    expect(savedRect.left, closeTo(startRect.left, 1));
+    expect(savedRect.height, lessThan(260));
+    expect(find.text('Poster One'), findsWidgets);
+    expect(find.text('Open'), findsOneWidget);
+
+    final createHeading = find.text('Choose a Starting Point');
+    expect(createHeading, findsOneWidget);
+    final createTop = tester.getRect(createHeading).top;
+    expect(createTop, greaterThan(savedRect.bottom - 1));
+
+    // Template cards use the compact horizontal phone layout.
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('template-bauhaus-poster')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    final templateSize = tester.getSize(
+      find.byKey(const ValueKey('template-bauhaus-poster')),
+    );
+    expect(templateSize.height, closeTo(126, 1));
+    expect(templateSize.width, closeTo(328, 1));
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 2));
   });
@@ -2741,6 +2813,1119 @@ void main() {
     await tester.pumpAndSettle();
     expect(createButton, findsOneWidget);
     expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('studio header fits a narrow phone with panels and view menus',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Phone Header Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // No RenderFlex overflow in the 56px header at 360dp.
+    expect(tester.takeException(), isNull);
+
+    // Portrait phone: tools sit in a horizontal bottom bar (not the side rail)
+    // so the canvas gets the full 360dp width.
+    expect(find.byKey(const ValueKey('tool-bottom-bar')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tool-rail')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('tool-bottom-bar-scroll')),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Select'), findsOneWidget);
+    expect(find.byTooltip('Pan'), findsOneWidget);
+    expect(tester.getSize(find.byType(StudioCanvas)).width, closeTo(360, 0.5));
+
+    // The header keeps the essential buttons (back) and moves Export into ⋮.
+    expect(find.byTooltip('Export artwork'), findsNothing);
+    expect(find.byTooltip('Saved Projects & New Project'), findsOneWidget);
+
+    // The three panels are invoked directly from the phone bottom bar, not via
+    // header toggles or a nested header popup menu.
+    expect(find.byKey(const ValueKey('panel-toggle-palette')), findsNothing);
+    expect(find.byKey(const ValueKey('panel-toggle-style')), findsNothing);
+    expect(find.byKey(const ValueKey('panel-toggle-layers')), findsNothing);
+    expect(find.byKey(const ValueKey('header-panels-menu')), findsNothing);
+    final bottomBarRect = tester.getRect(
+      find.byKey(const ValueKey('tool-bottom-bar')),
+    );
+    for (final tab in ['style', 'layers', 'palette']) {
+      final button = find.byKey(ValueKey('phone-panel-$tab'));
+      expect(button, findsOneWidget);
+      // Icon-only in the phone bottom bar (no tiny caption); tooltip remains.
+      expect(
+        find.descendant(of: button, matching: find.byType(Text)),
+        findsNothing,
+      );
+      expect(tester.getSize(button).width, closeTo(44, 1));
+      final rect = tester.getRect(button);
+      expect(rect.left, greaterThanOrEqualTo(bottomBarRect.left));
+      expect(rect.right, lessThanOrEqualTo(bottomBarRect.right));
+    }
+
+    // Settings, view controls, and 1:1/Palm modifiers live in the overflow.
+    expect(
+      find.byKey(const ValueKey('studio-settings-button')),
+      findsNothing,
+    );
+    final overflow = find.byKey(const ValueKey('header-overflow-menu'));
+    expect(overflow, findsOneWidget);
+    final gridBefore = controller.showGrid;
+    await tester.tap(overflow);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('overflow-export')), findsOneWidget);
+    expect(find.byKey(const ValueKey('overflow-grid')), findsOneWidget);
+    expect(find.byKey(const ValueKey('overflow-fit')), findsOneWidget);
+    expect(find.byKey(const ValueKey('overflow-settings')), findsOneWidget);
+    expect(find.byKey(const ValueKey('overflow-constrain')), findsOneWidget);
+    expect(find.byKey(const ValueKey('overflow-stylusPen')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('overflow-grid')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(controller.showGrid, isNot(gridBefore));
+
+    final constrainBefore = controller.constrainMode;
+    await tester.tap(overflow);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('overflow-constrain')));
+    await tester.pumpAndSettle();
+    expect(controller.constrainMode, isNot(constrainBefore));
+
+    // Tapping the bottom-bar palette button opens the bottom sheet directly.
+    await tester.tap(find.byKey(const ValueKey('phone-panel-palette')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final sheet = find.byKey(const ValueKey('panel-sheet'));
+    expect(sheet, findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('inspector-palette-list')),
+      findsOneWidget,
+    );
+    // Bottom sheet is anchored full-width at the bottom of the screen.
+    final sheetRect = tester.getRect(sheet);
+    expect(sheetRect.left, closeTo(0, 1));
+    expect(sheetRect.right, closeTo(360, 1));
+    expect(sheetRect.bottom, closeTo(800, 1));
+    expect(sheetRect.top, closeTo(200, 2));
+
+    // The sheet has no duplicate Style/Layers/Palette tab strip; switching
+    // happens from the phone bottom toolbar buttons.
+    expect(find.byKey(const ValueKey('panel-sheet-style')), findsNothing);
+    expect(find.byKey(const ValueKey('panel-sheet-layers')), findsNothing);
+    expect(find.byKey(const ValueKey('panel-sheet-palette')), findsNothing);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('panel-sheet-title'))).data,
+      'Palette',
+    );
+
+    // Close via the sheet close button, then invoke Style directly.
+    await tester.tap(find.byKey(const ValueKey('panel-sheet-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('panel-sheet')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('phone-panel-style')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('panel-sheet')), findsOneWidget);
+    expect(find.byKey(const ValueKey('inspector-style-list')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('inspector-palette-list')),
+      findsNothing,
+    );
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('panel-sheet-title'))).data,
+      'Style',
+    );
+    await tester.tap(find.byKey(const ValueKey('panel-sheet-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('panel-sheet')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('phone-panel-layers')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('panel-sheet')), findsOneWidget);
+    expect(find.byKey(const ValueKey('inspector-style-list')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('inspector-palette-list')),
+      findsNothing,
+    );
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('panel-sheet-title'))).data,
+      'Layers',
+    );
+    await tester.tap(find.byKey(const ValueKey('panel-sheet-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('panel-sheet')), findsNothing);
+
+    // Reopen and dismiss by tapping the scrim above the sheet.
+    await tester.tap(find.byKey(const ValueKey('phone-panel-palette')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('panel-sheet')), findsOneWidget);
+    await tester.tapAt(const Offset(8, 100));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('panel-sheet')), findsNothing);
+
+    // Confirm even a 320dp screen doesn't overflow.
+    tester.view.physicalSize = const Size(320, 700);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('tool-bottom-bar')), findsOneWidget);
+    expect(tester.getSize(find.byType(StudioCanvas)).width, closeTo(320, 0.5));
+
+    // Sheet also fits (no overflow) on a 320dp phone.
+    await tester.tap(find.byKey(const ValueKey('phone-panel-style')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('panel-sheet')), findsOneWidget);
+    expect(find.byKey(const ValueKey('inspector-style-list')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('document settings and export use bottom sheets on portrait phones',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Phone Modal Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Document settings opens as a bottom sheet with responsive fields.
+    await tester.tap(find.byTooltip('Document settings'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final documentSheet =
+        find.byKey(const ValueKey('document-settings-sheet'));
+    expect(documentSheet, findsOneWidget);
+    expect(find.text('Document Settings'), findsOneWidget);
+    expect(find.byKey(const ValueKey('document-width-field')), findsOneWidget);
+    expect(find.byKey(const ValueKey('document-height-field')), findsOneWidget);
+    expect(find.byKey(const ValueKey('document-dpi-field')), findsOneWidget);
+    expect(find.byKey(const ValueKey('document-unit-px')), findsOneWidget);
+    expect(find.byKey(const ValueKey('document-apply')), findsOneWidget);
+    final documentRect = tester.getRect(documentSheet);
+    expect(documentRect.left, closeTo(0, 1));
+    expect(documentRect.right, closeTo(360, 1));
+    expect(documentRect.bottom, closeTo(800, 1));
+    expect(documentRect.top, greaterThan(80));
+    await tester.tap(find.byKey(const ValueKey('document-settings-close')));
+    await tester.pumpAndSettle();
+    expect(documentSheet, findsNothing);
+
+    // Export opens as a bottom sheet from the ⋮ overflow menu.
+    await tester.tap(find.byKey(const ValueKey('header-overflow-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('overflow-export')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final exportSheet = find.byKey(const ValueKey('export-sheet'));
+    expect(exportSheet, findsOneWidget);
+    expect(find.text('Export Artwork'), findsOneWidget);
+    expect(find.byKey(const ValueKey('export-format-png')), findsOneWidget);
+    expect(find.byKey(const ValueKey('export-confirm')), findsOneWidget);
+    expect(find.byKey(const ValueKey('export-dpi-field')), findsOneWidget);
+    final destination = find.byKey(
+      const ValueKey('export-destination-save'),
+    );
+    expect(destination, findsOneWidget);
+    expect(tester.getSize(destination).width, greaterThan(250));
+    final exportRect = tester.getRect(exportSheet);
+    expect(exportRect.left, closeTo(0, 1));
+    expect(exportRect.right, closeTo(360, 1));
+    expect(exportRect.bottom, closeTo(800, 1));
+    expect(exportRect.top, lessThan(120));
+    await tester.tap(find.byKey(const ValueKey('export-sheet-close')));
+    await tester.pumpAndSettle();
+    expect(exportSheet, findsNothing);
+
+    // Both sheets fit a 320dp phone without overflow.
+    tester.view.physicalSize = const Size(320, 700);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('Document settings'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('document-settings-sheet')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byKey(const ValueKey('document-settings-close')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('header-overflow-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('overflow-export')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('export-sheet')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('fill tool uses a bottom-docked scrollable tray on portrait phones',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Phone Fill Tray Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    controller.setTool(ToolId.fill);
+    await tester.pumpAndSettle();
+
+    final panel = find.byKey(const ValueKey('fill-floating-panel'));
+    expect(panel, findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('fill-panel-phone-scroll')),
+      findsOneWidget,
+    );
+    final rect = tester.getRect(panel);
+    expect(rect.left, closeTo(8, 1));
+    expect(rect.right, closeTo(352, 1));
+    // Sits above the bottom toolbar (canvas ends at y=740) with canvas visible.
+    expect(rect.bottom, lessThanOrEqualTo(740 - 8 + 1));
+    expect(rect.top, greaterThan(240));
+    expect(rect.height, lessThanOrEqualTo(800 * 0.46 + 1));
+
+    // Image fill controls expand the tray without overflowing; content scrolls.
+    await tester.tap(find.byKey(const ValueKey('fill-panel-style-image')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('fill-panel-image-controls')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getSize(panel).height,
+      lessThanOrEqualTo(800 * 0.46 + 1),
+    );
+
+    // Fits a 320dp phone too.
+    tester.view.physicalSize = const Size(320, 700);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final smallRect = tester.getRect(panel);
+    expect(smallRect.left, closeTo(8, 1));
+    expect(smallRect.right, closeTo(312, 1));
+    expect(smallRect.top, greaterThan(160));
+
+    await tester.tap(find.byKey(const ValueKey('fill-panel-close')));
+    await tester.pump();
+    expect(controller.activeTool, ToolId.select);
+    expect(find.byKey(const ValueKey('fill-floating-panel')), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('floating context menu wraps all actions on portrait phones',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Phone Floating Menu Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    void addRects() {
+      final layerId = controller.activeLayerId;
+      for (final id in ['r1', 'r2']) {
+        controller.addObject(
+          RectObject(
+            id: id,
+            name: id,
+            layerId: layerId,
+            visible: true,
+            locked: false,
+            style: const ObjectStyle(fillColor: '#4F7DF3'),
+            x: id == 'r1' ? 60 : 220,
+            y: 80,
+            width: 120,
+            height: 90,
+          ),
+        );
+      }
+    }
+
+    addRects();
+    controller.selectObjects(['r1', 'r2']);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    tester.view.physicalSize = const Size(360, 800);
+    await tester.pumpAndSettle();
+    final menu = find.byKey(const ValueKey('floating-menu-phone'));
+    expect(menu, findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('floating-menu-phone-scroll')),
+      findsOneWidget,
+    );
+    final menuRect = tester.getRect(menu);
+    expect(menuRect.left, closeTo(8, 1));
+    expect(menuRect.right, closeTo(352, 1));
+    expect(menuRect.bottom, lessThanOrEqualTo(740 - 8 + 1));
+    expect(menuRect.height, lessThanOrEqualTo(800 * 0.46 + 1));
+    final delete = find.byKey(const ValueKey('multi-select-context-delete'));
+    expect(delete, findsOneWidget);
+    final deleteRect = tester.getRect(delete);
+    expect(deleteRect.left, greaterThanOrEqualTo(menuRect.left));
+    expect(deleteRect.right, lessThanOrEqualTo(menuRect.right));
+    expect(deleteRect.bottom, lessThanOrEqualTo(menuRect.bottom));
+    expect(tester.takeException(), isNull);
+
+    // The key action is visible and tappable without horizontal scrolling.
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    expect(controller.doc.objects, isEmpty);
+
+    // Extra multi-select action bar also wraps inside the screen.
+    addRects();
+    controller.selectObjects(['r1', 'r2']);
+    controller.toggleMultiSelect();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('floating-menu-phone')), findsOneWidget);
+    final multiDelete = find.byKey(const ValueKey('multi-select-delete'));
+    expect(multiDelete, findsOneWidget);
+    final multiMenuRect = tester.getRect(
+      find.byKey(const ValueKey('floating-menu-phone')),
+    );
+    final multiDeleteRect = tester.getRect(multiDelete);
+    expect(multiDeleteRect.right, lessThanOrEqualTo(multiMenuRect.right));
+    expect(multiDeleteRect.bottom, lessThanOrEqualTo(multiMenuRect.bottom));
+    expect(tester.takeException(), isNull);
+
+    // 320dp phone fits as well.
+    tester.view.physicalSize = const Size(320, 700);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final smallRect = tester.getRect(
+      find.byKey(const ValueKey('floating-menu-phone')),
+    );
+    expect(smallRect.left, closeTo(8, 1));
+    expect(smallRect.right, closeTo(312, 1));
+
+    await tester.tap(multiDelete);
+    await tester.pumpAndSettle();
+    expect(controller.doc.objects, isEmpty);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('insert image source and color picker use bottom sheets on portrait phones',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    InsertImageSource? source;
+    String? pickedColor;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextButton(
+                    onPressed: () async {
+                      source = await showInsertImageSourceDialog(
+                        context,
+                        googleDriveAvailable: true,
+                      );
+                    },
+                    child: const Text('Open Insert Source'),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      pickedColor = await showColorPickerDialog(
+                        context,
+                        '#4F7DF3',
+                      );
+                    },
+                    child: const Text('Open Color Picker'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Insert Image source chooser: compact, content-sized bottom sheet.
+    await tester.tap(find.text('Open Insert Source'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final sourceSheet = find.byKey(
+      const ValueKey('insert-image-source-sheet'),
+    );
+    expect(sourceSheet, findsOneWidget);
+    expect(find.text('Insert Image'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('insert-image-source-local')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('insert-image-source-google-drive')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('insert-image-source-close')),
+      findsOneWidget,
+    );
+    final sourceRect = tester.getRect(sourceSheet);
+    expect(sourceRect.left, closeTo(0, 1));
+    expect(sourceRect.right, closeTo(360, 1));
+    expect(sourceRect.bottom, closeTo(800, 1));
+    expect(sourceRect.top, greaterThan(300));
+    expect(sourceRect.height, lessThan(460));
+    await tester.tap(
+      find.byKey(const ValueKey('insert-image-source-local')),
+    );
+    await tester.pumpAndSettle();
+    expect(source, InsertImageSource.local);
+    expect(sourceSheet, findsNothing);
+
+    // Reopen and close via the sheet close button.
+    await tester.tap(find.text('Open Insert Source'));
+    await tester.pumpAndSettle();
+    expect(sourceSheet, findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey('insert-image-source-close')),
+    );
+    await tester.pumpAndSettle();
+    expect(sourceSheet, findsNothing);
+
+    // Color picker: bottom sheet with wheel, hex, presets and sticky actions.
+    await tester.tap(find.text('Open Color Picker'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final pickerSheet = find.byKey(const ValueKey('color-picker-sheet'));
+    expect(pickerSheet, findsOneWidget);
+    expect(find.text('Color Picker'), findsOneWidget);
+    expect(find.text('Brightness'), findsOneWidget);
+    expect(find.text('Presets'), findsOneWidget);
+    expect(find.byKey(const ValueKey('color-wheel')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('color-picker-close')),
+      findsOneWidget,
+    );
+    final pickerRect = tester.getRect(pickerSheet);
+    expect(pickerRect.left, closeTo(0, 1));
+    expect(pickerRect.right, closeTo(360, 1));
+    expect(pickerRect.bottom, closeTo(800, 1));
+    expect(pickerRect.top, greaterThan(80));
+    final initialHex =
+        tester.widget<TextField>(find.byType(TextField)).controller!.text;
+    expect(initialHex, '#4F7DF3');
+    final wheelRect = tester.getRect(
+      find.byKey(const ValueKey('color-wheel')),
+    );
+    await tester.tapAt(wheelRect.topCenter + const Offset(20, 30));
+    await tester.pump();
+    final changedHex =
+        tester.widget<TextField>(find.byType(TextField)).controller!.text;
+    expect(changedHex, isNot(initialHex));
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+    expect(pickedColor, changedHex);
+    expect(pickerSheet, findsNothing);
+
+    // Reopen, dismiss via close button, then verify 320dp fitting.
+    await tester.tap(find.text('Open Color Picker'));
+    await tester.pumpAndSettle();
+    expect(pickerSheet, findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('color-picker-close')));
+    await tester.pumpAndSettle();
+    expect(pickerSheet, findsNothing);
+
+    tester.view.physicalSize = const Size(320, 700);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open Color Picker'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(pickerSheet, findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('color-picker-close')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open Insert Source'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(sourceSheet, findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('remaining dialogs and Google Drive picker use phone sheets on portrait phones',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    String? renamed;
+    final drive = _FakeGoogleDriveService();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextButton(
+                    onPressed: () async {
+                      renamed = await showRenameDialog(
+                        context,
+                        title: 'Rename Layer',
+                        initialValue: 'Layer 1',
+                      );
+                    },
+                    child: const Text('Open Rename'),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      await showPrivacyPolicyDialog(context);
+                    },
+                    child: const Text('Open Privacy'),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      await showArtboardSizeLimitDialog(
+                        context,
+                        detail: 'Canvas too large',
+                      );
+                    },
+                    child: const Text('Open Limit'),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      await showGoogleDriveFilePicker(
+                        context,
+                        service: drive,
+                        title: 'Open Project',
+                        extensions: const ['json'],
+                      );
+                    },
+                    child: const Text('Open Drive Picker'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Rename dialog -> adaptive sheet; enter text and confirm.
+    await tester.tap(find.text('Open Rename'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final adaptiveSheet = find.byKey(
+      const ValueKey('adaptive-dialog-sheet'),
+    );
+    expect(adaptiveSheet, findsOneWidget);
+    expect(find.text('Rename Layer'), findsOneWidget);
+    final sheetRect = tester.getRect(adaptiveSheet);
+    expect(sheetRect.left, closeTo(0, 1));
+    expect(sheetRect.right, closeTo(360, 1));
+    expect(sheetRect.bottom, closeTo(800, 1));
+    await tester.enterText(find.byType(TextField), 'Renamed Layer');
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+    expect(renamed, 'Renamed Layer');
+    expect(adaptiveSheet, findsNothing);
+
+    // Privacy dialog -> tall adaptive sheet with scrollable content.
+    await tester.tap(find.text('Open Privacy'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(adaptiveSheet, findsOneWidget);
+    expect(find.byKey(const ValueKey('privacy-dialog-title')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('adaptive-dialog-close')));
+    await tester.pumpAndSettle();
+    expect(adaptiveSheet, findsNothing);
+
+    // Artboard limit alert -> adaptive sheet.
+    await tester.tap(find.text('Open Limit'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(adaptiveSheet, findsOneWidget);
+    expect(find.text('Canvas too large'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('adaptive-dialog-close')));
+    await tester.pumpAndSettle();
+    expect(adaptiveSheet, findsNothing);
+
+    // Google Drive picker -> bottom sheet.
+    await tester.tap(find.text('Open Drive Picker'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final driveSheet = find.byKey(
+      const ValueKey('google-drive-picker-sheet'),
+    );
+    expect(driveSheet, findsOneWidget);
+    expect(find.text('Open Project'), findsOneWidget);
+    expect(find.byKey(const ValueKey('google-drive-search')), findsOneWidget);
+    expect(find.byKey(const ValueKey('google-drive-unlink')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('google-drive-close')),
+      findsOneWidget,
+    );
+    final driveRect = tester.getRect(driveSheet);
+    expect(driveRect.left, closeTo(0, 1));
+    expect(driveRect.right, closeTo(360, 1));
+    expect(driveRect.bottom, closeTo(800, 1));
+    await tester.tap(find.byKey(const ValueKey('google-drive-close')));
+    await tester.pumpAndSettle();
+    expect(driveSheet, findsNothing);
+
+    // 320dp phone still fits adaptive dialogs without overflow.
+    tester.view.physicalSize = const Size(320, 700);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open Privacy'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(adaptiveSheet, findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('adaptive-dialog-close')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('pages and access-code dialogs fit phone sheets without overflow',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Dialog Smoke Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextButton(
+                    onPressed: () => showNewPageDialog(context, controller),
+                    child: const Text('Open New Page'),
+                  ),
+                  TextButton(
+                    onPressed: () => showPagesDialog(context, controller),
+                    child: const Text('Open Pages'),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      await showAccessCodeDialog(
+                        context,
+                        controller: controller,
+                      );
+                    },
+                    child: const Text('Open Access Code'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final adaptiveSheet = find.byKey(
+      const ValueKey('adaptive-dialog-sheet'),
+    );
+
+    await tester.tap(find.text('Open New Page'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(adaptiveSheet, findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('new-page-create-button')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('adaptive-dialog-close')));
+    await tester.pumpAndSettle();
+    expect(adaptiveSheet, findsNothing);
+
+    await tester.tap(find.text('Open Pages'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(adaptiveSheet, findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('adaptive-dialog-close')));
+    await tester.pumpAndSettle();
+    expect(adaptiveSheet, findsNothing);
+
+    await tester.tap(find.text('Open Access Code'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(adaptiveSheet, findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('access-code-field')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('access-code-submit')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('access-code-cancel')));
+    await tester.pumpAndSettle();
+    expect(adaptiveSheet, findsNothing);
+
+    // 320dp phone still fits.
+    tester.view.physicalSize = const Size(320, 700);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open New Page'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(adaptiveSheet, findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('adaptive-dialog-close')));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('settings page uses a two-column option grid on portrait phones',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+      googleDriveService: _FakeGoogleDriveService(),
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await tester.pumpWidget(ArsiranApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('welcome-settings-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-page')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    final ask = find.byKey(const ValueKey('settings-unit-ask'));
+    final px = find.byKey(const ValueKey('settings-unit-px'));
+    expect(ask, findsOneWidget);
+    expect(px, findsOneWidget);
+    final askRect = tester.getRect(ask);
+    final pxRect = tester.getRect(px);
+    expect(askRect.width, closeTo(150, 1.5));
+    expect(pxRect.width, closeTo(150, 1.5));
+    expect(pxRect.top, closeTo(askRect.top, 1));
+    expect(pxRect.left, greaterThan(askRect.left));
+
+    final reset = find.byKey(const ValueKey('settings-reset-all'));
+    expect(tester.getSize(reset).width, closeTo(308, 1.5));
+    final gridPreset = find.byKey(const ValueKey('settings-grid-size-20'));
+    expect(tester.getSize(gridPreset).width, closeTo(97.3, 1.5));
+    expect(
+      find.byKey(const ValueKey('settings-toolbar-select')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('settings-onboarding-tile')),
+      findsOneWidget,
+    );
+
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('settings-about-tile')),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(tester.takeException(), isNull);
+
+    // 320dp phone still fits the compact grid without overflow.
+    tester.view.physicalSize = const Size(320, 700);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(ask).width, closeTo(130, 1.5));
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('settings-about-tile')),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('page navigator and page picker use phone-friendly controls',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Phone Pagination Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    controller.renamePage(
+      controller.doc.pages.first.id,
+      'A very long page name that should ellipsize on a phone',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    final nav = find.byKey(const ValueKey('page-navigator'));
+    expect(nav, findsOneWidget);
+    final navRect = tester.getRect(nav);
+    expect(navRect.left, closeTo(8, 1));
+    expect(navRect.right, closeTo(352, 1));
+    expect(navRect.width, closeTo(344, 1));
+    expect(navRect.height, closeTo(54, 1));
+    expect(navRect.top, closeTo(64, 1));
+    for (final key in ['page-prev', 'page-next', 'new-page-button']) {
+      final size = tester.getSize(find.byKey(ValueKey(key)));
+      expect(size.width, closeTo(44, 1));
+      expect(size.height, closeTo(44, 1));
+    }
+    final overview = find.byKey(const ValueKey('page-overview-button'));
+    expect(tester.getSize(overview).width, greaterThan(150));
+    expect(find.text('Page 1 / 1'), findsOneWidget);
+
+    // With rulers enabled, the page bar sits clear of the 22px ruler strips.
+    controller.setShowRulers(true);
+    await tester.pumpAndSettle();
+    final rulerNavRect = tester.getRect(nav);
+    expect(rulerNavRect.left, closeTo(28, 1));
+    expect(rulerNavRect.top, closeTo(56 + 28, 1));
+    expect(rulerNavRect.width, closeTo(324, 1));
+    expect(rulerNavRect.left, greaterThan(22));
+    expect(rulerNavRect.top, greaterThan(56 + 22));
+    controller.setShowRulers(false);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(nav).left, closeTo(8, 1));
+    expect(tester.getRect(nav).top, closeTo(64, 1));
+
+    // Create a page through the adaptive sheet.
+    await tester.tap(find.byKey(const ValueKey('new-page-button')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('adaptive-dialog-sheet')),
+      findsOneWidget,
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('new-page-name-field')),
+      'Second Page',
+    );
+    await tester.tap(find.byKey(const ValueKey('new-page-create-button')));
+    await tester.pumpAndSettle();
+    expect(controller.doc.pages.length, 2);
+    expect(find.text('Page 2 / 2'), findsOneWidget);
+
+    // Pages sheet rows expose larger action buttons.
+    await tester.tap(overview);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      find.byKey(const ValueKey('adaptive-dialog-sheet')),
+      findsOneWidget,
+    );
+    final renameKey = ValueKey(
+      'page-rename-${controller.doc.pages.first.id}',
+    );
+    expect(find.byKey(renameKey), findsOneWidget);
+    expect(tester.getSize(find.byKey(renameKey)).width, closeTo(44, 1));
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('page-prev')));
+    await tester.pumpAndSettle();
+    expect(controller.doc.activePageIndex, 0);
+    expect(find.text('Page 1 / 2'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('page-next')));
+    await tester.pumpAndSettle();
+    expect(controller.doc.activePageIndex, 1);
+    expect(find.text('Page 2 / 2'), findsOneWidget);
+
+    // 320dp phone fits the full-width page bar and pages sheet.
+    tester.view.physicalSize = const Size(320, 700);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final smallRect = tester.getRect(nav);
+    expect(smallRect.left, closeTo(8, 1));
+    expect(smallRect.right, closeTo(312, 1));
+    expect(smallRect.height, closeTo(54, 1));
+    controller.setShowRulers(true);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final smallRulerNavRect = tester.getRect(nav);
+    expect(smallRulerNavRect.left, closeTo(28, 1));
+    expect(smallRulerNavRect.width, closeTo(284, 1));
+    controller.setShowRulers(false);
+    await tester.pumpAndSettle();
+    await tester.tap(overview);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      find.byKey(const ValueKey('adaptive-dialog-sheet')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('tablet page navigator clears the top ruler when rulers are shown',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Tablet Pagination Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final nav = find.byKey(const ValueKey('page-navigator'));
+    expect(tester.getRect(nav).top, closeTo(56 + 16, 1));
+    controller.setShowRulers(true);
+    await tester.pumpAndSettle();
+    final rulerRect = tester.getRect(nav);
+    expect(rulerRect.top, closeTo(56 + 28, 1));
+    expect(rulerRect.top, greaterThan(56 + 22));
+    expect(tester.takeException(), isNull);
+    controller.setShowRulers(false);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(nav).top, closeTo(56 + 16, 1));
     await tester.pump(const Duration(seconds: 2));
   });
 

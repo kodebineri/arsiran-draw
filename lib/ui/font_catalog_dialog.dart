@@ -10,6 +10,7 @@ import '../core/free_limits.dart';
 import '../models/vector.dart';
 import '../state/studio_controller.dart';
 import 'privacy_dialog.dart';
+import 'phone_sheet.dart';
 import 'rename_dialog.dart';
 
 Future<String?> showFontCatalogDialog(
@@ -18,12 +19,13 @@ Future<String?> showFontCatalogDialog(
   List<AssetAttribution> attributions = const [],
   StudioController? controller,
 }) {
-  return showDialog<String>(
+  return showPhoneAwareDialog<String>(
     context: context,
-    builder: (_) => _FontCatalogDialog(
+    builder: (_, sheet) => _FontCatalogDialog(
       currentFamily: currentFamily,
       attributions: attributions,
       controller: controller,
+      sheet: sheet,
     ),
   );
 }
@@ -33,11 +35,13 @@ class _FontCatalogDialog extends StatefulWidget {
     required this.currentFamily,
     required this.attributions,
     this.controller,
+    this.sheet = false,
   });
 
   final String currentFamily;
   final List<AssetAttribution> attributions;
   final StudioController? controller;
+  final bool sheet;
 
   @override
   State<_FontCatalogDialog> createState() => _FontCatalogDialogState();
@@ -236,7 +240,7 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
     final currentEntry = manager.entryForStoredFamily(widget.currentFamily);
     final availableHeight = MediaQuery.sizeOf(context).height;
 
-    return AlertDialog(
+    final dialog = AlertDialog(
       backgroundColor: ArsiranPalette.dialogSurface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
@@ -559,6 +563,7 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
         ),
       ],
     );
+    return presentPhoneDialog(sheet: widget.sheet, dialog: dialog);
   }
 }
 

@@ -1092,21 +1092,51 @@ class _ExportWorkflowPreviewState extends State<_ExportWorkflowPreview> {
             ],
           ),
           const SizedBox(height: 6),
-          Row(
-            children: [
-              for (var i = 0; i < _formats.length; i++) ...[
-                Expanded(
-                  child: _ExportChoiceButton(
-                    key: ValueKey('onboarding-export-${_formats[i].$1}'),
-                    label: _formats[i].$1,
-                    active: _format == _formats[i].$1,
-                    pro: false,
-                    onTap: () => setState(() => _format = _formats[i].$1),
-                  ),
-                ),
-                if (i < _formats.length - 1) const SizedBox(width: 4),
-              ],
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth < 360) {
+                final width = (constraints.maxWidth - 8) / 3;
+                return Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  children: [
+                    for (final format in _formats)
+                      SizedBox(
+                        width: width,
+                        child: _ExportChoiceButton(
+                          key: ValueKey(
+                            'onboarding-export-${format.$1}',
+                          ),
+                          label: format.$1,
+                          active: _format == format.$1,
+                          pro: false,
+                          onTap: () =>
+                              setState(() => _format = format.$1),
+                        ),
+                      ),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  for (var i = 0; i < _formats.length; i++) ...[
+                    Expanded(
+                      child: _ExportChoiceButton(
+                        key: ValueKey(
+                          'onboarding-export-${_formats[i].$1}',
+                        ),
+                        label: _formats[i].$1,
+                        active: _format == _formats[i].$1,
+                        pro: false,
+                        onTap: () =>
+                            setState(() => _format = _formats[i].$1),
+                      ),
+                    ),
+                    if (i < _formats.length - 1) const SizedBox(width: 4),
+                  ],
+                ],
+              );
+            },
           ),
           const SizedBox(height: 10),
           Row(
@@ -1295,6 +1325,7 @@ class _ProToolkitPreviewState extends State<_ProToolkitPreview> {
 
   @override
   Widget build(BuildContext context) {
+    final phone = MediaQuery.sizeOf(context).width < 600;
     final brushes = [
       (_ProBrushSample.taper, 'Super Taper'),
       (_ProBrushSample.wash, 'Soft Wash'),
@@ -1429,35 +1460,37 @@ class _ProToolkitPreviewState extends State<_ProToolkitPreview> {
               ],
             ),
           ),
-          const SizedBox(height: 9),
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              for (final (i, text) in const [
-                'Unlimited pages',
-                'Up to 2400 DPI',
-                'Bleed & crop marks',
-                'Commercial asset license',
-              ].indexed) ...[
-                if (i > 0)
+          if (!phone) ...[
+            const SizedBox(height: 9),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                for (final (i, text) in const [
+                  'Unlimited pages',
+                  'Up to 2400 DPI',
+                  'Bleed & crop marks',
+                  'Commercial asset license',
+                ].indexed) ...[
+                  if (i > 0)
+                    Text(
+                      '·',
+                      style: TextStyle(color: _textMuted, fontSize: 11),
+                    ),
                   Text(
-                    '·',
-                    style: TextStyle(color: _textMuted, fontSize: 11),
+                    text,
+                    style: TextStyle(
+                      color: _textSecondary,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      fontFamily: 'Plus Jakarta Sans',
+                    ),
                   ),
-                Text(
-                  text,
-                  style: TextStyle(
-                    color: _textSecondary,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    fontFamily: 'Plus Jakarta Sans',
-                  ),
-                ),
+                ],
               ],
-            ],
-          ),
+            ),
+          ],
         ],
       ),
     );

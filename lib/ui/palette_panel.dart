@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'app_palette.dart';
+import 'phone_sheet.dart';
 
 import '../core/color_palette.dart';
 import '../core/free_limits.dart';
@@ -53,11 +54,12 @@ Future<_PaletteDraft?> _showPaletteEditorDialog(
   required String defaultName,
   ColorPalette? initial,
 }) {
-  return showDialog<_PaletteDraft>(
+  return showPhoneAwareDialog<_PaletteDraft>(
     context: context,
-    builder: (_) => _PaletteEditorDialog(
+    builder: (_, sheet) => _PaletteEditorDialog(
       defaultName: defaultName,
       initial: initial,
+      sheet: sheet,
     ),
   );
 }
@@ -515,10 +517,12 @@ class _PaletteEditorDialog extends StatefulWidget {
   const _PaletteEditorDialog({
     required this.defaultName,
     this.initial,
+    this.sheet = false,
   });
 
   final String defaultName;
   final ColorPalette? initial;
+  final bool sheet;
 
   @override
   State<_PaletteEditorDialog> createState() => _PaletteEditorDialogState();
@@ -617,7 +621,7 @@ class _PaletteEditorDialogState extends State<_PaletteEditorDialog> {
     final baseHex = _baseHex;
     final colors = _colors;
     final isCustom = _preset == PalettePreset.custom;
-    return AlertDialog(
+    final dialog = AlertDialog(
       backgroundColor: ArsiranPalette.dialogSurface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
@@ -939,6 +943,7 @@ class _PaletteEditorDialogState extends State<_PaletteEditorDialog> {
         ),
       ],
     );
+    return presentPhoneDialog(sheet: widget.sheet, dialog: dialog);
   }
 }
 

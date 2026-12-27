@@ -185,6 +185,91 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
+  testWidgets('onboarding uses compact mascot row and wrapped export tabs on phones',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await tester.pumpWidget(ArsiranApp(controller: controller));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('onboarding-screen')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Compact phone mascot row: small mascot, bubble beside it.
+    final mascotSize = tester.getSize(
+      find.byKey(const ValueKey('onboarding-mascot')),
+    );
+    expect(mascotSize.width, lessThan(100));
+    expect(mascotSize.height, lessThan(100));
+    final mascotRect = tester.getRect(
+      find.byKey(const ValueKey('onboarding-mascot')),
+    );
+    final bubbleRect = tester.getRect(
+      find.byKey(const ValueKey('onboarding-mascot-bubble')),
+    );
+    expect(bubbleRect.left, greaterThan(mascotRect.right));
+    // The bubble tail points left toward the mascot, vertically centered.
+    final tailFinder = find.byKey(const ValueKey('onboarding-mascot-tail'));
+    expect(tailFinder, findsOneWidget);
+    final tailCenter = tester.getCenter(tailFinder);
+    expect(tailCenter.dx, lessThan(bubbleRect.left + 4));
+    expect(tailCenter.dy, closeTo(bubbleRect.center.dy, 2));
+    // Phone layout declutters the slide: no bullet list, larger CTA.
+    expect(
+      find.text('Draw, trace, and edit real vector artwork'),
+      findsNothing,
+    );
+    expect(find.text('What is Arsiran Draw?'), findsOneWidget);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('onboarding-next'))).width,
+      greaterThan(120),
+    );
+
+    // Move to the export slide and verify format buttons wrap 3-per-row.
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.byKey(const ValueKey('onboarding-next')));
+      await tester.pumpAndSettle();
+    }
+    expect(tester.takeException(), isNull);
+    expect(find.text('FEATURE 3 OF 3'), findsOneWidget);
+    expect(
+      find.text('Image trace & SVG/PDF/AI/PSD import'),
+      findsNothing,
+    );
+    final svg = find.byKey(const ValueKey('onboarding-export-SVG'));
+    final png = find.byKey(const ValueKey('onboarding-export-PNG'));
+    final jpg = find.byKey(const ValueKey('onboarding-export-JPG'));
+    expect(svg, findsOneWidget);
+    expect(png, findsOneWidget);
+    expect(jpg, findsOneWidget);
+    final svgRect = tester.getRect(svg);
+    final pngRect = tester.getRect(png);
+    final jpgRect = tester.getRect(jpg);
+    expect(svgRect.width, closeTo(98.7, 1.5));
+    expect(svgRect.top, closeTo(pngRect.top, 1));
+    expect(pngRect.left, greaterThan(svgRect.left));
+    expect(jpgRect.top, greaterThan(svgRect.bottom));
+
+    // 320dp phone still fits compact onboarding and wrapped tabs.
+    tester.view.physicalSize = const Size(320, 700);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('onboarding-mascot'))).width,
+      lessThan(120),
+    );
+    expect(tester.getSize(svg).width, closeTo(85.3, 1.5));
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('opening a document directly marks onboarding seen',
       (tester) async {
     tester.view.physicalSize = const Size(1400, 1000);

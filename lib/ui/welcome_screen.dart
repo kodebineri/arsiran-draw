@@ -19,6 +19,7 @@ import 'brand_mark.dart';
 import 'google_drive_picker_dialog.dart';
 import 'glass_surface.dart';
 import 'inspector_panel.dart' show showColorPickerDialog;
+import 'phone_sheet.dart';
 import 'missing_fonts_dialog.dart';
 import 'rename_dialog.dart';
 import 'settings_page.dart';
@@ -367,6 +368,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     final screenWidth = MediaQuery.sizeOf(context).width;
     final pagePadding = screenWidth >= 640 ? 32.0 : 16.0;
     final compact = screenWidth < 640;
+    final phonePortrait = isPhonePortrait(context);
     final wide = screenWidth >= 900;
     final startColumn = _buildStartColumn(
       filteredTemplates,
@@ -398,40 +400,69 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            const BrandMark(
-                              key: ValueKey('welcome-brand-logo'),
-                              size: 46,
+                        if (phonePortrait) ...[
+                          const BrandMark(
+                            key: ValueKey('welcome-brand-logo'),
+                            size: 40,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'Welcome to Arsiran Draw',
+                            style: TextStyle(
+                              fontSize: 24,
+                              height: 1.15,
+                              fontWeight: FontWeight.w700,
+                              color: ArsiranPalette.white,
+                              letterSpacing: -0.4,
                             ),
-                            SizedBox(width: compact ? 12 : 16),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Welcome to Arsiran Draw',
-                                    style: TextStyle(
-                                      fontSize: compact ? 25 : 30,
-                                      fontWeight: FontWeight.w700,
-                                      color: ArsiranPalette.white,
-                                      letterSpacing: -0.5,
-                                    ),
-                                  ),
-                                  SizedBox(height: 6),
-                                  Text(
-                                    compact
-                                        ? 'Start a new artwork or continue where you left off.'
-                                        : 'Start a new artwork or continue where you left off. Saved projects stay on the right.',
-                                    style: TextStyle(fontSize: 14, color: _muted),
-                                  ),
-                                ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Start a new artwork or continue where you left off.',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              height: 1.4,
+                              color: _muted,
+                            ),
+                          ),
+                        ] else
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              const BrandMark(
+                                key: ValueKey('welcome-brand-logo'),
+                                size: 46,
                               ),
-                            ),
-                          ],
-                        ),
-                        SizedBox(height: compact ? 24 : 32),
+                              SizedBox(width: compact ? 12 : 16),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Welcome to Arsiran Draw',
+                                      style: TextStyle(
+                                        fontSize: compact ? 25 : 30,
+                                        fontWeight: FontWeight.w700,
+                                        color: ArsiranPalette.white,
+                                        letterSpacing: -0.5,
+                                      ),
+                                    ),
+                                    SizedBox(height: 6),
+                                    Text(
+                                      compact
+                                          ? 'Start a new artwork or continue where you left off.'
+                                          : 'Start a new artwork or continue where you left off. Saved projects stay on the right.',
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        color: _muted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        SizedBox(height: phonePortrait ? 20 : (compact ? 24 : 32)),
                         if (wide)
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -441,7 +472,20 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                               Expanded(flex: 6, child: savedColumn),
                             ],
                           )
-                        else ...[
+                        else if (phonePortrait) ...[
+                          Column(
+                            key: const ValueKey('welcome-start-section'),
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [_buildPrimaryActions(projects)],
+                          ),
+                          SizedBox(height: phonePortrait ? 28 : 34),
+                          savedColumn,
+                          SizedBox(height: phonePortrait ? 28 : 34),
+                          _buildCreateSection(
+                            filteredTemplates,
+                            filteredProTemplates,
+                          ),
+                        ] else ...[
                           startColumn,
                           const SizedBox(height: 34),
                           savedColumn,
@@ -636,6 +680,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     List<SavedProject> projects,
     List<SavedProject> filteredProjects,
   ) {
+    final phonePortrait = isPhonePortrait(context);
     return Column(
       key: const ValueKey('welcome-saved-section'),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -721,7 +766,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           Builder(
             builder: (context) => Container(
               width: double.infinity,
-              padding: EdgeInsets.all(32),
+              padding: EdgeInsets.all(phonePortrait ? 20 : 32),
               decoration: BoxDecoration(
                 color: _panel,
                 borderRadius: BorderRadius.circular(16),
@@ -824,6 +869,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   : constraints.maxWidth >= 420
                   ? 2
                   : 1;
+              final compactCards = phonePortrait && columns == 1;
               final tileWidth =
                   (constraints.maxWidth - 16 * (columns - 1)) / columns;
               return GridView.builder(
@@ -833,11 +879,14 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: columns,
                   crossAxisSpacing: 16,
-                  mainAxisSpacing: 16,
-                  mainAxisExtent: tileWidth * 10 / 16 + 115,
+                  mainAxisSpacing: compactCards ? 10 : 16,
+                  mainAxisExtent: compactCards
+                      ? 116
+                      : tileWidth * 10 / 16 + 115,
                 ),
                 itemBuilder: (context, index) => _ProjectCard(
                   project: filteredProjects[index],
+                  compact: compactCards,
                   confirmingDelete:
                       _confirmDeleteId == filteredProjects[index].id,
                   onOpen: () => c.openProjectFromSaved(filteredProjects[index]),
@@ -1013,6 +1062,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   : constraints.maxWidth >= 420
                   ? 2
                   : 1;
+              final compactCards = constraints.maxWidth < 420;
               final tileWidth =
                   (constraints.maxWidth - 16 * (columns - 1)) / columns;
               return GridView.builder(
@@ -1022,8 +1072,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: columns,
                   crossAxisSpacing: 16,
-                  mainAxisSpacing: 16,
-                  mainAxisExtent: tileWidth * 10 / 16 + 116,
+                  mainAxisSpacing: compactCards ? 10 : 16,
+                  mainAxisExtent: compactCards
+                      ? 126
+                      : tileWidth * 10 / 16 + 116,
                 ),
                 itemBuilder: (context, index) {
                   final template = filteredTemplates[index];
@@ -1032,6 +1084,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     key: ValueKey('template-${template.id}'),
                     template: template,
                     previewDoc: previewDoc,
+                    compact: compactCards,
                     locked: false,
                     onTap: () => c.openTemplate(template),
                   );
@@ -1131,6 +1184,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   : constraints.maxWidth >= 420
                   ? 2
                   : 1;
+              final compactCards = constraints.maxWidth < 420;
               final tileWidth =
                   (constraints.maxWidth - 16 * (columns - 1)) / columns;
               return GridView.builder(
@@ -1140,8 +1194,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: columns,
                   crossAxisSpacing: 16,
-                  mainAxisSpacing: 16,
-                  mainAxisExtent: tileWidth * 10 / 16 + 164,
+                  mainAxisSpacing: compactCards ? 10 : 16,
+                  mainAxisExtent: compactCards
+                      ? 132
+                      : tileWidth * 10 / 16 + 164,
                 ),
                 itemBuilder: (context, index) {
                   final template = filteredProTemplates[index];
@@ -1150,6 +1206,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     key: ValueKey('pro-template-${template.id}'),
                     template: template,
                     previewDoc: previewDoc,
+                    compact: compactCards,
                     locked: proLocked,
                     onTap: () => c.openTemplate(template),
                   );
@@ -1194,7 +1251,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           const SizedBox(height: 14),
           LayoutBuilder(
             builder: (context, constraints) {
-              final columns = constraints.maxWidth >= 420
+              final columns = constraints.maxWidth >= 280
                   ? 2
                   : 1;
               final tileWidth =
@@ -1224,6 +1281,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   Widget _buildCustomForm() {
+    final phonePortrait = isPhonePortrait(context);
     final dpi = _customDpi;
     final widthValue = _customWidth > 0
         ? _customWidth
@@ -1246,7 +1304,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       ('Transparent', '#FFFFFF', true),
     ];
     return GlassSurface(
-      padding: EdgeInsets.all(24),
+      padding: EdgeInsets.all(phonePortrait ? 16 : 24),
       color: _panel,
       borderRadius: BorderRadius.circular(16),
       blurSigma: 20,
@@ -1644,10 +1702,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               SizedBox(
-                height: 340,
+                height: phonePortrait ? 240 : 340,
                 child: Container(
                   width: double.infinity,
-                  padding: EdgeInsets.all(24),
+                  padding: EdgeInsets.all(phonePortrait ? 18 : 24),
                   decoration: BoxDecoration(
                     color: _surface,
                     borderRadius: BorderRadius.circular(12),
@@ -1810,7 +1868,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           }
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [controls, SizedBox(height: 22), preview],
+            children: [
+              controls,
+              SizedBox(height: phonePortrait ? 16 : 22),
+              preview,
+            ],
           );
         },
       ),
@@ -2117,6 +2179,7 @@ class _ProjectCard extends StatelessWidget {
     required this.onOpen,
     required this.onDuplicate,
     required this.onDelete,
+    this.compact = false,
   });
 
   final SavedProject project;
@@ -2124,9 +2187,11 @@ class _ProjectCard extends StatelessWidget {
   final VoidCallback onOpen;
   final VoidCallback onDuplicate;
   final VoidCallback onDelete;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
+    if (compact) return _buildCompact(context);
     return GlassSurface(
       color: _panel,
       borderRadius: BorderRadius.circular(16),
@@ -2259,6 +2324,163 @@ class _ProjectCard extends StatelessWidget {
       ),
     );
   }
+
+  Widget _buildCompact(BuildContext context) {
+    final thumbBg = ArsiranPalette.adapt(Color(0xFF0D0F14));
+    final meta =
+        '${project.doc.artboard.width.round()}×${project.doc.artboard.height.round()} · '
+        '${project.doc.layers.length} ${project.doc.layers.length == 1 ? 'layer' : 'layers'} · '
+        '${formatRelativeTime(project.updatedAt)}';
+    return GlassSurface(
+      color: _panel,
+      borderRadius: BorderRadius.circular(16),
+      blurSigma: 16,
+      matte: true,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onOpen,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    width: 104,
+                    height: 78,
+                    color: thumbBg,
+                    padding: const EdgeInsets.all(6),
+                    child: _DocumentThumbnail(
+                      doc: project.doc,
+                      padding: 0,
+                      background: thumbBg,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        project.doc.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: ArsiranPalette.white,
+                          height: 1.2,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        meta,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: _muted,
+                          fontFamily: 'JetBrains Mono',
+                          height: 1.2,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          TextButton(
+                            onPressed: onOpen,
+                            style: TextButton.styleFrom(
+                              backgroundColor: ArsiranPalette.adapt(
+                                Color(0x0FFFFFFF),
+                              ),
+                              foregroundColor: ArsiranPalette.adapt(
+                                Color(0xFFE2E8F0),
+                              ),
+                              minimumSize: const Size(0, 34),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                            child: Text(
+                              'Open',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                height: 1.2,
+                              ),
+                            ),
+                          ),
+                          const Spacer(),
+                          IconButton(
+                            onPressed: onDuplicate,
+                            tooltip: 'Duplicate project',
+                            icon: Icon(LucideIcons.copy, size: 15),
+                            color: _muted,
+                            style: IconButton.styleFrom(
+                              fixedSize: const Size(34, 34),
+                              minimumSize: const Size(34, 34),
+                              maximumSize: const Size(34, 34),
+                              padding: EdgeInsets.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                          ),
+                          if (confirmingDelete)
+                            TextButton.icon(
+                              onPressed: onDelete,
+                              style: TextButton.styleFrom(
+                                backgroundColor: ArsiranPalette.adapt(
+                                  Color(0x40F43F5E),
+                                ),
+                                foregroundColor: ArsiranPalette.adapt(
+                                  Color(0xFFFDA4AF),
+                                ),
+                                minimumSize: const Size(0, 34),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              icon: Icon(LucideIcons.check, size: 13),
+                              label: Text(
+                                'Delete',
+                                style: TextStyle(fontSize: 11),
+                              ),
+                            )
+                          else
+                            IconButton(
+                              onPressed: onDelete,
+                              tooltip: 'Delete project',
+                              icon: Icon(LucideIcons.trash2, size: 15),
+                              color: _muted,
+                              style: IconButton.styleFrom(
+                                fixedSize: const Size(34, 34),
+                                minimumSize: const Size(34, 34),
+                                maximumSize: const Size(34, 34),
+                                padding: EdgeInsets.zero,
+                                tapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _TemplateCard extends StatelessWidget {
@@ -2268,15 +2490,18 @@ class _TemplateCard extends StatelessWidget {
     required this.previewDoc,
     required this.onTap,
     this.locked = false,
+    this.compact = false,
   });
 
   final ProjectTemplate template;
   final VectorDocument previewDoc;
   final VoidCallback onTap;
   final bool locked;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
+    if (compact) return _buildCompact(context);
     return Opacity(
       opacity: locked ? 0.62 : 1,
       child: GlassSurface(
@@ -2442,6 +2667,162 @@ class _TemplateCard extends StatelessWidget {
           ),
         ),
       ),
+      ),
+    );
+  }
+
+  Widget _buildCompact(BuildContext context) {
+    final previewBg = ArsiranPalette.adapt(Color(0xFF0D0F14));
+    return Opacity(
+      opacity: locked ? 0.62 : 1,
+      child: GlassSurface(
+        color: _panel,
+        borderRadius: BorderRadius.circular(16),
+        blurSigma: 16,
+        matte: true,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(16),
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      width: 112,
+                      height: 80,
+                      color: previewBg,
+                      padding: const EdgeInsets.all(6),
+                      child: _DocumentThumbnail(
+                        doc: previewDoc,
+                        padding: 0,
+                        background: previewBg,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                template.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: ArsiranPalette.white,
+                                  height: 1.2,
+                                ),
+                              ),
+                            ),
+                            if (template.isPro) ...[
+                              const SizedBox(width: 4),
+                              const _ProBadge(),
+                            ],
+                            const SizedBox(width: 4),
+                            Icon(
+                              locked ? LucideIcons.crown : LucideIcons.plus,
+                              size: 15,
+                              color: locked ? _accentSoft : _muted,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                template.categoryLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  color: _muted,
+                                  height: 1.2,
+                                ),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 5),
+                              child: Text(
+                                '·',
+                                style: TextStyle(fontSize: 10.5, color: _muted),
+                              ),
+                            ),
+                            Text(
+                              '${template.width.round()}×${template.height.round()}',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                color: _muted,
+                                fontFamily: 'JetBrains Mono',
+                                height: 1.2,
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (template.paletteId != null) ...[
+                          const SizedBox(height: 4),
+                          _PaletteDots(
+                            colors: proPaletteById(template.paletteId!).colors,
+                            size: 10,
+                          ),
+                        ],
+                        const SizedBox(height: 4),
+                        Text(
+                          template.description,
+                          maxLines: template.isPro ? 1 : 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            height: 1.3,
+                            color: _muted,
+                          ),
+                        ),
+                        if (template.isPro) ...[
+                          const SizedBox(height: 3),
+                          Row(
+                            children: [
+                              Icon(
+                                LucideIcons.badgeCheck,
+                                size: 10,
+                                color: _accentSoft,
+                              ),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  template.paletteId == null
+                                      ? 'Commercial use · No attribution'
+                                      : '${proPaletteById(template.paletteId!).name} · Commercial use, no attribution',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w600,
+                                    color: _accentSoft,
+                                    height: 1.2,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

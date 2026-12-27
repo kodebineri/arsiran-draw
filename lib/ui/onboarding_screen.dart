@@ -44,8 +44,8 @@ final List<_OnboardingSlideData> _onboardingSlides = [
     eyebrow: 'Welcome',
     title: 'What is Arsiran Draw?',
     description:
-        'A tablet vector studio for stylus drawing, precise editing, and clean '
-        'exports—all offline.',
+        'A phone & tablet vector studio for stylus drawing, precise editing, '
+        'and clean exports—all offline.',
     mascotLine: "Hi! I'm your drawing sidekick.",
     mascotAsset: 'assets/branding/onboarding_fox_hero.png',
     mascotAlt: 'Arsiran Draw fox mascot holding a paintbrush',
@@ -100,7 +100,7 @@ final List<_OnboardingSlideData> _onboardingSlides = [
     highlights: [
       'Image trace & SVG/PDF/AI/PSD import',
       'Export SVG, PDF, PNG, JPG, HTML & JSON',
-      'Choose DPI and share from your tablet',
+      'Choose DPI and share from your phone or tablet',
     ],
   ),
   _OnboardingSlideData(
@@ -264,9 +264,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     required bool showAppearanceLabel,
     required bool isLast,
   }) {
-    final horizontal = compact ? 20.0 : 44.0;
+    final horizontal = compact ? 16.0 : 44.0;
     return SizedBox(
-      height: compact ? 58 : 72,
+      height: compact ? 52 : 72,
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: horizontal),
         child: Row(
@@ -348,6 +348,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     Size screen,
     _OnboardingSlideData slide,
   ) {
+    final phone = screen.width < 600;
+    if (phone) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+        child: Column(
+          children: [
+            _MascotStage(slide: slide, layout: _MascotLayout.phone),
+            SizedBox(height: screen.height > 700 ? 6 : 2),
+            Expanded(child: _buildSlidePager(context, screen)),
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Column(
@@ -393,6 +406,120 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final bottom = compact ? 16.0 : 24.0;
     final accent = ArsiranPalette.accent;
     final pro = ArsiranPalette.pro;
+    if (screen.width < 600) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          6,
+          16,
+          screen.height < 720 ? 10 : 16,
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 44,
+              child: isFirst
+                  ? const SizedBox.shrink()
+                  : Tooltip(
+                      message: 'Back',
+                      child: InkWell(
+                        key: const ValueKey('onboarding-back'),
+                        onTap: _finishing ? null : _previousPage,
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          width: 42,
+                          height: 48,
+                          alignment: Alignment.center,
+                          child: Icon(
+                            LucideIcons.chevronLeft,
+                            size: 22,
+                            color: ArsiranPalette.secondaryText,
+                          ),
+                        ),
+                      ),
+                    ),
+            ),
+            Expanded(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var i = 0; i < _onboardingSlides.length; i++)
+                    SizedBox(
+                      width: 18,
+                      height: 44,
+                      child: Center(
+                        child: GestureDetector(
+                          key: ValueKey('onboarding-dot-$i'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => _goToPage(i),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 200),
+                            curve: Curves.easeOutCubic,
+                            width: i == _page ? 20 : 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: i == _page
+                                  ? (_onboardingSlides[i].isPro
+                                      ? pro
+                                      : accent)
+                                  : ArsiranPalette.borderStrong,
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            SizedBox(
+              width: screen.width < 360 ? 116 : 136,
+              child: SizedBox(
+                height: 50,
+                child: FilledButton(
+                  key: ValueKey(
+                    isLast ? 'onboarding-finish' : 'onboarding-next',
+                  ),
+                  onPressed: _finishing ? null : _nextPage,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: accent,
+                    foregroundColor: ArsiranPalette.onColor(accent),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: isLast ? 10 : 14,
+                    ),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: const StadiumBorder(),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          isLast ? 'Start Free' : 'Next',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            fontFamily: 'Plus Jakarta Sans',
+                          ),
+                        ),
+                      ),
+                      if (!isLast) ...[
+                        const SizedBox(width: 4),
+                        const Icon(LucideIcons.chevronRight, size: 16),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: EdgeInsets.fromLTRB(horizontal, 8, horizontal, bottom),
       child: Center(
@@ -903,7 +1030,7 @@ class _OnboardingBrandMark extends StatelessWidget {
   }
 }
 
-enum _MascotLayout { split, portrait }
+enum _MascotLayout { split, portrait, phone }
 
 class _MascotStage extends StatelessWidget {
   const _MascotStage({required this.slide, required this.layout});
@@ -914,6 +1041,7 @@ class _MascotStage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final split = layout == _MascotLayout.split;
+    final phone = layout == _MascotLayout.phone;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final compactText = screenWidth < 600;
     return LayoutBuilder(
@@ -923,7 +1051,12 @@ class _MascotStage extends StatelessWidget {
             ? constraints.maxHeight
             : double.infinity;
         double mascotSize;
-        if (split) {
+        if (phone) {
+          final byScreen = (MediaQuery.sizeOf(context).height * 0.105)
+              .clamp(64.0, 88.0)
+              .toDouble();
+          mascotSize = math.min(maxWidth * 0.22, byScreen);
+        } else if (split) {
           final bubbleReserve = 98.0;
           final byHeight = maxHeight.isFinite
               ? (maxHeight - bubbleReserve).clamp(160.0, 380.0).toDouble()
@@ -936,7 +1069,12 @@ class _MascotStage extends StatelessWidget {
           mascotSize = math.min(maxWidth * 0.62, byScreen);
         }
         final bubbleMaxWidth = split ? 320.0 : 300.0;
-        final bubblePadding = split
+        final bubblePadding = phone
+            ? EdgeInsets.symmetric(
+                horizontal: compactText ? 12 : 16,
+                vertical: 8,
+              )
+            : split
             ? const EdgeInsets.symmetric(horizontal: 24, vertical: 12)
             : EdgeInsets.symmetric(
                 horizontal: compactText ? 16 : 20,
@@ -977,6 +1115,86 @@ class _MascotStage extends StatelessWidget {
                 const Color(0xFFF0328A).withValues(alpha: 0.09),
                 ArsiranPalette.accent.withValues(alpha: 0),
               ];
+        final bubbleWidget = AnimatedSwitcher(
+          duration: const Duration(milliseconds: 220),
+          switchInCurve: const Cubic(0.16, 1, 0.3, 1),
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.12),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
+            ),
+          ),
+          child: _MascotBubble(
+            key: ValueKey('mascot-bubble-${slide.id}'),
+            message: slide.mascotLine,
+            split: split,
+            compactText: compactText,
+            padding: bubblePadding,
+            tailLeft: phone,
+          ),
+        );
+        final mascotVisual = SizedBox(
+          width: mascotSize * 1.08,
+          height: mascotSize * 1.08,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Container(
+                width: mascotSize * 1.02,
+                height: mascotSize * 1.02,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: glowColors,
+                    stops: const [0, 0.55, 1],
+                  ),
+                ),
+              ),
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: Container(
+                  width: mascotSize * (split ? 0.58 : 0.44),
+                  height: split ? 14 : 8,
+                  margin: EdgeInsets.only(
+                    bottom: mascotSize * (split ? 0.06 : 0.04),
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(999),
+                    color: Colors.black.withValues(alpha: 0.18),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.24),
+                        blurRadius: 14,
+                        spreadRadius: 2,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              mascotWidget,
+            ],
+          ),
+        );
+        if (phone) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              mascotVisual,
+              const SizedBox(width: 8),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: bubbleWidget,
+                ),
+              ),
+            ],
+          );
+        }
         return Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -985,72 +1203,10 @@ class _MascotStage extends StatelessWidget {
                 constraints: BoxConstraints(
                   maxWidth: math.min(bubbleMaxWidth, maxWidth * 0.88),
                 ),
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
-                  switchInCurve: const Cubic(0.16, 1, 0.3, 1),
-                  switchOutCurve: Curves.easeInCubic,
-                  transitionBuilder: (child, animation) => FadeTransition(
-                    opacity: animation,
-                    child: SlideTransition(
-                      position: Tween<Offset>(
-                        begin: const Offset(0, 0.12),
-                        end: Offset.zero,
-                      ).animate(animation),
-                      child: child,
-                    ),
-                  ),
-                  child: _MascotBubble(
-                    key: ValueKey('mascot-bubble-${slide.id}'),
-                    message: slide.mascotLine,
-                    split: split,
-                    compactText: compactText,
-                    padding: bubblePadding,
-                  ),
-                ),
+                child: bubbleWidget,
               ),
               SizedBox(height: split ? 16 : 10),
-              SizedBox(
-                width: mascotSize * 1.08,
-                height: mascotSize * 1.08,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Container(
-                      width: mascotSize * 1.02,
-                      height: mascotSize * 1.02,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: RadialGradient(
-                          colors: glowColors,
-                          stops: const [0, 0.55, 1],
-                        ),
-                      ),
-                    ),
-                    Align(
-                      alignment: Alignment.bottomCenter,
-                      child: Container(
-                        width: mascotSize * (split ? 0.58 : 0.44),
-                        height: split ? 14 : 8,
-                        margin: EdgeInsets.only(
-                          bottom: mascotSize * (split ? 0.06 : 0.04),
-                        ),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(999),
-                          color: Colors.black.withValues(alpha: 0.18),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.24),
-                              blurRadius: 14,
-                              spreadRadius: 2,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    mascotWidget,
-                  ],
-                ),
-              ),
+              mascotVisual,
             ],
           ),
         );
@@ -1066,12 +1222,17 @@ class _MascotBubble extends StatelessWidget {
     required this.split,
     required this.compactText,
     required this.padding,
+    this.tailLeft = false,
   });
 
   final String message;
   final bool split;
   final bool compactText;
   final EdgeInsets padding;
+
+  /// Phone row layout places the mascot to the left of the bubble, so the tail
+  /// points left toward the mascot instead of down toward the mascot below.
+  final bool tailLeft;
 
   @override
   Widget build(BuildContext context) {
@@ -1113,17 +1274,24 @@ class _MascotBubble extends StatelessWidget {
           ),
         ),
         Positioned(
-          bottom: split ? -6 : -5,
+          left: tailLeft ? -5 : null,
+          bottom: tailLeft ? null : (split ? -6 : -5),
           child: Transform.rotate(
             angle: math.pi / 4,
             child: Container(
+              key: const ValueKey('onboarding-mascot-tail'),
               width: tailSize,
               height: tailSize,
               decoration: BoxDecoration(
                 color: fill,
                 borderRadius: BorderRadius.circular(2),
                 border: Border(
-                  right: BorderSide(color: border),
+                  left: tailLeft
+                      ? BorderSide(color: border)
+                      : BorderSide.none,
+                  right: tailLeft
+                      ? BorderSide.none
+                      : BorderSide(color: border),
                   bottom: BorderSide(color: border),
                 ),
               ),
@@ -1157,16 +1325,22 @@ class _OnboardingSlideContent extends StatelessWidget {
     final wash = data.isPro
         ? ArsiranPalette.proSoft
         : ArsiranPalette.accent.withValues(alpha: 0.16);
-    final titleSize = screenWidth >= 1180 ? 38.0 : (screenWidth >= 600 ? 32.0 : 24.0);
-    final bodySize = screenWidth >= 600 ? 15.5 : 13.5;
-    final highlightSize = screenWidth >= 600 ? 14.5 : 13.0;
+    final phone = screenWidth < 600;
+    final titleSize = screenWidth >= 1180
+        ? 38.0
+        : (screenWidth >= 600 ? 32.0 : (phone ? 22.5 : 24.0));
+    final bodySize = screenWidth >= 600 ? 15.5 : (phone ? 13.0 : 13.5);
+    final highlightSize = screenWidth >= 600 ? 14.5 : (phone ? 12.5 : 13.0);
     return LayoutBuilder(
       builder: (context, constraints) {
         return SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(vertical: 12),
+          padding: EdgeInsets.symmetric(vertical: phone ? 8 : 12),
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              minHeight: math.max(0, constraints.maxHeight - 24),
+              minHeight: math.max(
+                0,
+                constraints.maxHeight - (phone ? 16 : 24),
+              ),
             ),
             child: Center(
               child: ConstrainedBox(
@@ -1175,34 +1349,50 @@ class _OnboardingSlideContent extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 32,
-                          height: 32,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: wash,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(data.icon, size: 18, color: accentColor),
+                    if (phone)
+                      Text(
+                        data.eyebrow.toUpperCase(),
+                        style: TextStyle(
+                          color: accentColor,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.0,
+                          fontFamily: 'Plus Jakarta Sans',
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            data.eyebrow.toUpperCase(),
-                            style: TextStyle(
+                      )
+                    else
+                      Row(
+                        children: [
+                          Container(
+                            width: 32,
+                            height: 32,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: wash,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              data.icon,
+                              size: 18,
                               color: accentColor,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 1.15,
-                              fontFamily: 'Plus Jakarta Sans',
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              data.eyebrow.toUpperCase(),
+                              style: TextStyle(
+                                color: accentColor,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 1.15,
+                                fontFamily: 'Plus Jakarta Sans',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    SizedBox(height: phone ? 8 : 14),
                     Text(
                       data.title,
                       style: TextStyle(
@@ -1210,63 +1400,65 @@ class _OnboardingSlideContent extends StatelessWidget {
                         fontSize: titleSize,
                         fontWeight: FontWeight.w700,
                         height: 1.12,
-                        letterSpacing: -0.9,
+                        letterSpacing: phone ? -0.4 : -0.9,
                         fontFamily: 'Plus Jakarta Sans',
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    SizedBox(height: phone ? 8 : 10),
                     Text(
                       data.description,
                       style: TextStyle(
                         color: ArsiranPalette.mutedText,
                         fontSize: bodySize,
-                        height: 1.5,
+                        height: 1.45,
                         fontFamily: 'Plus Jakarta Sans',
                       ),
                     ),
-                    const SizedBox(height: 18),
+                    SizedBox(height: phone ? 10 : 18),
                     OnboardingSlidePreview(
                       slideId: data.id,
                       onOpenPro: onOpenPro,
                       onInteractionChanged: onInteractionChanged,
                     ),
-                    const SizedBox(height: 18),
-                    for (final item in data.highlights)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              width: 18,
-                              height: 18,
-                              margin: const EdgeInsets.only(top: 1),
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: wash,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                LucideIcons.check,
-                                size: 12,
-                                color: accentColor,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                item,
-                                style: TextStyle(
-                                  color: ArsiranPalette.secondaryText,
-                                  fontSize: highlightSize,
-                                  height: 1.4,
-                                  fontFamily: 'Plus Jakarta Sans',
+                    if (!phone) ...[
+                      const SizedBox(height: 18),
+                      for (final item in data.highlights)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: 18,
+                                height: 18,
+                                margin: const EdgeInsets.only(top: 1),
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: wash,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  LucideIcons.check,
+                                  size: 12,
+                                  color: accentColor,
                                 ),
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  item,
+                                  style: TextStyle(
+                                    color: ArsiranPalette.secondaryText,
+                                    fontSize: highlightSize,
+                                    height: 1.4,
+                                    fontFamily: 'Plus Jakarta Sans',
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
+                    ],
                     if (data.isPro) ...[
                       const SizedBox(height: 4),
                       Wrap(

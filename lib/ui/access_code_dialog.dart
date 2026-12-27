@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../state/studio_controller.dart';
 import 'app_palette.dart';
+import 'phone_sheet.dart';
 
 /// Hidden reviewer/local access-code unlock dialog, opened after tapping the
 /// version info in About four times.
@@ -10,17 +11,22 @@ Future<bool?> showAccessCodeDialog(
   BuildContext context, {
   required StudioController controller,
 }) {
-  return showDialog<bool>(
+  return showPhoneAwareDialog<bool>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => _AccessCodeDialog(controller: controller),
+    builder: (_, sheet) =>
+        _AccessCodeDialog(controller: controller, sheet: sheet),
   );
 }
 
 class _AccessCodeDialog extends StatefulWidget {
-  const _AccessCodeDialog({required this.controller});
+  const _AccessCodeDialog({
+    required this.controller,
+    this.sheet = false,
+  });
 
   final StudioController controller;
+  final bool sheet;
 
   @override
   State<_AccessCodeDialog> createState() => _AccessCodeDialogState();
@@ -66,7 +72,7 @@ class _AccessCodeDialogState extends State<_AccessCodeDialog> {
     final muted = ArsiranPalette.mutedText;
     final border = ArsiranPalette.border;
     final danger = ArsiranPalette.adapt(const Color(0xFFFDA4AF));
-    return AlertDialog(
+    final dialog = AlertDialog(
       key: const ValueKey('access-code-dialog'),
       backgroundColor: ArsiranPalette.dialogSurface,
       surfaceTintColor: Colors.transparent,
@@ -186,5 +192,6 @@ class _AccessCodeDialogState extends State<_AccessCodeDialog> {
         ),
       ],
     );
+    return presentPhoneDialog(sheet: widget.sheet, dialog: dialog);
   }
 }

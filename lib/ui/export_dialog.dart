@@ -7,6 +7,7 @@ import '../core/free_limits.dart';
 import '../core/units.dart';
 import '../models/vector.dart';
 import '../state/studio_controller.dart';
+import 'phone_sheet.dart';
 import 'rename_dialog.dart';
 
 class ExportRequest {
@@ -28,6 +29,15 @@ Future<ExportRequest?> showExportDialog(
   required VectorDocument doc,
   StudioController? controller,
 }) {
+  if (isPhonePortrait(context)) {
+    return showPhoneSheet<ExportRequest>(
+      context: context,
+      heightFactor: 0.92,
+      maxHeight: 760,
+      builder: (_) =>
+          _ExportDialog(doc: doc, controller: controller, sheet: true),
+    );
+  }
   return showDialog<ExportRequest>(
     context: context,
     builder: (_) => _ExportDialog(doc: doc, controller: controller),
@@ -35,10 +45,17 @@ Future<ExportRequest?> showExportDialog(
 }
 
 class _ExportDialog extends StatefulWidget {
-  const _ExportDialog({required this.doc, this.controller});
+  const _ExportDialog({
+    required this.doc,
+    this.controller,
+    this.sheet = false,
+  });
 
   final VectorDocument doc;
   final StudioController? controller;
+
+  /// Renders inside [PhoneSheetScaffold] instead of an [AlertDialog].
+  final bool sheet;
 
   @override
   State<_ExportDialog> createState() => _ExportDialogState();
@@ -498,30 +515,11 @@ class _ExportDialogState extends State<_ExportDialog> {
           : 'Current page · PDF · ${dims.width} × ${dims.height} px · ${dpi.round()} DPI';
     }
 
-    return AlertDialog(
-      backgroundColor: ArsiranPalette.dialogSurface,
-      surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: ArsiranPalette.adapt(Color(0x1FFFFFFF))),
-      ),
-      title: Text(
-        'Export Artwork',
-        style: TextStyle(
-          color: ArsiranPalette.white,
-          fontSize: 16,
-          fontWeight: FontWeight.w600,
-          fontFamily: 'Plus Jakarta Sans',
-        ),
-      ),
-      content: SizedBox(
-        width: 500,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
+    final contentColumn = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
                 padding: EdgeInsets.symmetric(
                   horizontal: 12,
                   vertical: 10,
@@ -844,37 +842,89 @@ class _ExportDialogState extends State<_ExportDialog> {
                   ),
                 ),
               ],
-            ],
-          ),
+      ],
+    );
+
+    if (widget.sheet) {
+      return PhoneSheetScaffold(
+        key: const ValueKey('export-sheet'),
+        title: 'Export Artwork',
+        closeKey: const ValueKey('export-sheet-close'),
+        onClose: () => Navigator.of(context).pop(),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+          child: contentColumn,
+        ),
+        footer: Row(
+          children: [
+            Expanded(
+              child: SizedBox(height: 44, child: _cancelButton(context)),
+            ),
+            SizedBox(width: 10),
+            Expanded(
+              flex: 2,
+              child: SizedBox(height: 44, child: _confirmButton(canSubmit)),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return AlertDialog(
+      backgroundColor: ArsiranPalette.dialogSurface,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: ArsiranPalette.adapt(Color(0x1FFFFFFF))),
+      ),
+      title: Text(
+        'Export Artwork',
+        style: TextStyle(
+          color: ArsiranPalette.white,
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          fontFamily: 'Plus Jakarta Sans',
         ),
       ),
+      content: SizedBox(
+        width: 500,
+        child: SingleChildScrollView(child: contentColumn),
+      ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          style: TextButton.styleFrom(
-            foregroundColor: ArsiranPalette.secondaryText,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-          ),
-          child: Text('Cancel'),
-        ),
-        FilledButton.icon(
-          key: ValueKey('export-confirm'),
-          onPressed: canSubmit ? () => _submit(_action) : null,
-          style: FilledButton.styleFrom(
-            backgroundColor: ArsiranPalette.accent,
-            foregroundColor: ArsiranPalette.onAccent,
-            disabledBackgroundColor: ArsiranPalette.adapt(Color(0x334F7DF3)),
-            disabledForegroundColor: ArsiranPalette.mutedText,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-          ),
-          icon: Icon(_primaryActionIcon, size: 16),
-          label: Text(_primaryActionLabel),
-        ),
+        _cancelButton(context),
+        _confirmButton(canSubmit),
       ],
+    );
+  }
+
+  Widget _cancelButton(BuildContext context) {
+    return TextButton(
+      onPressed: () => Navigator.of(context).pop(),
+      style: TextButton.styleFrom(
+        foregroundColor: ArsiranPalette.secondaryText,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+      ),
+      child: Text('Cancel'),
+    );
+  }
+
+  Widget _confirmButton(bool canSubmit) {
+    return FilledButton.icon(
+      key: ValueKey('export-confirm'),
+      onPressed: canSubmit ? () => _submit(_action) : null,
+      style: FilledButton.styleFrom(
+        backgroundColor: ArsiranPalette.accent,
+        foregroundColor: ArsiranPalette.onAccent,
+        disabledBackgroundColor: ArsiranPalette.adapt(Color(0x334F7DF3)),
+        disabledForegroundColor: ArsiranPalette.mutedText,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+      ),
+      icon: Icon(_primaryActionIcon, size: 16),
+      label: Text(_primaryActionLabel),
     );
   }
 
@@ -1564,7 +1614,10 @@ class _ExportDialogState extends State<_ExportDialog> {
     ];
     return LayoutBuilder(
       builder: (context, constraints) {
-        final cardWidth = (constraints.maxWidth - 10) / 2;
+        final singleColumn = constraints.maxWidth < 420;
+        final cardWidth = singleColumn
+            ? constraints.maxWidth
+            : (constraints.maxWidth - 10) / 2;
         return Wrap(
           spacing: 10,
           runSpacing: 10,

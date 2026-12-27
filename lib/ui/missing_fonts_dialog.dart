@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/font_manager.dart';
 import '../core/import_types.dart';
 import 'app_palette.dart';
+import 'phone_sheet.dart';
 
 /// Shows a confirmation dialog for missing fonts during file import. The user
 /// can either rasterize the imported artwork or replace every missing font
@@ -16,12 +17,13 @@ Future<MissingFontResolution?> resolveMissingFontsWithDialog(
   final fonts = available.isEmpty
       ? const <String>['Plus Jakarta Sans']
       : available;
-  return showDialog<MissingFontResolution>(
+  return showPhoneAwareDialog<MissingFontResolution>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => _MissingFontsDialog(
+    builder: (_, sheet) => _MissingFontsDialog(
       missingFonts: missingFonts,
       availableFonts: fonts,
+      sheet: sheet,
     ),
   );
 }
@@ -30,10 +32,12 @@ class _MissingFontsDialog extends StatefulWidget {
   const _MissingFontsDialog({
     required this.missingFonts,
     required this.availableFonts,
+    this.sheet = false,
   });
 
   final List<String> missingFonts;
   final List<String> availableFonts;
+  final bool sheet;
 
   @override
   State<_MissingFontsDialog> createState() => _MissingFontsDialogState();
@@ -58,7 +62,7 @@ class _MissingFontsDialogState extends State<_MissingFontsDialog> {
     final preview = missing.length > 3
         ? '${missing.take(3).join(', ')} +${missing.length - 3} more'
         : missing.join(', ');
-    return AlertDialog(
+    final dialog = AlertDialog(
       key: const ValueKey('missing-fonts-dialog'),
       backgroundColor: ArsiranPalette.dialogSurface,
       title: Row(
@@ -205,5 +209,6 @@ class _MissingFontsDialogState extends State<_MissingFontsDialog> {
         ),
       ],
     );
+    return presentPhoneDialog(sheet: widget.sheet, dialog: dialog);
   }
 }

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'app_palette.dart';
+import 'phone_sheet.dart';
 
 import '../core/text_layout.dart';
 import '../models/vector.dart';
@@ -11,9 +12,10 @@ Future<void> editTextObjectDialog(
   TextObject obj,
 ) async {
   controller.startEditingText(obj.id);
-  final result = await showDialog<String>(
+  final result = await showPhoneAwareDialog<String>(
     context: context,
-    builder: (_) => _TextEditDialog(initialContent: obj.content),
+    builder: (_, sheet) =>
+        _TextEditDialog(initialContent: obj.content, sheet: sheet),
   );
   controller.finishEditingText();
   if (result != null && result != obj.content) {
@@ -32,12 +34,13 @@ Future<void> editButtonLabelDialog(
   StudioController controller,
   ButtonObject obj,
 ) async {
-  final result = await showDialog<String>(
+  final result = await showPhoneAwareDialog<String>(
     context: context,
-    builder: (_) => _TextEditDialog(
+    builder: (_, sheet) => _TextEditDialog(
       initialContent: obj.content,
       title: 'Edit Button Label',
       hint: 'Button label',
+      sheet: sheet,
     ),
   );
   if (result != null && result != obj.content) {
@@ -54,11 +57,13 @@ class _TextEditDialog extends StatefulWidget {
     required this.initialContent,
     this.title = 'Edit Text',
     this.hint = 'Type your text.',
+    this.sheet = false,
   });
 
   final String initialContent;
   final String title;
   final String hint;
+  final bool sheet;
 
   @override
   State<_TextEditDialog> createState() => _TextEditDialogState();
@@ -81,7 +86,7 @@ class _TextEditDialogState extends State<_TextEditDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    final dialog = AlertDialog(
       backgroundColor: ArsiranPalette.dialogSurface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
@@ -148,5 +153,6 @@ class _TextEditDialogState extends State<_TextEditDialog> {
         ),
       ],
     );
+    return presentPhoneDialog(sheet: widget.sheet, dialog: dialog);
   }
 }

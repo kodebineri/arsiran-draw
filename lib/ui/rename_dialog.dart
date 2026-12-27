@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'app_palette.dart';
+import 'phone_sheet.dart';
 
 Future<String?> showRenameDialog(
   BuildContext context, {
@@ -7,12 +8,13 @@ Future<String?> showRenameDialog(
   required String initialValue,
   String confirmLabel = 'Rename',
 }) {
-  return showDialog<String>(
+  return showPhoneAwareDialog<String>(
     context: context,
-    builder: (_) => _RenameDialog(
+    builder: (_, sheet) => _RenameDialog(
       title: title,
       initialValue: initialValue,
       confirmLabel: confirmLabel,
+      sheet: sheet,
     ),
   );
 }
@@ -22,11 +24,13 @@ class _RenameDialog extends StatefulWidget {
     required this.title,
     required this.initialValue,
     required this.confirmLabel,
+    this.sheet = false,
   });
 
   final String title;
   final String initialValue;
   final String confirmLabel;
+  final bool sheet;
 
   @override
   State<_RenameDialog> createState() => _RenameDialogState();
@@ -58,7 +62,7 @@ class _RenameDialogState extends State<_RenameDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    final dialog = AlertDialog(
       backgroundColor: ArsiranPalette.dialogSurface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
@@ -126,5 +130,6 @@ class _RenameDialogState extends State<_RenameDialog> {
         ),
       ],
     );
+    return presentPhoneDialog(sheet: widget.sheet, dialog: dialog);
   }
 }

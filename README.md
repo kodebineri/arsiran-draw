@@ -1,6 +1,6 @@
 # Arsiran Draw
 
-Tablet-first vector illustration studio built with Flutter for Android tablets and iOS/iPadOS.
+Vector illustration studio built with Flutter for Android and iOS phones and tablets.
 
 ## Features
 
@@ -11,7 +11,8 @@ Tablet-first vector illustration studio built with Flutter for Android tablets a
 - Animated splash screen and first-launch 5-slide onboarding with fox mascot and interactive app previews
 - Saved projects and starter templates with live vector previews
 - Custom artboards with presets, length units (px/dp/cm/mm/in), rotation units (deg/rad), DPI, background color, and transparency
-- Separate Document Settings and Export dialogs
+- Separate Document Settings and Export sheets/dialogs
+- **Phone & tablet layouts** — portrait phones use a compact header with Export/Settings/view controls/modifiers in the ⋮ overflow menu, a scrollable bottom tool bar with direct icon-only Style/Layers/Palette buttons, bottom-sheet panels and dialogs (Document Settings, Export, Free Assets, Insert Image source chooser, Color Picker, Google Drive picker, Pages, Trace Image, privacy/rename/text/etc.), a bottom-docked Fill tray, a wrapped floating context menu, a full-width page bar that clears the rulers, and compact Welcome, Onboarding, and Settings layouts; tablets and desktop keep the vertical tool rail and docked side inspector.
 - SVG, PDF, PNG, JPG, `.arsiran.json`, and HTML export, plus project/image/SVG/PDF/AI/EPS/PSD import
 - Vector tools: select, node editing, perspective, pen, pencil, brush, shapes, lines, text, buttons, connectors, fill, eyedropper, and pan
 - Beta **Palm Rejection** in Settings → Stylus Input (also the tool-rail **Palm** modifier): ignores finger/palm touches while a stylus is down, lets touch pan/zoom only when the stylus is up; marked beta until verified on real stylus hardware
@@ -32,6 +33,8 @@ The full vector editor, local project saving, imports, Free Assets, font library
 - Basic Google Drive actions: Open from Google Drive, Insert Image → Google Drive, and single-export Save to Drive (Pro adds batch Drive export)
 
 Arsiran Pro is an optional one-time purchase that removes those limits (up to the 65536 px app ceiling and 2400 DPI, with raster exports capped at 8192 px per side) and adds 40 Pro brushes, 20 pattern fills, 48 job templates, 12 vector packs, 12 palettes, Pro export/production tools (batch export, batch printing, print-ready PDF), and batch Save to Drive. Pro-locked controls use crown markers, and the Studio header shows a PRO badge while Pro is active. Existing content never becomes locked or deleted when the entitlement is inactive.
+
+**Using Arsiran Pro on a second device:** Pro is tied to the store account (Google Play account), not an Arsiran Draw account — the app has no Arsiran sign-in. On another Android phone/tablet signed in to the **same Google Play account**, install Arsiran Draw, open the Arsiran Pro sheet or Settings, and tap **Restore Purchases**; the store receipt is restored and Pro unlocks locally (then works offline). If you tap **Purchase** again instead on a device signed in to that same Google Play account, Google Play refuses the duplicate (no second charge) and the app restores the existing purchase automatically, falling back to a "tap Restore Purchases" message if the restore cannot complete. There is no automatic cross-device account sync, and Android and iOS purchases are not linked.
 
 ## Standalone free build
 
@@ -111,4 +114,5 @@ Public GitHub copies for store listings: [Privacy](https://github.com/kodebineri
 - `lib/core/` — geometry, text layout, snapping, booleans, rendering, SVG export, templates, persistence, file pick/save
 - `lib/state/studio_controller.dart` — application state, history, selection, layers, and editing actions
 - `lib/ui/` — animated splash, onboarding, welcome screen, Studio shell, vector canvas, glass surfaces, inspector, settings, and panels
+- `store_assets/play/` — ready Play Store listing assets (`icon_512x512.png`, `feature_graphic_1024x500.jpg`); phone/tablet screenshots and preview video are still to be captured
 - `android/`, `ios/` — platform projects (plain dark native launch screens; Flutter renders the animated splash)

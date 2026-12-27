@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'app_palette.dart';
+import 'phone_sheet.dart';
 
 import '../core/units.dart';
 import '../models/vector.dart';
@@ -10,7 +11,7 @@ Future<void> showArtboardSizeLimitDialog(
   double dpi = defaultDpi,
   String? detail,
 }) {
-  return showDialog<void>(
+  return showPhoneAdaptiveDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
       backgroundColor: ArsiranPalette.dialogSurface,

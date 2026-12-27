@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/google_drive_service.dart';
 import 'app_palette.dart';
+import 'phone_sheet.dart';
 
 /// Lists folders and matching files from Google Drive and returns the selected
 /// file. Shows sign-in/authorization and network errors inline with Retry.
@@ -15,6 +16,20 @@ Future<GoogleDriveFile?> showGoogleDriveFilePicker(
   required List<String> extensions,
   String? subtitle,
 }) {
+  if (isPhonePortrait(context)) {
+    return showPhoneSheet<GoogleDriveFile>(
+      context: context,
+      heightFactor: 0.92,
+      maxHeight: 760,
+      builder: (_) => _GoogleDrivePickerDialog(
+        service: service,
+        title: title,
+        extensions: extensions,
+        subtitle: subtitle,
+        sheet: true,
+      ),
+    );
+  }
   return showDialog<GoogleDriveFile>(
     context: context,
     builder: (_) => _GoogleDrivePickerDialog(
@@ -32,12 +47,16 @@ class _GoogleDrivePickerDialog extends StatefulWidget {
     required this.title,
     required this.extensions,
     this.subtitle,
+    this.sheet = false,
   });
 
   final GoogleDriveService service;
   final String title;
   final List<String> extensions;
   final String? subtitle;
+
+  /// Renders inside [PhoneSheetScaffold] instead of a centered [Dialog].
+  final bool sheet;
 
   @override
   State<_GoogleDrivePickerDialog> createState() =>
@@ -186,9 +205,40 @@ class _GoogleDrivePickerDialogState extends State<_GoogleDrivePickerDialog> {
     final muted = ArsiranPalette.mutedText;
     final accentSoft = ArsiranPalette.accentSoft;
     final border = ArsiranPalette.border;
-    final search = _searchController.text.trim();
-    final searching = search.isNotEmpty;
     final maxHeight = MediaQuery.sizeOf(context).height * 0.78;
+    if (widget.sheet) {
+      return PhoneSheetScaffold(
+        key: const ValueKey('google-drive-picker-sheet'),
+        title: widget.title,
+        closeKey: const ValueKey('google-drive-close'),
+        onClose: () => Navigator.of(context).pop(),
+        body: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 10, 18, 8),
+              child: Text(
+                widget.subtitle ??
+                    'Files are read from Google Drive only when you choose them.',
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: muted,
+                  fontSize: 11,
+                  height: 1.35,
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+            ),
+            _searchField(text, muted, border),
+            _pathRow(text, muted),
+            Divider(height: 1, color: border),
+            Expanded(child: _buildBody(text, muted, accentSoft)),
+            Divider(height: 1, color: border),
+            _footerRow(muted),
+          ],
+        ),
+      );
+    }
     return Dialog(
       key: const ValueKey('google-drive-picker'),
       backgroundColor: ArsiranPalette.dialogSurface,
@@ -262,73 +312,8 @@ class _GoogleDrivePickerDialogState extends State<_GoogleDrivePickerDialog> {
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
-              child: TextField(
-                key: const ValueKey('google-drive-search'),
-                controller: _searchController,
-                onChanged: _onSearchChanged,
-                style: TextStyle(color: text, fontSize: 12.5),
-                decoration: InputDecoration(
-                  hintText: 'Search Google Drive…',
-                  hintStyle: TextStyle(color: muted, fontSize: 12.5),
-                  prefixIcon: Icon(LucideIcons.search, size: 16, color: muted),
-                  isDense: true,
-                  filled: true,
-                  fillColor: ArsiranPalette.adapt(const Color(0x12FFFFFF)),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(color: border),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(color: ArsiranPalette.accent),
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 34,
-                    height: 34,
-                    child: IconButton(
-                      key: const ValueKey('google-drive-up'),
-                      tooltip: 'Up one folder',
-                      padding: EdgeInsets.zero,
-                      onPressed: (_folders.length > 1 || searching)
-                          ? _goUp
-                          : null,
-                      icon: Icon(
-                        LucideIcons.arrowLeft,
-                        size: 17,
-                        color: (_folders.length > 1 || searching)
-                            ? text
-                            : muted.withValues(alpha: 0.45),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      searching
-                          ? 'Search results across Google Drive'
-                          : _folders.map((f) => f.name).join('  /  '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: muted,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        fontFamily: 'Plus Jakarta Sans',
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            _searchField(text, muted, border),
+            _pathRow(text, muted),
             Divider(height: 1, color: border),
             Flexible(
               child: SizedBox(
@@ -337,60 +322,133 @@ class _GoogleDrivePickerDialogState extends State<_GoogleDrivePickerDialog> {
               ),
             ),
             Divider(height: 1, color: border),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 8, 12, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Supported: ${widget.extensions.map((e) => e.toUpperCase()).join(' · ')}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: muted,
-                        fontSize: 10,
-                        fontFamily: 'Plus Jakarta Sans',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  TextButton.icon(
-                    key: const ValueKey('google-drive-unlink'),
-                    onPressed: (_unlinking || _loading) ? null : _unlinkAccount,
-                    style: TextButton.styleFrom(
-                      foregroundColor: ArsiranPalette.accentSoft,
-                      disabledForegroundColor: muted,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 6,
-                      ),
-                      minimumSize: const Size(0, 34),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    icon: _unlinking
-                        ? SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: muted,
-                            ),
-                          )
-                        : const Icon(LucideIcons.logOut, size: 14),
-                    label: const Text(
-                      'Unlink account',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        fontFamily: 'Plus Jakarta Sans',
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            _footerRow(muted),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _searchField(Color text, Color muted, Color border) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+      child: TextField(
+        key: const ValueKey('google-drive-search'),
+        controller: _searchController,
+        onChanged: _onSearchChanged,
+        style: TextStyle(color: text, fontSize: 12.5),
+        decoration: InputDecoration(
+          hintText: 'Search Google Drive…',
+          hintStyle: TextStyle(color: muted, fontSize: 12.5),
+          prefixIcon: Icon(LucideIcons.search, size: 16, color: muted),
+          isDense: true,
+          filled: true,
+          fillColor: ArsiranPalette.adapt(const Color(0x12FFFFFF)),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: border),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: ArsiranPalette.accent),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _pathRow(Color text, Color muted) {
+    final searching = _searchController.text.trim().isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 34,
+            height: 34,
+            child: IconButton(
+              key: const ValueKey('google-drive-up'),
+              tooltip: 'Up one folder',
+              padding: EdgeInsets.zero,
+              onPressed: (_folders.length > 1 || searching) ? _goUp : null,
+              icon: Icon(
+                LucideIcons.arrowLeft,
+                size: 17,
+                color: (_folders.length > 1 || searching)
+                    ? text
+                    : muted.withValues(alpha: 0.45),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              searching
+                  ? 'Search results across Google Drive'
+                  : _folders.map((f) => f.name).join('  /  '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: muted,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                fontFamily: 'Plus Jakarta Sans',
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _footerRow(Color muted) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 8, 12, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Supported: ${widget.extensions.map((e) => e.toUpperCase()).join(' · ')}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: muted,
+                fontSize: 10,
+                fontFamily: 'Plus Jakarta Sans',
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton.icon(
+            key: const ValueKey('google-drive-unlink'),
+            onPressed: (_unlinking || _loading) ? null : _unlinkAccount,
+            style: TextButton.styleFrom(
+              foregroundColor: ArsiranPalette.accentSoft,
+              disabledForegroundColor: muted,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              minimumSize: const Size(0, 34),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            icon: _unlinking
+                ? SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: muted,
+                    ),
+                  )
+                : const Icon(LucideIcons.logOut, size: 14),
+            label: const Text(
+              'Unlink account',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                fontFamily: 'Plus Jakarta Sans',
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

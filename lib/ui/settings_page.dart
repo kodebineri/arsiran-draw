@@ -15,6 +15,7 @@ import 'glass_surface.dart';
 import 'inspector_panel.dart' show showColorPickerDialog;
 import 'liquid_glass_background.dart';
 import 'onboarding_screen.dart';
+import 'phone_sheet.dart';
 import 'privacy_dialog.dart';
 import '../pro_bridge/pro_api.dart';
 import 'spiral_icon.dart';
@@ -81,7 +82,7 @@ Future<void> showAboutArsiranDialog(
 }) {
   final text = ArsiranPalette.primaryText;
   final muted = ArsiranPalette.mutedText;
-  return showDialog<void>(
+  return showPhoneAdaptiveDialog<void>(
     context: context,
     builder: (dialogContext) => AlertDialog(
       key: const ValueKey('about-dialog'),
@@ -269,6 +270,7 @@ class SettingsPage extends StatelessWidget {
         final muted = ArsiranPalette.mutedText;
         final border = ArsiranPalette.border;
         final settings = controller.settings;
+        final phonePortrait = isPhonePortrait(context);
 
         final scaffold = Scaffold(
           key: const ValueKey('settings-page'),
@@ -343,9 +345,9 @@ class SettingsPage extends StatelessWidget {
                 ),
                 Expanded(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 20,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: phonePortrait ? 12 : 16,
+                      vertical: phonePortrait ? 16 : 20,
                     ),
                     child: Center(
                       child: ConstrainedBox(
@@ -359,9 +361,7 @@ class SettingsPage extends StatelessWidget {
                               icon: LucideIcons.ruler,
                               title: 'Default Length Unit',
                               subtitle: 'Starting unit for new custom canvases. Choose "Form default" to let the canvas form start from pixels.',
-                              child: Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
+                              child: _SettingsOptionGrid(
                                 children: [
                                   for (final unit in const [
                                     null,
@@ -397,9 +397,7 @@ class SettingsPage extends StatelessWidget {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 8,
+                                  _SettingsOptionGrid(
                                     children: [
                                       _SettingsToolbarCard(
                                         key: const ValueKey('settings-dpi-ask'),
@@ -522,9 +520,7 @@ class SettingsPage extends StatelessWidget {
                               icon: LucideIcons.sunMoon,
                               title: 'Theme',
                               subtitle: 'Choose appearance for app chrome, dialogs, and settings.',
-                              child: Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
+                              child: _SettingsOptionGrid(
                                 children: [
                                   for (final mode in const [
                                     AppThemePreference.system,
@@ -597,11 +593,7 @@ class SettingsPage extends StatelessWidget {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 8,
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
+                                  _SettingsOptionGrid(
                                     children: [
                                       _SettingsToolbarCard(
                                         key: const ValueKey(
@@ -625,23 +617,22 @@ class SettingsPage extends StatelessWidget {
                                           controller.clearAllToolbarItems();
                                         },
                                       ),
-                                      Text(
-                                        '${settings.visibleToolbarItems.length} of ${allToolbarItemIds.length} shown',
-                                        key: const ValueKey(
-                                          'settings-toolbar-count',
-                                        ),
-                                        style: TextStyle(
-                                          color: muted,
-                                          fontSize: 10.5,
-                                          fontFamily: 'Plus Jakarta Sans',
-                                        ),
-                                      ),
                                     ],
                                   ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    '${settings.visibleToolbarItems.length} of ${allToolbarItemIds.length} shown',
+                                    key: const ValueKey(
+                                      'settings-toolbar-count',
+                                    ),
+                                    style: TextStyle(
+                                      color: muted,
+                                      fontSize: 10.5,
+                                      fontFamily: 'Plus Jakarta Sans',
+                                    ),
+                                  ),
                                   const SizedBox(height: 12),
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 8,
+                                  _SettingsOptionGrid(
                                     children: [
                                       for (final id in allToolbarItemIds)
                                         _SettingsToolbarCard(
@@ -677,10 +668,8 @@ class SettingsPage extends StatelessWidget {
                               icon: LucideIcons.refreshCcw,
                               title: 'Reset Settings',
                               subtitle: 'Restore every app setting to its default value: appearance, effects, toolbar, grid size, units, and resolution defaults.',
-                              child: Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                crossAxisAlignment: WrapCrossAlignment.center,
+                              child: _SettingsOptionGrid(
+                                columns: 1,
                                 children: [
                                   _SettingsToolbarCard(
                                     key: const ValueKey('settings-reset-all'),
@@ -798,8 +787,8 @@ class _SettingsSection extends StatelessWidget {
     final text = ArsiranPalette.primaryText;
     final muted = ArsiranPalette.mutedText;
     return GlassSurface(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(18),
+      margin: EdgeInsets.only(bottom: isPhonePortrait(context) ? 10 : 14),
+      padding: EdgeInsets.all(isPhonePortrait(context) ? 14 : 18),
       color: panel,
       borderRadius: BorderRadius.circular(16),
       border: ArsiranPalette.isLiquid ? null : Border.all(color: border),
@@ -1179,9 +1168,8 @@ class _ProSettingsPanel extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
+        _SettingsOptionGrid(
+          columns: 1,
           children: [
             if (!unlocked)
               _SettingsToolbarCard(
@@ -1473,9 +1461,7 @@ class _AccentColorPicker extends StatelessWidget {
     final isDefault = active == null || active == defaultAccentHex;
     final isCustom =
         !isDefault && !_accentPresets.any((preset) => preset.$3 == active);
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+    return _SettingsOptionGrid(
       children: [
         _AccentSwatchButton(
           key: const ValueKey('settings-accent-default'),
@@ -1539,7 +1525,7 @@ class _AccentSwatchButton extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Container(
-        height: 42,
+        height: isPhonePortrait(context) ? 46 : 42,
         padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
           color: selected
@@ -1575,15 +1561,19 @@ class _AccentSwatchButton extends StatelessWidget {
                         : null),
             ),
             const SizedBox(width: 7),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: selected
-                    ? ArsiranPalette.primaryText
-                    : ArsiranPalette.secondaryText,
-                fontFamily: 'Plus Jakarta Sans',
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: selected
+                      ? ArsiranPalette.primaryText
+                      : ArsiranPalette.secondaryText,
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
               ),
             ),
           ],
@@ -1657,9 +1647,8 @@ class _GridSizeSettingState extends State<_GridSizeSetting> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
+        _SettingsOptionGrid(
+          columns: 3,
           children: [
             for (final preset in _presets)
               _SettingsToolbarCard(
@@ -1764,6 +1753,7 @@ class _SettingsToolbarCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final phone = isPhonePortrait(context);
     final accent = ArsiranPalette.accent;
     final iconColor = selected
         ? ArsiranPalette.onAccent
@@ -1774,8 +1764,14 @@ class _SettingsToolbarCard extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(10),
         child: Container(
-          height: 42,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          height: phone ? null : 42,
+          constraints: phone
+              ? const BoxConstraints(minHeight: 48)
+              : const BoxConstraints(minHeight: 42),
+          padding: EdgeInsets.symmetric(
+            horizontal: 10,
+            vertical: phone ? 8 : 0,
+          ),
           decoration: BoxDecoration(
             color: selected
                 ? accent.withValues(alpha: 0.16)
@@ -1812,15 +1808,19 @@ class _SettingsToolbarCard extends StatelessWidget {
                       ),
               ),
               const SizedBox(width: 7),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  color: selected
-                      ? ArsiranPalette.primaryText
-                      : ArsiranPalette.secondaryText,
-                  fontFamily: 'Plus Jakarta Sans',
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: phone ? 2 : 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: selected
+                        ? ArsiranPalette.primaryText
+                        : ArsiranPalette.secondaryText,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
                 ),
               ),
               if (locked) ...[
@@ -1839,6 +1839,56 @@ class _SettingsToolbarCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Lays option chips out as a clean full-width / two-column grid on portrait
+/// phones, while keeping the compact desktop Wrap layout.
+class _SettingsOptionGrid extends StatelessWidget {
+  const _SettingsOptionGrid({
+    required this.children,
+    this.columns = 2,
+  });
+
+  final List<Widget> children;
+  final int columns;
+
+  static const double _spacing = 8;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!isPhonePortrait(context)) {
+      return Wrap(
+        spacing: _spacing,
+        runSpacing: _spacing,
+        children: children,
+      );
+    }
+    if (columns <= 1) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0) const SizedBox(height: _spacing),
+            children[i],
+          ],
+        ],
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width =
+            (constraints.maxWidth - _spacing * (columns - 1)) / columns;
+        return Wrap(
+          spacing: _spacing,
+          runSpacing: _spacing,
+          children: [
+            for (final child in children)
+              SizedBox(width: width, child: child),
+          ],
+        );
+      },
     );
   }
 }

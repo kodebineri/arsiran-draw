@@ -20,6 +20,7 @@ import 'font_catalog_dialog.dart';
 import 'image_fill_controls.dart';
 import 'glass_surface.dart';
 import 'palette_panel.dart';
+import 'phone_sheet.dart';
 import 'rename_dialog.dart';
 import 'slider_batch_scope.dart';
 import 'spiral_icon.dart';
@@ -77,6 +78,15 @@ final _gradientPresets = <({
 ];
 
 Future<String?> showColorPickerDialog(BuildContext context, String initial) {
+  if (isPhonePortrait(context)) {
+    return showPhoneSheet<String>(
+      context: context,
+      fitContent: true,
+      heightFactor: 0.92,
+      maxHeight: 680,
+      builder: (_) => _ColorPickerDialog(initial: initial, sheet: true),
+    );
+  }
   return showDialog<String>(
     context: context,
     builder: (_) => _ColorPickerDialog(initial: initial),
@@ -89,9 +99,12 @@ String _hexFromColor(Color color) {
 }
 
 class _ColorPickerDialog extends StatefulWidget {
-  const _ColorPickerDialog({required this.initial});
+  const _ColorPickerDialog({required this.initial, this.sheet = false});
 
   final String initial;
+
+  /// Renders inside [PhoneSheetScaffold] instead of an [AlertDialog].
+  final bool sheet;
 
   @override
   State<_ColorPickerDialog> createState() => _ColorPickerDialogState();
@@ -164,6 +177,167 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
       1,
     ).toColor();
 
+    final form = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Center(
+          child: SizedBox(
+            width: _wheelSize,
+            height: _wheelSize,
+            child: Listener(
+              key: ValueKey('color-wheel'),
+              behavior: HitTestBehavior.opaque,
+              onPointerDown: (e) => _updateFromWheel(e.localPosition),
+              onPointerMove: (e) => _updateFromWheel(e.localPosition),
+              child: CustomPaint(
+                painter: _ColorWheelPainter(hsv: _hsv),
+                size: Size.square(_wheelSize),
+              ),
+            ),
+          ),
+        ),
+        SizedBox(height: 16),
+        Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox(
+                width: 44,
+                height: 44,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    CustomPaint(painter: _CheckerPainter()),
+                    ColoredBox(color: selectedColor),
+                  ],
+                ),
+              ),
+            ),
+            SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                controller: _controller,
+                onChanged: _handleHexChanged,
+                style: TextStyle(
+                  color: ArsiranPalette.white,
+                  fontFamily: 'JetBrains Mono',
+                  fontSize: 13,
+                ),
+                decoration: InputDecoration(
+                  filled: true,
+                  fillColor: ArsiranPalette.adapt(Color(0x4D000000)),
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 11,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: ArsiranPalette.adapt(Color(0x1FFFFFFF))),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: _accent),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        SizedBox(height: 12),
+        Row(
+          children: [
+            SizedBox(
+              width: 78,
+              child: Text(
+                'Brightness',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: _slate400,
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+            ),
+            Expanded(
+              child: SizedBox(
+                height: widget.sheet ? 36 : 30,
+                child: SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    trackHeight: 4,
+                    activeTrackColor: fullBrightness,
+                    inactiveTrackColor: ArsiranPalette.adapt(Color(0x40000000)),
+                    thumbColor: ArsiranPalette.white,
+                    thumbShape: RoundSliderThumbShape(enabledThumbRadius: 7),
+                    overlayShape: RoundSliderOverlayShape(overlayRadius: 14),
+                  ),
+                  child: Slider(
+                    value: _hsv.value.clamp(0, 1),
+                    min: 0,
+                    max: 1,
+                    onChanged: (v) => _setHsv(_hsv.withValue(v)),
+                  ),
+                ),
+              ),
+            ),
+            SizedBox(
+              width: 38,
+              child: Text(
+                '${(_hsv.value * 100).round()}%',
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: _slate300,
+                  fontFamily: 'JetBrains Mono',
+                ),
+              ),
+            ),
+          ],
+        ),
+        SizedBox(height: 10),
+        Text(
+          'Presets',
+          style: TextStyle(
+            fontSize: 11,
+            color: _slate400,
+            fontFamily: 'Plus Jakarta Sans',
+          ),
+        ),
+        SizedBox(height: 6),
+        _SwatchGrid(
+          colors: _swatches,
+          selected: selectedHex,
+          itemHeight: widget.sheet ? 32 : 26,
+          onTap: (hex) => _setColor(parseColor(hex)),
+        ),
+      ],
+    );
+
+    if (widget.sheet) {
+      return PhoneSheetScaffold(
+        key: const ValueKey('color-picker-sheet'),
+        title: 'Color Picker',
+        closeKey: const ValueKey('color-picker-close'),
+        onClose: () => Navigator.of(context).pop(),
+        fitContent: true,
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+          child: form,
+        ),
+        footer: Row(
+          children: [
+            Expanded(
+              child: SizedBox(height: 44, child: _cancelButton(context)),
+            ),
+            SizedBox(width: 10),
+            Expanded(
+              flex: 2,
+              child: SizedBox(height: 44, child: _applyButton(selectedHex)),
+            ),
+          ],
+        ),
+      );
+    }
+
     return AlertDialog(
       backgroundColor: ArsiranPalette.dialogSurface,
       surfaceTintColor: Colors.transparent,
@@ -182,166 +356,39 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
       ),
       content: SizedBox(
         width: 360,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: SizedBox(
-                  width: _wheelSize,
-                  height: _wheelSize,
-                  child: Listener(
-                    key: ValueKey('color-wheel'),
-                    behavior: HitTestBehavior.opaque,
-                    onPointerDown: (e) => _updateFromWheel(e.localPosition),
-                    onPointerMove: (e) => _updateFromWheel(e.localPosition),
-                    child: CustomPaint(
-                      painter: _ColorWheelPainter(hsv: _hsv),
-                      size: Size.square(_wheelSize),
-                    ),
-                  ),
-                ),
-              ),
-              SizedBox(height: 16),
-              Row(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: SizedBox(
-                      width: 44,
-                      height: 44,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          CustomPaint(painter: _CheckerPainter()),
-                          ColoredBox(color: selectedColor),
-                        ],
-                      ),
-                    ),
-                  ),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      controller: _controller,
-                      onChanged: _handleHexChanged,
-                      style: TextStyle(
-                        color: ArsiranPalette.white,
-                        fontFamily: 'JetBrains Mono',
-                        fontSize: 13,
-                      ),
-                      decoration: InputDecoration(
-                        filled: true,
-                        fillColor: ArsiranPalette.adapt(Color(0x4D000000)),
-                        contentPadding: EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 11,
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(color: ArsiranPalette.adapt(Color(0x1FFFFFFF))),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(color: _accent),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              SizedBox(height: 12),
-              Row(
-                children: [
-                  SizedBox(
-                    width: 78,
-                    child: Text(
-                      'Brightness',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: _slate400,
-                        fontFamily: 'Plus Jakarta Sans',
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: SizedBox(
-                      height: 30,
-                      child: SliderTheme(
-                        data: SliderTheme.of(context).copyWith(
-                          trackHeight: 4,
-                          activeTrackColor: fullBrightness,
-                          inactiveTrackColor: ArsiranPalette.adapt(Color(0x40000000)),
-                          thumbColor: ArsiranPalette.white,
-                          thumbShape: RoundSliderThumbShape(enabledThumbRadius: 7),
-                          overlayShape: RoundSliderOverlayShape(overlayRadius: 14),
-                        ),
-                        child: Slider(
-                          value: _hsv.value.clamp(0, 1),
-                          min: 0,
-                          max: 1,
-                          onChanged: (v) => _setHsv(_hsv.withValue(v)),
-                        ),
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: 38,
-                    child: Text(
-                      '${(_hsv.value * 100).round()}%',
-                      textAlign: TextAlign.right,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: _slate300,
-                        fontFamily: 'JetBrains Mono',
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              SizedBox(height: 10),
-              Text(
-                'Presets',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: _slate400,
-                  fontFamily: 'Plus Jakarta Sans',
-                ),
-              ),
-              SizedBox(height: 6),
-              _SwatchGrid(
-                colors: _swatches,
-                selected: selectedHex,
-                itemHeight: 26,
-                onTap: (hex) => _setColor(parseColor(hex)),
-              ),
-            ],
-          ),
-        ),
+        child: SingleChildScrollView(child: form),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          style: TextButton.styleFrom(
-            foregroundColor: _muted,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-          ),
-          child: Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(selectedHex),
-          style: FilledButton.styleFrom(
-            backgroundColor: _accent,
-            foregroundColor: ArsiranPalette.onAccent,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-          ),
-          child: Text('Apply'),
-        ),
+        _cancelButton(context),
+        _applyButton(selectedHex),
       ],
+    );
+  }
+
+  Widget _cancelButton(BuildContext context) {
+    return TextButton(
+      onPressed: () => Navigator.of(context).pop(),
+      style: TextButton.styleFrom(
+        foregroundColor: _muted,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+      ),
+      child: Text('Cancel'),
+    );
+  }
+
+  Widget _applyButton(String selectedHex) {
+    return FilledButton(
+      onPressed: () => Navigator.of(context).pop(selectedHex),
+      style: FilledButton.styleFrom(
+        backgroundColor: _accent,
+        foregroundColor: ArsiranPalette.onAccent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+      ),
+      child: Text('Apply'),
     );
   }
 }
@@ -434,10 +481,15 @@ class InspectorPanel extends StatefulWidget {
     super.key,
     required this.controller,
     required this.tab,
+    this.popup = false,
   });
 
   final StudioController controller;
   final String tab;
+
+  /// When true the content is rendered without its docked glass surface so a
+  /// floating popup card can provide its own rounded background.
+  final bool popup;
 
   @override
   State<InspectorPanel> createState() => _InspectorPanelState();
@@ -618,28 +670,32 @@ class _InspectorPanelState extends State<InspectorPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final content = switch (widget.tab) {
+      'layers' => _buildLayersTab(),
+      'palette' => PaletteManagerPanel(controller: c),
+      _ => _buildStyleTab(),
+    };
     return Stack(
       key: _panelStackKey,
       children: [
-        GlassSurface(
-          color: _panel,
-          borderRadius: BorderRadius.zero,
-          border: Border(
-            left: BorderSide(
-              color: ArsiranPalette.adapt(
-                ArsiranPalette.isLiquid
-                    ? Color(0x24FFFFFF)
-                    : Color(0x1AFFFFFF),
+        if (widget.popup)
+          Positioned.fill(child: content)
+        else
+          GlassSurface(
+            color: _panel,
+            borderRadius: BorderRadius.zero,
+            border: Border(
+              left: BorderSide(
+                color: ArsiranPalette.adapt(
+                  ArsiranPalette.isLiquid
+                      ? Color(0x24FFFFFF)
+                      : Color(0x1AFFFFFF),
+                ),
               ),
             ),
+            blurSigma: 24,
+            child: content,
           ),
-          blurSigma: 24,
-          child: switch (widget.tab) {
-            'layers' => _buildLayersTab(),
-            'palette' => PaletteManagerPanel(controller: c),
-            _ => _buildStyleTab(),
-          },
-        ),
         if (_layerPulseLocal != null)
           Positioned(
             left: _layerPulseLocal!.dx - kTouchPulseDiameter / 2,
