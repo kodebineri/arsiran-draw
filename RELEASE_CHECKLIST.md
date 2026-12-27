@@ -12,12 +12,12 @@ This is the practical checklist for taking the current workspace to a Play Store
 ## Current status snapshot
 
 - `flutter analyze` is clean in both Pro-overlay and standalone Free modes.
-- Pro-overlay test suite currently passes: **216 tests** (standalone Free build: **182 passed + 5 skipped**).
+- Pro-overlay test suite currently passes: **221 tests** (standalone Free build: **187 passed + 5 skipped**).
 - Phone portrait and tablet layouts are implemented: portrait phones use a phone-first editor (⋮ overflow for Export/Settings/view/modifiers, bottom horizontal tool bar with direct icon-only Style/Layers/Palette buttons, bottom-sheet panels/dialogs, bottom Fill tray, wrapped context menu, ruler-aware full-width page bar) plus compact Welcome, Onboarding, and Settings layouts; tablets/desktop keep the side rail and docked inspector. Real phone/tablet device checks remain part of the beta.
 - `flutter build apk --debug` and `flutter build apk --release` have both been verified on Android Gradle. The release APK was signed with the local upload certificate (`android/key.properties`); rerun after final code changes.
 - Release signing loads `android/key.properties` when present (gitignored) and falls back to debug signing only for local release testing; complete the keystore backup, Play App Signing enrollment, and release/Play SHA-1 Android OAuth client before publishing.
 - Production RevenueCat / Play Console configuration, Google Drive OAuth production configuration/verification, phone/tablet screenshots + preview video (512 icon + 1024×500 feature graphic supplied), and real-device purchase/Drive/print verification are still pending.
-- `.env` (gitignored) holds configurable RevenueCat and Google Drive client IDs/keys; `.env.example` is committed and `tool/setup_env.ps1`/`.sh` copies it on clean checkouts. No `--dart-define` is required (optional fallback remains).
+- `.env` (gitignored) holds configurable RevenueCat keys, Google Drive client IDs, and optional iOS `APP_STORE_ID` (post-export rating prompt); `.env.example` is committed and `tool/setup_env.ps1`/`.sh` copies it on clean checkouts. No `--dart-define` is required (optional fallback remains). Android rating links use `com.kodebineri.arsiran.draw` directly; add `APP_STORE_ID=<numeric id>` to `.env` before an iOS release.
 - Firebase/Firestore access-code verification uses `android/app/google-services.json`; Firestore `user_access` docs need `code` (string) and `is_active` (boolean), plus rules for the one-document query. Reviewer unlock instructions and privacy disclosure are in `../arsiran-draw-pro/docs/access_code_setup.md` and the Privacy & Network dialog.
 - iOS cannot be built on Windows; treat iOS as a separate release track.
 
@@ -293,6 +293,7 @@ Install from the Play internal-testing link on a real Android device/tablet (plu
 - [ ] Google Drive (real device): Welcome Open from Drive, Insert Image → Local device/Google Drive, Save to Drive (free single; Pro batch ZIP/PDF), folder/search/retry, Settings linked account info, unlink confirmation, and next-action account prompt work.
 - [ ] Import SVG/PDF/AI/EPS/PSD/images and drag/drop/open-with flows work.
 - [ ] Export SVG/PDF/PNG/JPG/HTML/JSON and share sheet works.
+- [ ] At the 1st, 10th, 100th, and 200th successful exports, the store rating prompt appears (bottom sheet on portrait phones, centered dialog on tablets/desktop) and states the milestone (e.g. "That's your 1st export"); **Rate** opens the Play Store listing without crashing (iOS uses the App Store link when `APP_STORE_ID` is configured) and stops later prompts; dismissing/Not now allows the next milestone; non-milestone exports stay quiet; `exportCount`, `reviewPromptMilestone`, and `reviewRated` persist across relaunch and Reset Settings.
 - [ ] Privacy & Network dialog and legal links open (Drive, Print, unlink disclosures match `PRIVACY.md`).
 - [ ] Phone and tablet layouts, both orientations, back gesture, and Android 7.0+ minimum behavior verified.
 

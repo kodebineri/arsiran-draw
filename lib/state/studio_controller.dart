@@ -675,6 +675,9 @@ class StudioController extends ChangeNotifier {
         customCanvasPresets: settings.customCanvasPresets,
         onboardingSeen: settings.onboardingSeen,
         firstExportSeen: settings.firstExportSeen,
+        exportCount: settings.exportCount,
+        reviewPromptMilestone: settings.reviewPromptMilestone,
+        reviewRated: settings.reviewRated,
         accessCodeUnlocked: settings.accessCodeUnlocked,
       ),
     );
@@ -2038,6 +2041,12 @@ class StudioController extends ChangeNotifier {
     return '$count ${count == 1 ? 'page' : 'pages'}';
   }
 
+  /// Export-count milestones that trigger the store rating prompt.
+  static const List<int> reviewPromptMilestones = [1, 10, 100, 200];
+
+  /// Export-count milestone waiting for the UI to display a rating prompt.
+  int? _pendingReviewPromptMilestone;
+
   /// Marks the one-time first-export milestone and returns true when this
   /// export is the first successful export.
   Future<bool> _consumeFirstExportMilestone() async {
@@ -2046,7 +2055,41 @@ class StudioController extends ChangeNotifier {
     return true;
   }
 
-  Future<void> _saveArtwork(
+  /// Returns the export-count milestone the UI should show the rating prompt
+  /// for now (10, 100, or 200), then clears it. Returns null when no prompt is
+  /// due.
+  int? takeReviewPromptMilestone() {
+    final milestone = _pendingReviewPromptMilestone;
+    _pendingReviewPromptMilestone = null;
+    return milestone;
+  }
+
+  /// Records that the user chose to rate the app; later milestones stay quiet.
+  Future<void> markReviewRated() async {
+    if (settings.reviewRated) return;
+    await updateSettings(settings.copyWith(reviewRated: true));
+  }
+
+  Future<void> _recordSuccessfulExport() async {
+    final nextCount = settings.exportCount + 1;
+    final promptMilestone =
+        reviewPromptMilestones.contains(nextCount) &&
+                !settings.reviewRated &&
+                settings.reviewPromptMilestone < nextCount
+            ? nextCount
+            : null;
+    final nextMilestone =
+        promptMilestone ?? settings.reviewPromptMilestone;
+    await updateSettings(
+      settings.copyWith(
+        exportCount: nextCount,
+        reviewPromptMilestone: nextMilestone,
+      ),
+    );
+    if (!_disposed) _pendingReviewPromptMilestone = promptMilestone;
+  }
+
+  Future<bool> _saveArtwork(
     ExportFormat format, {
     double? dpi,
     ExportOptions options = const ExportOptions(),
@@ -2055,7 +2098,7 @@ class StudioController extends ChangeNotifier {
       final unlocked = await _ensureExportProAccess(
         'Unlock Pro export options and production tools.',
       );
-      if (!unlocked) return;
+      if (!unlocked) return false;
     }
     final exportDpi = _effectiveExportDpi(dpi);
     final label = _effectiveExportLabel(format, options);
@@ -2071,11 +2114,11 @@ class StudioController extends ChangeNotifier {
       );
     } catch (_) {
       showToast('Could not export $label');
-      return;
+      return false;
     }
-    if (!saved || _disposed) return;
+    if (!saved || _disposed) return false;
     final wasFirst = await _consumeFirstExportMilestone();
-    if (_disposed) return;
+    if (_disposed) return false;
     if (batch) {
       showToast('Batch export complete · $pageCount saved', celebrate: true);
     } else if (wasFirst) {
@@ -2083,6 +2126,7 @@ class StudioController extends ChangeNotifier {
     } else {
       showToast('Saved $label to device');
     }
+    return true;
   }
 
   /// Free: print the current page via the system print dialog (PDF capped at
@@ -2223,7 +2267,7 @@ class StudioController extends ChangeNotifier {
     return kFreeMaxExportDpi;
   }
 
-  Future<void> shareArtwork(
+  Future<bool> shareArtwork(
     ExportFormat format, {
     double? dpi,
     ExportOptions options = const ExportOptions(),
@@ -2232,7 +2276,7 @@ class StudioController extends ChangeNotifier {
       final unlocked = await _ensureExportProAccess(
         'Unlock Pro export options and production tools.',
       );
-      if (!unlocked) return;
+      if (!unlocked) return false;
     }
     final exportDpi = _effectiveExportDpi(dpi);
     final label = _effectiveExportLabel(format, options);
@@ -2247,69 +2291,79 @@ class StudioController extends ChangeNotifier {
       );
     } catch (_) {
       showToast('Could not share $label');
-      return;
+      return false;
     }
-    if (_disposed) return;
+    if (_disposed) return false;
     if (batch) {
       await _consumeFirstExportMilestone();
-      if (_disposed) return;
+      if (_disposed) return false;
       showToast('Batch export complete · $pageCount shared', celebrate: true);
-      return;
+      return true;
     }
-    if (settings.firstExportSeen) return;
+    if (settings.firstExportSeen) return true;
     final wasFirst = await _consumeFirstExportMilestone();
     if (wasFirst && !_disposed) {
       showToast('First export shared · $label', celebrate: true);
     }
+    return true;
   }
 
-  Future<void> exportJson() => _saveArtwork(ExportFormat.json);
+  Future<bool> exportJson() => _saveArtwork(ExportFormat.json);
 
-  Future<void> exportSvg({
+  Future<bool> exportSvg({
     double? dpi,
     ExportOptions options = const ExportOptions(),
   }) =>
       _saveArtwork(ExportFormat.svg, dpi: dpi, options: options);
 
-  Future<void> exportPng({
+  Future<bool> exportPng({
     double? dpi,
     ExportOptions options = const ExportOptions(),
   }) =>
       _saveArtwork(ExportFormat.png, dpi: dpi, options: options);
 
-  Future<void> exportJpg({
+  Future<bool> exportJpg({
     double? dpi,
     ExportOptions options = const ExportOptions(),
   }) =>
       _saveArtwork(ExportFormat.jpg, dpi: dpi, options: options);
 
-  Future<void> exportHtml({
+  Future<bool> exportHtml({
     double? dpi,
     ExportOptions options = const ExportOptions(),
   }) =>
       _saveArtwork(ExportFormat.html, dpi: dpi, options: options);
 
-  Future<void> exportPdf({
+  Future<bool> exportPdf({
     double? dpi,
     ExportOptions options = const ExportOptions(),
   }) =>
       _saveArtwork(ExportFormat.pdf, dpi: dpi, options: options);
 
-  Future<void> exportArtwork(
+  Future<bool> exportArtwork(
     ExportFormat format, {
     double? dpi,
     ExportAction action = ExportAction.save,
     ExportOptions options = const ExportOptions(),
   }) async {
+    final bool succeeded;
     if (action == ExportAction.drive) {
-      await exportArtworkToGoogleDrive(format, dpi: dpi, options: options);
+      succeeded = await exportArtworkToGoogleDrive(
+        format,
+        dpi: dpi,
+        options: options,
+      );
     } else if (action == ExportAction.print) {
-      await printArtwork(dpi: dpi, options: options);
+      succeeded = await printArtwork(dpi: dpi, options: options);
     } else if (action == ExportAction.share) {
-      await shareArtwork(format, dpi: dpi, options: options);
+      succeeded = await shareArtwork(format, dpi: dpi, options: options);
     } else {
-      await _saveArtwork(format, dpi: dpi, options: options);
+      succeeded = await _saveArtwork(format, dpi: dpi, options: options);
     }
+    if (succeeded && !_disposed) {
+      await _recordSuccessfulExport();
+    }
+    return succeeded;
   }
 
   // Viewport and tools ----------------------------------------------------------------

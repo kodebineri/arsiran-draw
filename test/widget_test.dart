@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:arsiran_draw/pro_bridge/pro_api.dart';
@@ -42,6 +44,7 @@ import 'package:arsiran_draw/ui/liquid_glass_background.dart';
 import 'package:arsiran_draw/ui/page_controls.dart';
 import 'package:arsiran_draw/ui/privacy_dialog.dart';
 import 'package:arsiran_draw/ui/rename_dialog.dart';
+import 'package:arsiran_draw/ui/review_prompt.dart';
 import 'package:arsiran_draw/ui/visual_effects.dart';
 import 'package:arsiran_draw/ui/inspector_panel.dart' show showColorPickerDialog;
 import 'package:arsiran_draw/ui/insert_image_source_dialog.dart';
@@ -7310,5 +7313,303 @@ void main() {
     expect(result.status, BillingActionStatus.unavailable);
     expect(result.brushBundleUnlocked, isFalse);
     controller.dispose();
+  });
+
+  test('non-milestone exports count without triggering the rating prompt',
+      () async {
+    final store = _MemorySettingsStore(
+      initial: const AppSettings(
+        onboardingSeen: true,
+        exportCount: 1,
+        reviewPromptMilestone: 1,
+      ),
+    );
+    final files = _FakeExportFileService();
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: store,
+      fileService: files,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    expect(controller.settings.exportCount, 1);
+    expect(controller.settings.reviewPromptMilestone, 1);
+    expect(controller.settings.reviewRated, isFalse);
+
+    expect(await controller.exportArtwork(ExportFormat.png), isTrue);
+    expect(files.saved, hasLength(1));
+    expect(controller.settings.exportCount, 2);
+    expect(controller.takeReviewPromptMilestone(), isNull);
+    expect(controller.settings.reviewPromptMilestone, 1);
+    expect(store.settings.exportCount, 2);
+  });
+
+  test(
+      'review prompt triggers at 1st, 10th, 100th and 200th successful exports',
+      () async {
+    final files = _FakeExportFileService();
+    final store = _MemorySettingsStore(
+      initial: const AppSettings(onboardingSeen: true),
+    );
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: store,
+      fileService: files,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+
+    expect(await controller.exportArtwork(ExportFormat.png), isTrue);
+    expect(controller.settings.exportCount, 1);
+    expect(controller.takeReviewPromptMilestone(), 1);
+    expect(controller.takeReviewPromptMilestone(), isNull);
+    expect(controller.settings.reviewPromptMilestone, 1);
+    expect(controller.settings.reviewRated, isFalse);
+
+    // Not rating ("Not now" / dismiss) allows later milestones; exports
+    // between milestones stay quiet.
+    for (var i = 0; i < 8; i++) {
+      expect(await controller.exportArtwork(ExportFormat.png), isTrue);
+      expect(controller.takeReviewPromptMilestone(), isNull);
+    }
+    expect(controller.settings.exportCount, 9);
+    expect(await controller.exportArtwork(ExportFormat.png), isTrue);
+    expect(controller.settings.exportCount, 10);
+    expect(controller.takeReviewPromptMilestone(), 10);
+    expect(controller.settings.reviewPromptMilestone, 10);
+
+    for (var i = 0; i < 89; i++) {
+      expect(await controller.exportArtwork(ExportFormat.png), isTrue);
+      expect(controller.takeReviewPromptMilestone(), isNull);
+    }
+    expect(controller.settings.exportCount, 99);
+    expect(await controller.exportArtwork(ExportFormat.png), isTrue);
+    expect(controller.settings.exportCount, 100);
+    expect(controller.takeReviewPromptMilestone(), 100);
+
+    // Serialization and Reset Settings preserve counters/state.
+    expect(store.settings.exportCount, 100);
+    expect(store.settings.reviewPromptMilestone, 100);
+    expect(store.settings.reviewRated, isFalse);
+    expect(store.settings.toJson()['exportCount'], 100);
+    expect(store.settings.toJson()['reviewPromptMilestone'], 100);
+    expect(store.settings.toJson().containsKey('reviewRated'), isFalse);
+    final restored = AppSettings.fromJson(store.settings.toJson());
+    expect(restored.exportCount, 100);
+    expect(restored.reviewPromptMilestone, 100);
+    expect(restored.reviewRated, isFalse);
+
+    await controller.resetAllSettings();
+    expect(controller.settings.exportCount, 100);
+    expect(controller.settings.reviewPromptMilestone, 100);
+    expect(controller.settings.reviewRated, isFalse);
+
+    // Choosing to rate persists and stops the 200th milestone prompt.
+    await controller.markReviewRated();
+    expect(controller.settings.reviewRated, isTrue);
+    expect(store.settings.toJson()['reviewRated'], isTrue);
+    await controller.resetAllSettings();
+    expect(controller.settings.reviewRated, isTrue);
+
+    final ratedStore = _MemorySettingsStore(
+      initial: const AppSettings(
+        onboardingSeen: true,
+        exportCount: 199,
+        reviewPromptMilestone: 100,
+        reviewRated: true,
+      ),
+    );
+    final ratedController = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: ratedStore,
+      fileService: files,
+    );
+    addTearDown(ratedController.dispose);
+    await ratedController.init();
+    expect(await ratedController.exportArtwork(ExportFormat.png), isTrue);
+    expect(ratedController.settings.exportCount, 200);
+    expect(ratedController.takeReviewPromptMilestone(), isNull);
+    expect(ratedController.settings.reviewPromptMilestone, 100);
+
+    // Without a rating, the 200th export triggers the final prompt.
+    final notRatedStore = _MemorySettingsStore(
+      initial: const AppSettings(
+        onboardingSeen: true,
+        exportCount: 199,
+        reviewPromptMilestone: 100,
+      ),
+    );
+    final notRated = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: notRatedStore,
+      fileService: files,
+    );
+    addTearDown(notRated.dispose);
+    await notRated.init();
+    expect(await notRated.exportArtwork(ExportFormat.png), isTrue);
+    expect(notRated.settings.exportCount, 200);
+    expect(notRated.takeReviewPromptMilestone(), 200);
+    expect(notRated.settings.reviewPromptMilestone, 200);
+  });
+
+  test('store review URIs target Play Store and App Store with fallback',
+      () async {
+    final android = storeReviewUris(platform: TargetPlatform.android);
+    expect(android.first.scheme, 'market');
+    expect(
+      android.first.queryParameters['id'],
+      'com.kodebineri.arsiran.draw',
+    );
+    expect(android.last.toString(), arsiranPlayStoreUrl);
+    expect(storeReviewUris(platform: TargetPlatform.iOS), isEmpty);
+    final ios = storeReviewUris(
+      platform: TargetPlatform.iOS,
+      appStoreId: '123456789',
+    );
+    expect(ios.single.toString(), contains('id123456789'));
+    expect(ios.single.queryParameters['action'], 'write-review');
+
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final attempted = <Uri>[];
+    final opened = await openStoreReviewPage(
+      launcher: (uri) async {
+        attempted.add(uri);
+        return uri.scheme == 'https';
+      },
+    );
+    expect(opened, isTrue);
+    expect(attempted.map((uri) => uri.scheme).toList(), ['market', 'https']);
+  });
+
+  testWidgets('1st successful export shows a one-time phone rating sheet',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final files = _FakeExportFileService();
+    final settingsStore = _MemorySettingsStore();
+    final opened = <Uri>[];
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: settingsStore,
+      fileService: files,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Review Prompt Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(
+            controller: controller,
+            externalUrlLauncher: (uri) async {
+              opened.add(uri);
+              return true;
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> exportFromPhoneMenu() async {
+      await tester.tap(find.byKey(const ValueKey('header-overflow-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('overflow-export')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('export-confirm')));
+      await tester.pumpAndSettle();
+    }
+
+    await exportFromPhoneMenu();
+    expect(files.saved, hasLength(1));
+    expect(controller.settings.exportCount, 1);
+    expect(controller.settings.reviewPromptMilestone, 1);
+    expect(controller.settings.reviewRated, isFalse);
+    expect(settingsStore.settings.exportCount, 1);
+    expect(settingsStore.settings.toJson()['reviewPromptMilestone'], 1);
+    expect(find.textContaining('1st export'), findsOneWidget);
+    expect(find.byKey(const ValueKey('review-prompt')), findsOneWidget);
+    expect(find.byKey(const ValueKey('review-prompt-sheet')), findsOneWidget);
+    expect(find.byKey(const ValueKey('review-prompt-mascot')), findsOneWidget);
+    expect(find.byKey(const ValueKey('review-prompt-rate')), findsOneWidget);
+    expect(find.byKey(const ValueKey('review-prompt-later')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const ValueKey('review-prompt-rate')));
+    await tester.pumpAndSettle();
+    expect(opened, isNotEmpty);
+    expect(opened.first.toString(), contains('com.kodebineri.arsiran.draw'));
+    expect(controller.settings.reviewRated, isTrue);
+    expect(settingsStore.settings.toJson()['reviewRated'], isTrue);
+    expect(find.byKey(const ValueKey('review-prompt')), findsNothing);
+
+    await exportFromPhoneMenu();
+    expect(files.saved, hasLength(2));
+    expect(controller.settings.exportCount, 2);
+    expect(find.byKey(const ValueKey('review-prompt')), findsNothing);
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('post-export rating prompt uses a dialog on tablets',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final settingsStore = _MemorySettingsStore(
+      initial: const AppSettings(onboardingSeen: true, exportCount: 99),
+    );
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: settingsStore,
+      fileService: _FakeExportFileService(),
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Tablet Prompt Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Export artwork'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('export-confirm')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('review-prompt')), findsOneWidget);
+    expect(find.byKey(const ValueKey('review-prompt-dialog')), findsOneWidget);
+    expect(find.byKey(const ValueKey('review-prompt-sheet')), findsNothing);
+    expect(find.textContaining('100th export'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('review-prompt-later')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('review-prompt')), findsNothing);
+    expect(controller.settings.exportCount, 100);
+    expect(controller.settings.reviewPromptMilestone, 100);
+    expect(controller.settings.reviewRated, isFalse);
+    await tester.pump(const Duration(seconds: 3));
   });
 }

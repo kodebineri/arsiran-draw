@@ -30,6 +30,7 @@ import '../pro_bridge/pro_api.dart';
 import 'page_controls.dart';
 import 'phone_sheet.dart';
 import 'rename_dialog.dart';
+import 'review_prompt.dart';
 import 'settings_page.dart';
 import 'slider_batch_scope.dart';
 import 'spiral_icon.dart';
@@ -46,10 +47,18 @@ Color get _muted => ArsiranPalette.adapt(Color(0xFF94A3B8));
 const double _kBottomToolBarHeight = 60;
 
 class StudioScreen extends StatefulWidget {
-  const StudioScreen({super.key, required this.controller, this.canvasAreaKey});
+  const StudioScreen({
+    super.key,
+    required this.controller,
+    this.canvasAreaKey,
+    this.externalUrlLauncher,
+  });
 
   final StudioController controller;
   final GlobalKey? canvasAreaKey;
+
+  /// Optional override for opening external links (tests inject a fake).
+  final ReviewUrlLauncher? externalUrlLauncher;
 
   @override
   State<StudioScreen> createState() => _StudioScreenState();
@@ -145,12 +154,27 @@ class _StudioScreenState extends State<StudioScreen> {
   Future<void> _openExportDialog() async {
     final request = await showExportDialog(context, doc: c.doc, controller: c);
     if (request == null) return;
-    await c.exportArtwork(
+    final exported = await c.exportArtwork(
       request.format,
       dpi: request.dpi,
       action: request.action,
       options: request.options,
     );
+    if (!exported || !mounted) return;
+    final milestone = c.takeReviewPromptMilestone();
+    if (milestone == null || !mounted) return;
+    final action = await showPostExportReviewPrompt(
+      context,
+      exportCount: milestone,
+    );
+    if (action != ReviewPromptAction.rate) return;
+    await c.markReviewRated();
+    final opened = await openStoreReviewPage(
+      launcher: widget.externalUrlLauncher,
+    );
+    if (!opened && mounted) {
+      c.showToast('Could not open the store listing');
+    }
   }
 
   Future<void> _openSettingsPage() {

@@ -9,6 +9,7 @@ Vector illustration studio built with Flutter for Android and iOS phones and tab
 - Export dialog uses one **Action** card picker (Save file, Share, Print, Save to Drive) plus a single primary button instead of separate footer buttons
 - Font library with 15 bundled families, a searchable download-on-demand Google Fonts catalog cached on-device, and custom TTF/OTF font import
 - Animated splash screen and first-launch 5-slide onboarding with fox mascot and interactive app previews
+- Milestone rating prompt after the 1st, 10th, 100th, and 200th successful exports: phone bottom sheet / tablet dialog that opens the Google Play or App Store listing (Rate on Google Play / Not now); dismissing allows the next milestone, and rating stops later prompts
 - Saved projects and starter templates with live vector previews
 - Custom artboards with presets, length units (px/dp/cm/mm/in), rotation units (deg/rad), DPI, background color, and transparency
 - Separate Document Settings and Export sheets/dialogs
@@ -86,7 +87,7 @@ Build a release APK (configure the ignored `android/key.properties` upload keyst
 flutter build apk --release
 ```
 
-Debug builds on Android/iOS use the RevenueCat Test Store key (or `REVENUECAT_TEST_STORE_API_KEY` from `.env`). Release RevenueCat keys (`REVENUECAT_ANDROID_API_KEY=goog_...` / `REVENUECAT_IOS_API_KEY=appl_...`) and Google OAuth client IDs (`GOOGLE_DRIVE_SERVER_CLIENT_ID`, `GOOGLE_DRIVE_IOS_CLIENT_ID`) go in `.env` — see [`.env.example`](.env.example) and [GOOGLE_DRIVE_SETUP.md](GOOGLE_DRIVE_SETUP.md). `--dart-define` values remain optional fallbacks. The app keeps billing disabled when no release key is configured. The animated brand splash is a Flutter screen; native Android/iOS launch screens intentionally show only the matching `#0E0D1B` background so no static logo frame appears before it.
+Debug builds on Android/iOS use the RevenueCat Test Store key (or `REVENUECAT_TEST_STORE_API_KEY` from `.env`). Release RevenueCat keys (`REVENUECAT_ANDROID_API_KEY=goog_...` / `REVENUECAT_IOS_API_KEY=appl_...`), Google OAuth client IDs (`GOOGLE_DRIVE_SERVER_CLIENT_ID`, `GOOGLE_DRIVE_IOS_CLIENT_ID`), and the optional iOS `APP_STORE_ID` (used by the post-export rating prompt) go in `.env` - see [`.env.example`](.env.example) and [GOOGLE_DRIVE_SETUP.md](GOOGLE_DRIVE_SETUP.md). `--dart-define` values remain optional fallbacks. The app keeps billing disabled when no release key is configured. The animated brand splash is a Flutter screen; native Android/iOS launch screens intentionally show only the matching `#0E0D1B` background so no static logo frame appears before it.
 
 ## Quality checks
 

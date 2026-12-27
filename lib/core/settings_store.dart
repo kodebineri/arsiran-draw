@@ -42,6 +42,9 @@ class AppSettings {
     this.gridSize = defaultGridSize,
     this.onboardingSeen = false,
     this.firstExportSeen = false,
+    this.exportCount = 0,
+    this.reviewPromptMilestone = 0,
+    this.reviewRated = false,
     this.palmRejection = false,
     this.accessCodeUnlocked = false,
     this.exportPresets = const [],
@@ -75,6 +78,16 @@ class AppSettings {
 
   /// Whether the one-time first-export celebration has been shown.
   final bool firstExportSeen;
+
+  /// Cumulative successful export actions on this device.
+  final int exportCount;
+
+  /// Highest export-count milestone (1st, 10th, 100th, 200th) that has already
+  /// triggered the store rating prompt.
+  final int reviewPromptMilestone;
+
+  /// Whether the user chose to rate the app; stops later rating prompts.
+  final bool reviewRated;
 
   /// Beta palm rejection / stylus-priority input handling. When enabled,
   /// styluses draw/edit while touch pointers only pan/zoom when no stylus is
@@ -110,6 +123,9 @@ class AppSettings {
     double? gridSize,
     bool? onboardingSeen,
     bool? firstExportSeen,
+    int? exportCount,
+    int? reviewPromptMilestone,
+    bool? reviewRated,
     bool? palmRejection,
     bool? accessCodeUnlocked,
     List<ExportPreset>? exportPresets,
@@ -132,6 +148,13 @@ class AppSettings {
         gridSize: gridSize == null ? this.gridSize : normalizeGridSize(gridSize),
         onboardingSeen: onboardingSeen ?? this.onboardingSeen,
         firstExportSeen: firstExportSeen ?? this.firstExportSeen,
+        exportCount: exportCount == null ? this.exportCount : exportCount < 0 ? 0 : exportCount,
+        reviewPromptMilestone: reviewPromptMilestone == null
+            ? this.reviewPromptMilestone
+            : reviewPromptMilestone < 0
+                ? 0
+                : reviewPromptMilestone,
+        reviewRated: reviewRated ?? this.reviewRated,
         palmRejection: palmRejection ?? this.palmRejection,
         accessCodeUnlocked: accessCodeUnlocked ?? this.accessCodeUnlocked,
         exportPresets: exportPresets == null
@@ -155,6 +178,10 @@ class AppSettings {
         'gridSize': gridSize,
         if (onboardingSeen) 'onboardingSeen': true,
         if (firstExportSeen) 'firstExportSeen': true,
+        if (exportCount > 0) 'exportCount': exportCount,
+        if (reviewPromptMilestone > 0)
+          'reviewPromptMilestone': reviewPromptMilestone,
+        if (reviewRated) 'reviewRated': true,
         'palmRejection': palmRejection,
         if (accessCodeUnlocked) 'accessCodeUnlocked': true,
         if (exportPresets.isNotEmpty)
@@ -236,6 +263,15 @@ class AppSettings {
       ),
       onboardingSeen: json['onboardingSeen'] == true,
       firstExportSeen: json['firstExportSeen'] == true,
+      exportCount: json['exportCount'] is num
+          ? (json['exportCount'] as num).toInt().clamp(0, 1 << 31)
+          : 0,
+      reviewPromptMilestone: json['reviewPromptMilestone'] is num
+          ? (json['reviewPromptMilestone'] as num)
+              .toInt()
+              .clamp(0, 1 << 31)
+          : 0,
+      reviewRated: json['reviewRated'] == true,
       palmRejection: json['palmRejection'] == true,
       accessCodeUnlocked: json['accessCodeUnlocked'] == true,
       exportPresets: exportPresets,
