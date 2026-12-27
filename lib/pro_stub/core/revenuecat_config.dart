@@ -12,6 +12,12 @@ class RevenueCatConfig {
   static const String entitlementId = 'entitlement_pro_lifetime';
   static const String lifetimePackageId = 'offering_pro_lifetime';
   static const String lifetimeProductId = 'product_pro_lifetime';
+  static const String packEntitlementPrefix = 'entitlement_pack_';
+  static const String allPacksEntitlementId = 'all_packs';
+  static const String packsOfferingId = 'packs';
+
+  static String packEntitlementFor(String packKey) =>
+      '$packEntitlementPrefix$packKey';
 
   static String? apiKeyFor(TargetPlatform platform, {bool? debugOverride}) {
     if (platform != TargetPlatform.android && platform != TargetPlatform.iOS) {

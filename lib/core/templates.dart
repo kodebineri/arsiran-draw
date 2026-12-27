@@ -40,6 +40,9 @@ class ProjectTemplate {
     required this.createDocument,
     this.proCategory,
     this.paletteId,
+    this.packKey,
+    this.packTitle,
+    this.requiredEntitlement,
   });
 
   final String id;
@@ -58,7 +61,19 @@ class ProjectTemplate {
   /// Curated palettes bundled into the template document (Pro templates).
   final String? paletteId;
 
+  /// Non-null for templates from a downloaded add-on pack. Add-on packs are
+  /// separate one-time products, not part of Arsiran Pro.
+  final String? packKey;
+
+  /// Display title of the add-on pack that owns this template.
+  final String? packTitle;
+
+  /// RevenueCat entitlement that grants access to this add-on pack template.
+  final String? requiredEntitlement;
+
   bool get isPro => proCategory != null;
+
+  bool get isAddOnPack => packKey != null;
 }
 
 TextObject _text({

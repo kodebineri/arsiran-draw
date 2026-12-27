@@ -12,6 +12,8 @@ export '../pro_stub/core/brush_presets.dart';
 export '../pro_stub/core/export_options.dart';
 export '../pro_stub/core/pattern_fills.dart';
 export '../pro_stub/core/print_export.dart';
+export '../pro_stub/core/pack_catalog.dart';
+export '../pro_stub/core/pack_manager.dart';
 export '../pro_stub/core/pro_assets.dart';
 export '../pro_stub/core/pro_license.dart';
 export '../pro_stub/core/pro_templates.dart';
@@ -19,6 +21,7 @@ export '../pro_stub/core/revenuecat_config.dart';
 export '../pro_stub/ui/brush_preview.dart';
 export '../pro_stub/ui/pattern_fill_controls.dart';
 export '../pro_stub/ui/pro_license_dialog.dart';
+export '../pro_stub/ui/pack_store_sheet.dart';
 export '../pro_stub/ui/pro_terms_dialog.dart';
 export '../pro_stub/ui/pro_upgrade_sheet.dart';
 

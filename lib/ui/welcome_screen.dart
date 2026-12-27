@@ -1034,6 +1034,15 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 onTap: () => setState(() => _showProTemplates = true),
               ),
               ],
+              if (c.packCatalogAvailable) ...[
+                const SizedBox(width: 8),
+                _CategoryChip(
+                  key: const ValueKey('template-library-packs'),
+                  label: 'Add-on Packs',
+                  selected: false,
+                  onTap: () => showPackStoreSheet(context, c),
+                ),
+              ],
             ],
           ),
         ),

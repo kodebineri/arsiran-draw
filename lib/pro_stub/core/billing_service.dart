@@ -35,13 +35,27 @@ class BillingActionResult {
     this.status, {
     this.message,
     this.brushBundleUnlocked = false,
+    this.unlockedEntitlements = const <String>{},
   });
 
   final BillingActionStatus status;
   final String? message;
   final bool brushBundleUnlocked;
+  final Set<String> unlockedEntitlements;
 
   bool get isSuccess => status == BillingActionStatus.success;
+}
+
+class PackOffer {
+  const PackOffer({
+    required this.productIdentifier,
+    required this.title,
+    required this.priceString,
+  });
+
+  final String productIdentifier;
+  final String title;
+  final String priceString;
 }
 
 abstract class BillingService extends ChangeNotifier {
@@ -59,6 +73,22 @@ abstract class BillingService extends ChangeNotifier {
   Future<BillingActionResult> restorePurchases();
   Future<BillingActionResult> presentBrushBundlePaywall();
   Future<BillingActionResult> presentCustomerCenter();
+
+  Set<String> get activeEntitlements =>
+      brushBundleUnlocked ? {'entitlement_pro_lifetime'} : const {};
+  bool hasEntitlement(String entitlementId) =>
+      activeEntitlements.contains(entitlementId);
+  Map<String, PackOffer> get packOffers => const {};
+  Future<void> loadPackOffers(Iterable<String> productIds) async {}
+  Future<BillingActionResult> purchaseProduct(
+    String productId, {
+    String? expectedEntitlementId,
+  }) async =>
+      BillingActionResult(
+        BillingActionStatus.unavailable,
+        message: 'Arsiran Pro is not included in this build.',
+        brushBundleUnlocked: brushBundleUnlocked,
+      );
 }
 
 class DisabledBillingService extends BillingService {

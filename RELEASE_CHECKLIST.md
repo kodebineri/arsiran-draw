@@ -12,7 +12,7 @@ This is the practical checklist for taking the current workspace to a Play Store
 ## Current status snapshot
 
 - `flutter analyze` is clean in both Pro-overlay and standalone Free modes.
-- Pro-overlay test suite currently passes: **221 tests** (standalone Free build: **187 passed + 5 skipped**).
+- Pro-overlay test suite currently passes: **239 tests** (standalone Free build: **191 passed + 5 skipped**).
 - Phone portrait and tablet layouts are implemented: portrait phones use a phone-first editor (⋮ overflow for Export/Settings/view/modifiers, bottom horizontal tool bar with direct icon-only Style/Layers/Palette buttons, bottom-sheet panels/dialogs, bottom Fill tray, wrapped context menu, ruler-aware full-width page bar) plus compact Welcome, Onboarding, and Settings layouts; tablets/desktop keep the side rail and docked inspector. Real phone/tablet device checks remain part of the beta.
 - `flutter build apk --debug` and `flutter build apk --release` have both been verified on Android Gradle. The release APK was signed with the local upload certificate (`android/key.properties`); rerun after final code changes.
 - Release signing loads `android/key.properties` when present (gitignored) and falls back to debug signing only for local release testing; complete the keystore backup, Play App Signing enrollment, and release/Play SHA-1 Android OAuth client before publishing.
@@ -293,7 +293,7 @@ Install from the Play internal-testing link on a real Android device/tablet (plu
 - [ ] Google Drive (real device): Welcome Open from Drive, Insert Image → Local device/Google Drive, Save to Drive (free single; Pro batch ZIP/PDF), folder/search/retry, Settings linked account info, unlink confirmation, and next-action account prompt work.
 - [ ] Import SVG/PDF/AI/EPS/PSD/images and drag/drop/open-with flows work.
 - [ ] Export SVG/PDF/PNG/JPG/HTML/JSON and share sheet works.
-- [ ] At the 1st, 10th, 100th, and 200th successful exports, the store rating prompt appears (bottom sheet on portrait phones, centered dialog on tablets/desktop) and states the milestone (e.g. "That's your 1st export"); **Rate** opens the Play Store listing without crashing (iOS uses the App Store link when `APP_STORE_ID` is configured) and stops later prompts; dismissing/Not now allows the next milestone; non-milestone exports stay quiet; `exportCount`, `reviewPromptMilestone`, and `reviewRated` persist across relaunch and Reset Settings.
+- [ ] At the 1st, 10th, 100th, and 200th successful exports, the store rating prompt appears (bottom sheet on portrait phones, centered dialog on tablets/desktop) and states the milestone (e.g. "That's your 1st export"); **Rate** opens the Play Store listing without crashing (iOS uses the App Store link when `APP_STORE_ID` is configured) and stops later prompts; dismissing/Not now allows the next milestone (verify 1st → dismiss → 10th re-prompts); non-milestone exports stay quiet; `exportCount`, `reviewPromptMilestone`, and `reviewRated` persist across relaunch, and **Reset Settings** clears them so the prompt returns at the 1st export.
 - [ ] Privacy & Network dialog and legal links open (Drive, Print, unlink disclosures match `PRIVACY.md`).
 - [ ] Phone and tablet layouts, both orientations, back gesture, and Android 7.0+ minimum behavior verified.
 

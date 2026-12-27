@@ -1,7 +1,7 @@
 # Pro Terms of Service - Arsiran Draw
 
-**Version:** 1.0  
-**Effective date:** 23 December 2026
+**Version:** 1.1  
+**Effective date:** 27 December 2026
 
 **Summary:** One-time purchase. No subscription. Pro features stay available offline once unlocked.
 
@@ -13,7 +13,7 @@ By purchasing or using Arsiran Pro, you agree to these Pro Terms. If you do not 
 
 ## 2. What Pro includes
 
-Pro unlocks the Pro features and content included in the App version you use, including Pro brushes and pattern fills, Pro templates, vector packs and palettes, Pro export and production tools, and saved export and canvas presets, as described in the App at the time of purchase. The App and its feature set may change over time. Pro does not include Cloud Sync, cloud backup, version history, or any other optional subscription product unless separately purchased.
+Pro unlocks the Pro features and content included in the App version you use, including Pro brushes and pattern fills, Pro templates, vector packs and palettes, Pro export and production tools, and saved export and canvas presets, as described in the App at the time of purchase. The App and its feature set may change over time. Pro does not include Cloud Sync, cloud backup, version history, any other optional subscription product, or add-on packs unless separately purchased. Add-on packs are separate one-time products that unlock additional themed templates and content; Pro owners may be offered a separate member-price product for an add-on pack.
 
 ## 3. One-time purchase and billing
 
@@ -21,7 +21,7 @@ Pro is a one-time purchase, not a subscription. You will not be charged recurrin
 
 ## 4. License and commercial use
 
-Subject to your valid Pro entitlement and these terms, you receive a limited, non-exclusive, non-transferable licence to use Pro features and the Pro Assets supplied in the App for personal and commercial design work. You may edit, combine, publish, and sell finished end products that incorporate Pro Assets, with no credit or attribution required. The **Pro Asset License** (`PRO_ASSET_LICENSE.md`) governs Pro-only templates, vector packs, pattern fills, and palettes. Bundled fonts and third-party Free Assets remain subject to their own licenses.
+Subject to your valid Pro entitlement and these terms, you receive a limited, non-exclusive, non-transferable licence to use Pro features and the Pro Assets supplied in the App for personal and commercial design work. You may edit, combine, publish, and sell finished end products that incorporate Pro Assets, with no credit or attribution required. The **Pro Asset License** (`PRO_ASSET_LICENSE.md`) governs Pro-only templates, vector packs, pattern fills, palettes, and assets from purchased add-on packs while the applicable entitlement is active. Bundled fonts and third-party Free Assets remain subject to their own licenses.
 
 ## 5. Licence restrictions
 

@@ -1198,6 +1198,18 @@ class _ProSettingsPanel extends StatelessWidget {
                       controller.restoreBrushBundlePurchases();
                     },
             ),
+            if (controller.packCatalogAvailable)
+              _SettingsToolbarCard(
+                key: const ValueKey('settings-addon-packs'),
+                icon: LucideIcons.boxes,
+                label: 'Add-on Packs',
+                selected: false,
+                onTap: busy
+                    ? () {}
+                    : () {
+                        showPackStoreSheet(context, controller);
+                      },
+              ),
             if (unlocked)
               _SettingsToolbarCard(
                 key: const ValueKey('settings-brush-bundle-center'),

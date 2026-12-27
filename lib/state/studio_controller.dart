@@ -88,6 +88,7 @@ class StudioController extends ChangeNotifier {
     GoogleDriveService? googleDriveService,
     PrintService? printService,
     AccessCodeService? accessCodeService,
+    PackManager? packManager,
   })  : _store = store ?? ProjectStore(),
         _files = fileService ?? ProjectFileService(),
         _assets = assetService ?? FreeAssetService(),
@@ -97,6 +98,7 @@ class StudioController extends ChangeNotifier {
             googleDriveService ?? createDefaultGoogleDriveService(),
         _printService = printService ?? createDefaultPrintService(),
         _accessCode = accessCodeService ?? createDefaultAccessCodeService() {
+    _packs = packManager ?? PackManager(billing: _billing);
     _billing.addListener(_handleBillingChanged);
     _syncFontEntitlement();
   }
@@ -109,6 +111,7 @@ class StudioController extends ChangeNotifier {
   final GoogleDriveService _googleDrive;
   final PrintService _printService;
   final AccessCodeService _accessCode;
+  late final PackManager _packs;
   bool _disposed = false;
   bool _lastKnownProUnlocked = false;
   bool _awaitingUnlockConfirmation = false;
@@ -486,6 +489,7 @@ class StudioController extends ChangeNotifier {
     initialized = true;
     notifyListeners();
     await _billing.initialize();
+    unawaited(_packs.init());
     _syncFontEntitlement();
     if (!_disposed) notifyListeners();
   }
@@ -511,6 +515,12 @@ class StudioController extends ChangeNotifier {
   bool get brushBundleUnlocked =>
       settings.accessCodeUnlocked || _billing.brushBundleUnlocked;
   BrushBundleOffer? get brushBundleOffer => _billing.offer;
+
+  /// Remote add-on pack catalog, downloads, and ownership checks.
+  PackManager get packs => _packs;
+
+  /// Whether this platform/build exposes the add-on pack store.
+  bool get packCatalogAvailable => _packs.isAvailable;
 
   /// Injectable Google Drive integration used by Open/Insert/Export flows.
   GoogleDriveService get googleDriveService => _googleDrive;
@@ -583,6 +593,41 @@ class StudioController extends ChangeNotifier {
 
   Future<BillingActionResult> openBrushBundleCustomerCenter() =>
       _runBillingAction(_billing.presentCustomerCenter);
+
+  /// Purchases an add-on pack using the regular or Pro member-price SKU and
+  /// downloads the owned bundle. New packs need no app-side constants.
+  Future<BillingActionResult> purchasePack(RemotePack pack) async {
+    final result = await _packs.purchasePack(pack, isPro: brushBundleUnlocked);
+    if (_disposed) return result;
+    String? message = result.message;
+    switch (result.status) {
+      case BillingActionStatus.success:
+        message ??= '${pack.title} unlocked.';
+      case BillingActionStatus.cancelled:
+        message ??= 'Purchase cancelled.';
+      case BillingActionStatus.pending:
+        message ??= 'Purchase pending approval.';
+      case BillingActionStatus.noPurchaseFound:
+        message ??= 'No previous purchase was found.';
+      case BillingActionStatus.unavailable:
+        message ??= 'Purchases are not available.';
+      case BillingActionStatus.error:
+        message ??= 'Could not complete the purchase.';
+    }
+    if (message.isNotEmpty) showToast(message);
+    return result;
+  }
+
+  /// Restores every store purchase (Pro and add-on packs) and downloads any
+  /// owned pack content that is not cached on this device yet.
+  Future<BillingActionResult> restoreAllPurchases() async {
+    final result = await _billing.restorePurchases();
+    if (_disposed) return result;
+    await _packs.syncOwnedPacks();
+    final message = result.message;
+    if (message != null && message.isNotEmpty) showToast(message);
+    return result;
+  }
 
   /// Returns true when the Arsiran Pro entitlement is active. When locked,
   /// presents the branded Pro sheet and reports the resulting access state.
@@ -667,17 +712,15 @@ class StudioController extends ChangeNotifier {
       );
 
   Future<void> resetAllSettings() async {
-    // Preserve user-created presets; resetting preferences should not erase
-    // saved export or canvas size presets.
+    // Preserve user-created presets, onboarding/first-export milestones, and
+    // access-code unlock; reset the rating-prompt counters so Reset Settings
+    // restarts the 1st/10th/100th/200th prompt schedule.
     await updateSettings(
       AppSettings(
         exportPresets: settings.exportPresets,
         customCanvasPresets: settings.customCanvasPresets,
         onboardingSeen: settings.onboardingSeen,
         firstExportSeen: settings.firstExportSeen,
-        exportCount: settings.exportCount,
-        reviewPromptMilestone: settings.reviewPromptMilestone,
-        reviewRated: settings.reviewRated,
         accessCodeUnlocked: settings.accessCodeUnlocked,
       ),
     );
@@ -1127,8 +1170,23 @@ class StudioController extends ChangeNotifier {
       );
       if (!unlocked || _disposed) return false;
     }
+    final entitlement = template.requiredEntitlement;
+    if (template.isAddOnPack &&
+        entitlement != null &&
+        entitlement.isNotEmpty &&
+        !_billing.hasEntitlement(entitlement)) {
+      showToast('This add-on pack is not active on this store account.');
+      return false;
+    }
     await createFromTemplate(template);
     return true;
+  }
+
+  /// Opens a template from a downloaded add-on pack after checking its
+  /// entitlement. Existing projects using pack templates still open normally.
+  Future<bool> openPackTemplate(ProjectTemplate template) async {
+    if (!template.isAddOnPack) return openTemplate(template);
+    return openTemplate(template);
   }
 
   /// Opens a Pro vector pack as a new canvas containing editable elements and
@@ -2056,8 +2114,8 @@ class StudioController extends ChangeNotifier {
   }
 
   /// Returns the export-count milestone the UI should show the rating prompt
-  /// for now (10, 100, or 200), then clears it. Returns null when no prompt is
-  /// due.
+  /// for now (1st, 10th, 100th, or 200th), then clears it. Returns null when no
+  /// prompt is due.
   int? takeReviewPromptMilestone() {
     final milestone = _pendingReviewPromptMilestone;
     _pendingReviewPromptMilestone = null;
@@ -4210,6 +4268,7 @@ class StudioController extends ChangeNotifier {
     FontManager.instance.clearProUnlocked(this);
     _toastTimer?.cancel();
     _autosaveTimer?.cancel();
+    _packs.dispose();
     _billing.removeListener(_handleBillingChanged);
     _billing.dispose();
     settingsNotifier.dispose();

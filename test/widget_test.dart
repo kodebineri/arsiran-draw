@@ -7399,17 +7399,20 @@ void main() {
     expect(restored.reviewPromptMilestone, 100);
     expect(restored.reviewRated, isFalse);
 
-    await controller.resetAllSettings();
-    expect(controller.settings.exportCount, 100);
-    expect(controller.settings.reviewPromptMilestone, 100);
-    expect(controller.settings.reviewRated, isFalse);
-
     // Choosing to rate persists and stops the 200th milestone prompt.
     await controller.markReviewRated();
     expect(controller.settings.reviewRated, isTrue);
     expect(store.settings.toJson()['reviewRated'], isTrue);
+
+    // Reset Settings clears the rating-prompt counters/rated flag so the
+    // schedule restarts at the 1st export.
     await controller.resetAllSettings();
-    expect(controller.settings.reviewRated, isTrue);
+    expect(controller.settings.exportCount, 0);
+    expect(controller.settings.reviewPromptMilestone, 0);
+    expect(controller.settings.reviewRated, isFalse);
+    expect(store.settings.exportCount, 0);
+    expect(store.settings.reviewPromptMilestone, 0);
+    expect(store.settings.toJson().containsKey('reviewRated'), isFalse);
 
     final ratedStore = _MemorySettingsStore(
       initial: const AppSettings(
@@ -7558,6 +7561,72 @@ void main() {
     expect(files.saved, hasLength(2));
     expect(controller.settings.exportCount, 2);
     expect(find.byKey(const ValueKey('review-prompt')), findsNothing);
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('rating prompt returns at 10th export after Not now on 1st',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final files = _FakeExportFileService();
+    final settingsStore = _MemorySettingsStore();
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: settingsStore,
+      fileService: files,
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Milestone Return Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> exportFromPhoneMenu() async {
+      await tester.tap(find.byKey(const ValueKey('header-overflow-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('overflow-export')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('export-confirm')));
+      await tester.pumpAndSettle();
+    }
+
+    await exportFromPhoneMenu();
+    expect(controller.settings.exportCount, 1);
+    expect(find.byKey(const ValueKey('review-prompt-sheet')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('review-prompt-later')));
+    await tester.pumpAndSettle();
+    expect(controller.settings.reviewRated, isFalse);
+    expect(find.byKey(const ValueKey('review-prompt')), findsNothing);
+
+    for (var i = 0; i < 8; i++) {
+      await exportFromPhoneMenu();
+      expect(find.byKey(const ValueKey('review-prompt')), findsNothing);
+    }
+    expect(controller.settings.exportCount, 9);
+    await exportFromPhoneMenu();
+    expect(controller.settings.exportCount, 10);
+    expect(find.byKey(const ValueKey('review-prompt-sheet')), findsOneWidget);
+    expect(find.textContaining('10th export'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('review-prompt-later')));
+    await tester.pumpAndSettle();
+    expect(controller.settings.reviewPromptMilestone, 10);
+    expect(controller.settings.reviewRated, isFalse);
     await tester.pump(const Duration(seconds: 3));
   });
 

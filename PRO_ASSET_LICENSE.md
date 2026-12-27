@@ -1,15 +1,15 @@
 # Pro Asset License — Arsiran Draw
 
-**Version:** 1.0  
-**Effective date:** 22 December 2026
+**Version:** 1.1  
+**Effective date:** 27 December 2026
 
-This license applies to the Pro-only templates, vector packs, pattern fills, and color palettes supplied inside Arsiran Draw (the **“Pro Assets”**). It does not replace the licenses of third-party fonts or assets you obtain from Free Assets.
+This license applies to the Pro-only templates, vector packs, pattern fills, and color palettes supplied inside Arsiran Draw, and to the templates and content from add-on packs you purchased (together, the **"Pro Assets"**), while the applicable Pro or add-on pack entitlement is active. It does not replace the licenses of third-party fonts or assets you obtain from Free Assets.
 
 ## You may
 
 - Use, edit, combine, and publish Pro Assets in personal and commercial design work.
 - Sell finished end products that incorporate Pro Assets, including prints, posters, stickers, merchandise, packaging, social posts, client work, and digital products.
-- Use Pro Assets in unlimited client and commercial projects while you hold a valid Pro license.
+- Use Pro Assets in unlimited client and commercial projects while you hold a valid Pro or add-on pack entitlement.
 - Modify colors, text, shapes, layers, and layout freely; no credit, attribution, or link back is required.
 
 ## You may not
@@ -33,4 +33,4 @@ Pro Assets are provided “as is” for design use. Templates are starting point
 
 ## Acceptance and termination
 
-By using a Pro template or pack you agree to these terms. If you obtained a refund or your Pro entitlement is revoked, finished work you already published may remain in use, but you may not create new commercial work with the Pro Assets.
+By using a Pro template or pack you agree to these terms. If you obtained a refund or your Pro or add-on pack entitlement is revoked, finished work you already published may remain in use, but you may not create new commercial work with the affected Pro Assets.
