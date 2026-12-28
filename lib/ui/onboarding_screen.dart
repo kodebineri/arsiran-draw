@@ -1578,7 +1578,7 @@ class _OnboardingPushSuggestion extends StatelessWidget {
                           Text(
                             enabled
                                 ? 'You may receive occasional Arsiran Draw updates about new brushes, templates, and features.'
-                                : 'Optional updates about new brushes, templates, and features. No ads and no artwork data.',
+                                : 'Optional updates about new brushes, templates, and features. No third-party ads and no artwork data.',
                             key: const ValueKey('onboarding-push-status'),
                             style: TextStyle(
                               color: ArsiranPalette.mutedText,

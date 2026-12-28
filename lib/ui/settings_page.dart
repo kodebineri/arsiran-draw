@@ -584,7 +584,7 @@ class SettingsPage extends StatelessWidget {
                                 border: border,
                                 icon: LucideIcons.bellRing,
                                 title: 'Push Notifications',
-                                subtitle: 'Optional Arsiran Draw announcements about new brushes, templates, features, and updates. Uses Firebase Cloud Messaging; no ads and no artwork data.',
+                                subtitle: 'Optional Arsiran Draw announcements about new brushes, templates, features, and updates. Uses Firebase Cloud Messaging; no third-party ads and no artwork data.',
                                 child: _PushNotificationTile(
                                   enabled: settings.pushNotificationsEnabled,
                                   busy: controller.pushNotificationsBusy,
@@ -1545,7 +1545,7 @@ class _PushNotificationTile extends StatelessWidget {
                     busy
                         ? 'Updating notification permission...'
                         : enabled
-                            ? 'On - occasional news about new brushes, templates, and updates. No ads; no artwork or project data is sent.'
+                            ? 'On - occasional news about new brushes, templates, and updates. No third-party ads; no artwork or project data is sent.'
                             : 'Off - no push notifications. Turn on to receive occasional Arsiran Draw announcements.',
                     key: const ValueKey('settings-push-notifications-status'),
                     style: TextStyle(

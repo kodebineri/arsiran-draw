@@ -101,7 +101,7 @@ class _PrivacyPolicyDialog extends StatelessWidget {
                     ),
                     SizedBox(height: 6),
                     _BodyText(
-                      'There are no Arsiran Draw accounts and no Arsiran-controlled cloud sync. There is no advertising and no analytics or crash-reporting uploads. Your artwork and projects are never sent to Arsiran Draw servers; there is no Arsiran Draw server. Optional push notifications are off unless you enable Push Notifications in Settings.',
+                      'There are no Arsiran Draw accounts and no Arsiran-controlled cloud sync. There is no third-party advertising and no analytics or crash-reporting uploads. Arsiran Pro and optional add-on packs are own in-app purchases, not third-party ads. Your artwork and projects are never sent to Arsiran Draw servers; there is no Arsiran Draw server. Optional push notifications are off unless you enable Push Notifications in Settings.',
                     ),
                     SizedBox(height: 6),
                     _BodyText(
@@ -151,7 +151,7 @@ class _PrivacyPolicyDialog extends StatelessWidget {
                     _Bullet(
                       label: 'Push notifications',
                       text:
-                          'Optional and off by default. When you enable Push Notifications in Settings, the app requests notification permission and subscribes to Arsiran Draw announcement topics through Firebase Cloud Messaging (Google Firebase): arsiran_updates for general announcements, plus arsiran_pro when Arsiran Pro is active and arsiran_pack_collectors when you own at least three add-on packs. Firebase receives a device messaging token/identifier, app/device/platform details, and connection data such as your IP address so announcements can be delivered. No ads, no analytics, and no artwork or project data are sent. Disable Push Notifications to unsubscribe all topics; Reset All Settings also disables it.',
+                          'Optional and off by default. When you enable Push Notifications in Settings, the app requests notification permission and subscribes to Arsiran Draw announcement topics through Firebase Cloud Messaging (Google Firebase): arsiran_updates for general announcements, plus arsiran_pro when Arsiran Pro is active and arsiran_pack_collectors when you own at least three add-on packs. Firebase receives a device messaging token/identifier, app/device/platform details, and connection data such as your IP address so announcements can be delivered. No third-party ads, no analytics, and no artwork or project data are sent. Arsiran Pro and optional add-on packs are own in-app purchases, not third-party ads. Disable Push Notifications to unsubscribe all topics; Reset All Settings also disables it.',
                     ),
                     SizedBox(height: 6),
                     _Bullet(
