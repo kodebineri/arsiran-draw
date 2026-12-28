@@ -35,7 +35,7 @@ This is the practical checklist for taking the current workspace to a Play Store
 - [ ] Play license-tester purchase, cancel, pending, restore, reinstall, and offline entitlement verified.
 - [x] 512×512 Play Store icon supplied at `store_assets/play/icon_512x512.png` (32-bit RGBA PNG, 416,770 bytes) and 1024×500 feature graphic supplied at `store_assets/play/feature_graphic_1024x500.jpg` (JPEG, 24-bit RGB, 569,829 bytes).
 - [ ] Final remaining store assets produced: phone + tablet screenshots, optional preview video, alt text.
-- [ ] Public legal URLs live on the public GitHub repository (`kodebineri/arsiran-draw`, `main`): `PRIVACY.md`, `PRO_TERMS_OF_SERVICE.md`, `PRO_ASSET_LICENSE.md`.
+- [ ] Public legal URLs live on the public GitHub repository (`kodebineri/arsiran-draw`, `main`): `TERMS_OF_SERVICE.md`, `PRIVACY.md`, `PRO_TERMS_OF_SERVICE.md`, `PRO_ASSET_LICENSE.md`.
 - [ ] Play Console declarations completed: Data Safety (including optional Google Drive/Google Sign-In data), content rating, target audience, ads/IAP/access questions.
 
 ---
@@ -220,7 +220,7 @@ The branded in-app Pro sheet is the purchase UI. No hosted RevenueCat Paywall or
 Google Drive Open from Drive, Insert Image → Google Drive, and single-file Save to Drive are **free**; batch export to Drive is **Pro**. See [GOOGLE_DRIVE_SETUP.md](GOOGLE_DRIVE_SETUP.md) for the full Google Cloud, Android, iOS, verification and privacy checklist. Minimum requirements:
 
 - [ ] Google Cloud project with **Google Drive API** enabled.
-- [ ] OAuth consent screen configured with `drive.readonly` and `drive.file` scopes (complete Google OAuth verification / restricted-scope review before public release; add test users for Testing mode).
+- [ ] OAuth consent screen configured with `drive.readonly` and `drive.file` scopes, public Privacy & Network Policy and Terms of Service URLs (complete Google OAuth verification / restricted-scope review before public release; add test users for Testing mode).
 - [ ] Android OAuth client for package `com.kodebineri.arsiran.draw` with debug and release/Play SHA-1 fingerprints; put the **web** OAuth client ID in `.env` as `GOOGLE_DRIVE_SERVER_CLIENT_ID=...apps.googleusercontent.com`.
 - [ ] iOS OAuth client for bundle ID `com.kodebineri.arsiran.draw`; add `GIDClientID` and reversed-client-ID `CFBundleURLTypes` to `ios/Runner/Info.plist` and set `GOOGLE_DRIVE_IOS_CLIENT_ID=...` in `.env`.
 - [ ] Verify real-device Open from Google Drive, Insert Image → Google Drive, single Save to Drive, Pro batch export to Drive (ZIP + PDF), cancel, offline, and revoked-access handling.
@@ -342,6 +342,7 @@ Use the full copy/spec kit in `../arsiran-draw-pro/docs/play_store_listing_googl
 - [ ] Content rating questionnaire.
 - [ ] Target audience: 13+/Teen and older (not Families/children for a professional creative tool with IAP unless Families requirements are completed).
 - [ ] Legal URLs live:
+  - `https://github.com/kodebineri/arsiran-draw/blob/main/TERMS_OF_SERVICE.md`
   - `https://github.com/kodebineri/arsiran-draw/blob/main/PRIVACY.md`
   - `https://github.com/kodebineri/arsiran-draw/blob/main/PRO_TERMS_OF_SERVICE.md`
   - `https://github.com/kodebineri/arsiran-draw/blob/main/PRO_ASSET_LICENSE.md`
@@ -388,7 +389,7 @@ flutter build apk --release
 - **Onboarding final CTA:** **Start Free** in standard accent color (not a gold Pro buy button).
 - **Phone & tablet layouts:** portrait phones use the phone-first editor layout (⋮ menu for Export/Settings/view controls/modifiers, bottom horizontal tool bar with icon-only Style/Layers/Palette buttons, bottom-sheet panels/dialogs, ruler-aware full-width page bar, bottom Fill tray, wrapped context menu) plus compact Welcome/Onboarding/Settings layouts; tablets/desktop keep the vertical tool rail and docked 320px side inspector. Onboarding copy says phone & tablet and uses a compact mascot row with left-facing bubble tail on phones.
 - **Push notifications (optional, off by default):** Settings → Push Notifications requests OS permission and subscribes to FCM topic `arsiran_updates`; foreground Android notifications use local channel `arsiran_updates`/icon `ic_stat_notify`; disabling unsubscribes; Reset Settings disables. Uses Firebase Cloud Messaging (Google); no ads/analytics/artwork data. iOS requires `GoogleService-Info.plist`, Push Notifications capability, and APNs key in Firebase.
-- **Legal consistency:** `PRIVACY.md`, `lib/ui/privacy_dialog.dart`, `PRO_TERMS_OF_SERVICE.md`/`pro_terms.dart`, and `PRO_ASSET_LICENSE.md`/`pro_license.dart` must stay in sync.
+- **Legal consistency:** `TERMS_OF_SERVICE.md`, `PRIVACY.md`, `lib/ui/privacy_dialog.dart`, `PRO_TERMS_OF_SERVICE.md`/`pro_terms.dart`, and `PRO_ASSET_LICENSE.md`/`pro_license.dart` must stay in sync.
 
 ---
 

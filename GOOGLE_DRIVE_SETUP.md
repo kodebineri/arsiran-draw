@@ -23,10 +23,13 @@ The app uses `google_sign_in` 7.x and the Google Drive REST API directly. Reques
 2. Enable **Google Drive API** under **APIs & Services → Library**.
 3. Configure **OAuth consent screen**:
    - User type: External (or Internal for Workspace-only testing).
-   - App name: `Arsiran Draw`, support email, developer contact, and the public privacy policy URL (`https://github.com/kodebineri/arsiran-draw/blob/main/PRIVACY.md`).
+   - App name: `Arsiran Draw`, support email, developer contact, and these public legal URLs:
+     - Privacy policy URL: `https://github.com/kodebineri/arsiran-draw/blob/main/PRIVACY.md`
+     - Terms of service URL: `https://github.com/kodebineri/arsiran-draw/blob/main/TERMS_OF_SERVICE.md`
+     - Application home page (optional): `https://github.com/kodebineri/arsiran-draw`
    - Scopes: add `.../auth/drive.readonly` and `.../auth/drive.file`.
    - Add test users while the app is in Testing mode.
-   - For public distribution, complete Google OAuth verification for the Drive scopes. `drive.readonly` is a restricted/sensitive scope, so Google may require a security assessment and a demonstration video. Do not ship release builds while the OAuth app is unverified unless you understand the user cap/consent warnings.
+   - For public distribution, complete Google OAuth verification for the Drive scopes. `drive.readonly` is a restricted/sensitive scope, so Google may require a security assessment and a demonstration video. Do not ship release builds while the OAuth app is unverified unless you understand the user cap/consent warnings. The public Terms of Service and Privacy & Network Policy both include the Google API Services User Data Policy Limited Use statement.
 4. Create OAuth 2.0 Client IDs under **APIs & Services → Credentials** — all in the **same Google Cloud project** as the Drive API and OAuth consent screen:
    - **Android** (required — this is what fixes `[28444] Developer console is not set up correctly`):
      - Type: Android
@@ -130,4 +133,4 @@ Already disclosed in `PRIVACY.md` and the in-app **Privacy & Network** dialog:
 Also update:
 - Play Console **Data safety**: personal info / email and name (Google account), files and docs (Drive files selected/uploaded), app activity as required by current Google Play definitions; declare data is transferred encrypted in transit and deletable/revocable via Settings → Google Drive → Unlink Google Drive Account or Google Account permissions. See `RELEASE_CHECKLIST.md` section 9 for the working draft and verify each answer in Play Console.
 - App Store **Privacy Nutrition Label**: Google account data / user content if applicable.
-- If using Google API Services User Data Policy, complete the Limited Use disclosure requirements in the privacy policy.
+- The Google API Services User Data Policy Limited Use statement is included in both `PRIVACY.md` and `TERMS_OF_SERVICE.md`.

@@ -107,12 +107,18 @@ See [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) for the full Play Store release
 
 ## Legal
 
+- [Terms of Service](TERMS_OF_SERVICE.md)
 - [Privacy & Network Policy](PRIVACY.md)
 - [Arsiran Pro Terms of Service](PRO_TERMS_OF_SERVICE.md)
 - [Pro Asset License](PRO_ASSET_LICENSE.md)
 - [App license](LICENSE)
 
-Public GitHub copies for store listings: [Privacy](https://github.com/kodebineri/arsiran-draw/blob/main/PRIVACY.md) · [Pro Terms of Service](https://github.com/kodebineri/arsiran-draw/blob/main/PRO_TERMS_OF_SERVICE.md) · [Pro Asset License](https://github.com/kodebineri/arsiran-draw/blob/main/PRO_ASSET_LICENSE.md)
+Public GitHub copies for store listings:
+
+- [Terms of Service](https://github.com/kodebineri/arsiran-draw/blob/main/TERMS_OF_SERVICE.md)
+- [Privacy & Network Policy](https://github.com/kodebineri/arsiran-draw/blob/main/PRIVACY.md)
+- [Arsiran Pro Terms of Service](https://github.com/kodebineri/arsiran-draw/blob/main/PRO_TERMS_OF_SERVICE.md)
+- [Pro Asset License](https://github.com/kodebineri/arsiran-draw/blob/main/PRO_ASSET_LICENSE.md)
 
 ## Project structure
 
