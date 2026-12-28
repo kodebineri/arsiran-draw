@@ -80,13 +80,12 @@ class _FakeImportFileService extends ProjectFileService {
   Future<LoadedImageAsset?> rasterizeVectorObjects(
     List<VectorObject> objects, {
     String name = 'Artwork',
-  }) async =>
-      LoadedImageAsset(
-        src: 'data:image/png;base64,AA==',
-        naturalWidth: 120,
-        naturalHeight: 80,
-        name: name,
-      );
+  }) async => LoadedImageAsset(
+    src: 'data:image/png;base64,AA==',
+    naturalWidth: 120,
+    naturalHeight: 80,
+    name: name,
+  );
 }
 
 void main() {
@@ -102,10 +101,7 @@ void main() {
       offsetX: 8,
       offsetY: 12,
     );
-    final style = ObjectStyle(
-      fillColor: '#F97316',
-      effects: [effect],
-    );
+    final style = ObjectStyle(fillColor: '#F97316', effects: [effect]);
     final restored = ObjectStyle.fromJson(style.toJson());
     expect(restored.effects, isNotEmpty);
     final restoredEffect = restored.effects.first;
@@ -304,8 +300,9 @@ void main() {
     expect(dotted.style.strokeDash, StrokeDashType.dotted);
   });
 
-  testWidgets('custom brush from image stamps images along a stroke',
-      (tester) async {
+  testWidgets('custom brush from image stamps images along a stroke', (
+    tester,
+  ) async {
     const style = ObjectStyle(
       fillEnabled: false,
       strokeEnabled: true,
@@ -387,8 +384,9 @@ void main() {
     expect(controller.toast, 'Custom brush created from Dot Tip');
   });
 
-  testWidgets('brush tool draws with selected brush preset and picker',
-      (tester) async {
+  testWidgets('brush tool draws with selected brush preset and picker', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -424,10 +422,7 @@ void main() {
 
     expect(find.byKey(const ValueKey('brush-option-ink')), findsOneWidget);
     expect(find.byKey(const ValueKey('brush-import-image')), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('brush-option-heavy')),
-      findsNothing,
-    );
+    expect(find.byKey(const ValueKey('brush-option-heavy')), findsNothing);
     expect(
       find.byKey(const ValueKey('brush-option-watercolor')),
       findsOneWidget,
@@ -460,49 +455,55 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
-  test('palette generator supports all harmony presets and custom palettes',
-      () {
-    expect(PalettePreset.values.map((preset) => preset.label).toList(), [
-      'analogous',
-      'complementary',
-      'split complementary',
-      'triad',
-      'square',
-      'compound',
-      'shades',
-      'monochromatic',
-      'custom',
-    ]);
-    const base = '#4F7DF3';
-    for (final preset in PalettePreset.values) {
-      if (preset == PalettePreset.custom) continue;
-      final colors = generateColorPalette(base, preset);
-      expect(colors, isNotEmpty);
-      expect(colors, contains(base));
-      expect(colors.every((hex) => RegExp(r'^#[0-9A-F]{6}$').hasMatch(hex)),
-          isTrue);
-      expect(colors.toSet().length, colors.length);
-    }
-    expect(generateColorPalette(base, PalettePreset.analogous).length, 5);
-    expect(generateColorPalette(base, PalettePreset.complementary).length, 2);
-    expect(generateColorPalette(base, PalettePreset.splitComplementary).length,
-        3);
-    expect(generateColorPalette(base, PalettePreset.triad).length, 3);
-    expect(generateColorPalette(base, PalettePreset.square).length, 4);
-    expect(generateColorPalette(base, PalettePreset.compound).length, 4);
-    expect(generateColorPalette(base, PalettePreset.shades).length, 5);
-    expect(generateColorPalette(base, PalettePreset.monochromatic).length, 5);
+  test(
+    'palette generator supports all harmony presets and custom palettes',
+    () {
+      expect(PalettePreset.values.map((preset) => preset.label).toList(), [
+        'analogous',
+        'complementary',
+        'split complementary',
+        'triad',
+        'square',
+        'compound',
+        'shades',
+        'monochromatic',
+        'custom',
+      ]);
+      const base = '#4F7DF3';
+      for (final preset in PalettePreset.values) {
+        if (preset == PalettePreset.custom) continue;
+        final colors = generateColorPalette(base, preset);
+        expect(colors, isNotEmpty);
+        expect(colors, contains(base));
+        expect(
+          colors.every((hex) => RegExp(r'^#[0-9A-F]{6}$').hasMatch(hex)),
+          isTrue,
+        );
+        expect(colors.toSet().length, colors.length);
+      }
+      expect(generateColorPalette(base, PalettePreset.analogous).length, 5);
+      expect(generateColorPalette(base, PalettePreset.complementary).length, 2);
+      expect(
+        generateColorPalette(base, PalettePreset.splitComplementary).length,
+        3,
+      );
+      expect(generateColorPalette(base, PalettePreset.triad).length, 3);
+      expect(generateColorPalette(base, PalettePreset.square).length, 4);
+      expect(generateColorPalette(base, PalettePreset.compound).length, 4);
+      expect(generateColorPalette(base, PalettePreset.shades).length, 5);
+      expect(generateColorPalette(base, PalettePreset.monochromatic).length, 5);
 
-    expect(generateColorPalette(base, PalettePreset.custom), [base]);
-    expect(
-      generateColorPalette(
-        base,
-        PalettePreset.custom,
-        customColors: const ['#ff0000', '#00ff00', '#FF0000'],
-      ),
-      ['#FF0000', '#00FF00'],
-    );
-  });
+      expect(generateColorPalette(base, PalettePreset.custom), [base]);
+      expect(
+        generateColorPalette(
+          base,
+          PalettePreset.custom,
+          customColors: const ['#ff0000', '#00ff00', '#FF0000'],
+        ),
+        ['#FF0000', '#00FF00'],
+      );
+    },
+  );
 
   test('document palettes round-trip through JSON', () {
     final base = createBlankDocument(400, 300);
@@ -541,10 +542,7 @@ void main() {
       height: 100,
     );
     final doc = blank.copyWith(objects: [target]);
-    final targets = buildSnapTargets(
-      doc,
-      excludeObjectIds: {'resize-target'},
-    );
+    final targets = buildSnapTargets(doc, excludeObjectIds: {'resize-target'});
     final initial = const BoundingBox(100, 100, 200, 100);
 
     final snappedEdge = snapBoundsResize(
@@ -651,39 +649,42 @@ void main() {
     expect(legacy.activePageIndex, 0);
   });
 
-  test('large artboards fit to screen and can zoom out to the minimum', () async {
-    final controller = StudioController(store: _MemoryProjectStore());
-    addTearDown(controller.dispose);
-    await controller.init();
-    await controller.openDocument(
-      createBlankDocument(
-        pxFromUnit(300, LengthUnit.cm, dpi: 300),
-        pxFromUnit(100, LengthUnit.cm, dpi: 300),
-      ).copyWith(
-        artboard: createBlankDocument(
+  test(
+    'large artboards fit to screen and can zoom out to the minimum',
+    () async {
+      final controller = StudioController(store: _MemoryProjectStore());
+      addTearDown(controller.dispose);
+      await controller.init();
+      await controller.openDocument(
+        createBlankDocument(
           pxFromUnit(300, LengthUnit.cm, dpi: 300),
           pxFromUnit(100, LengthUnit.cm, dpi: 300),
-        ).artboard.copyWith(unit: LengthUnit.cm, dpi: 300),
-      ),
-    );
-    final fitZoom = controller.viewport.zoom;
-    expect(fitZoom, lessThan(0.1));
-    expect(fitZoom, greaterThanOrEqualTo(minViewportZoom));
-    expect(
-      controller.doc.artboard.width * fitZoom,
-      lessThanOrEqualTo(controller.canvasSize.width),
-    );
-    expect(
-      controller.doc.artboard.height * fitZoom,
-      lessThanOrEqualTo(controller.canvasSize.height),
-    );
-    controller.zoomBy(0.5);
-    expect(controller.viewport.zoom, lessThan(fitZoom));
-    for (var i = 0; i < 10; i++) {
-      controller.zoomBy(0.2);
-    }
-    expect(controller.viewport.zoom, closeTo(minViewportZoom, 1e-9));
-  });
+        ).copyWith(
+          artboard: createBlankDocument(
+            pxFromUnit(300, LengthUnit.cm, dpi: 300),
+            pxFromUnit(100, LengthUnit.cm, dpi: 300),
+          ).artboard.copyWith(unit: LengthUnit.cm, dpi: 300),
+        ),
+      );
+      final fitZoom = controller.viewport.zoom;
+      expect(fitZoom, lessThan(0.1));
+      expect(fitZoom, greaterThanOrEqualTo(minViewportZoom));
+      expect(
+        controller.doc.artboard.width * fitZoom,
+        lessThanOrEqualTo(controller.canvasSize.width),
+      );
+      expect(
+        controller.doc.artboard.height * fitZoom,
+        lessThanOrEqualTo(controller.canvasSize.height),
+      );
+      controller.zoomBy(0.5);
+      expect(controller.viewport.zoom, lessThan(fitZoom));
+      for (var i = 0; i < 10; i++) {
+        controller.zoomBy(0.2);
+      }
+      expect(controller.viewport.zoom, closeTo(minViewportZoom, 1e-9));
+    },
+  );
 
   test('HTML export produces CSS-styled standalone document', () {
     final blank = createBlankDocument(400, 200);
@@ -748,8 +749,10 @@ void main() {
     expect(html, isNot(contains('fill="#F97316"')));
   });
 
-  test('malicious imported project JSON is sanitized in SVG and HTML exports', () {
-    final decoded = jsonDecode('''
+  test(
+    'malicious imported project JSON is sanitized in SVG and HTML exports',
+    () {
+      final decoded = jsonDecode('''
 {
   "id": "doc\\"><script>alert(1)</script>",
   "name": "Evil \\"><script>alert(1)</script>",
@@ -828,133 +831,140 @@ void main() {
   ]
 }
 ''');
-    final doc = VectorDocument.fromJson(Map<String, dynamic>.from(decoded as Map));
-    final rect = doc.objects.whereType<RectObject>().single;
-    expect(rect.id, isNot(contains('"')));
-    expect(rect.style.fillColor, '#4F7DF3');
-    expect(rect.style.strokeColor, '#0F172A');
-    final text = doc.objects.whereType<TextObject>().single;
-    expect(text.fontWeight, '600');
-    expect(text.fontFamily, isNot(contains('<')));
-    expect(text.frameFillColor, '#1E293B');
-    expect(text.frameStrokeColor, '#4F7DF3');
-    final path = doc.objects.whereType<PathObject>().single;
-    expect(path.fillRule, isNull);
-    final image = doc.objects.whereType<ImageObject>().single;
-    expect(image.src, isEmpty);
-    expect(doc.layers.single.id, isNot(contains('"')));
-    expect(doc.artboard.backgroundColor, '#FFFFFF');
+      final doc = VectorDocument.fromJson(
+        Map<String, dynamic>.from(decoded as Map),
+      );
+      final rect = doc.objects.whereType<RectObject>().single;
+      expect(rect.id, isNot(contains('"')));
+      expect(rect.style.fillColor, '#4F7DF3');
+      expect(rect.style.strokeColor, '#0F172A');
+      final text = doc.objects.whereType<TextObject>().single;
+      expect(text.fontWeight, '600');
+      expect(text.fontFamily, isNot(contains('<')));
+      expect(text.frameFillColor, '#1E293B');
+      expect(text.frameStrokeColor, '#4F7DF3');
+      final path = doc.objects.whereType<PathObject>().single;
+      expect(path.fillRule, isNull);
+      final image = doc.objects.whereType<ImageObject>().single;
+      expect(image.src, isEmpty);
+      expect(doc.layers.single.id, isNot(contains('"')));
+      expect(doc.artboard.backgroundColor, '#FFFFFF');
 
-    final svg = serializeDocumentToSvg(doc);
-    final html = serializeDocumentToHtml(doc);
-    for (final output in [svg, html]) {
-      expect(output, isNot(contains('<script')));
-      expect(output.toLowerCase(), isNot(contains('onload=')));
-      expect(output, isNot(contains('javascript:')));
-      expect(output, isNot(contains('evenodd\\"')));
-      expect(output, isNot(contains('</style><script')));
-    }
-  });
+      final svg = serializeDocumentToSvg(doc);
+      final html = serializeDocumentToHtml(doc);
+      for (final output in [svg, html]) {
+        expect(output, isNot(contains('<script')));
+        expect(output.toLowerCase(), isNot(contains('onload=')));
+        expect(output, isNot(contains('javascript:')));
+        expect(output, isNot(contains('evenodd\\"')));
+        expect(output, isNot(contains('</style><script')));
+      }
+    },
+  );
 
-  test('directly constructed malicious document values are sanitized on export', () {
-    const layer = Layer(
-      id: 'layer" onload="alert(1)',
-      name: 'Layer <script>alert(1)</script>',
-    );
-    final rect = RectObject(
-      id: 'rect"><script>alert(1)</script>',
-      name: 'Rect <script>alert(1)</script>',
-      layerId: layer.id,
-      visible: true,
-      locked: false,
-      style: const ObjectStyle(
-        fillColor: '#fff" onload="alert(1)',
-        strokeColor: 'url(javascript:alert(1))',
-        effects: [
-          ObjectEffect(
-            id: 'fx',
-            kind: EffectKind.shadowOuter,
-            color: 'red" onload="alert(1)',
-          ),
+  test(
+    'directly constructed malicious document values are sanitized on export',
+    () {
+      const layer = Layer(
+        id: 'layer" onload="alert(1)',
+        name: 'Layer <script>alert(1)</script>',
+      );
+      final rect = RectObject(
+        id: 'rect"><script>alert(1)</script>',
+        name: 'Rect <script>alert(1)</script>',
+        layerId: layer.id,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(
+          fillColor: '#fff" onload="alert(1)',
+          strokeColor: 'url(javascript:alert(1))',
+          effects: [
+            ObjectEffect(
+              id: 'fx',
+              kind: EffectKind.shadowOuter,
+              color: 'red" onload="alert(1)',
+            ),
+          ],
+        ),
+        x: 10,
+        y: 10,
+        width: 100,
+        height: 80,
+        rx: 4,
+      );
+      final text =
+          createTextObject(
+            id: 'text"><script>alert(1)</script>',
+            layerId: layer.id,
+            textMode: TextMode.frame,
+            x: 20,
+            y: 120,
+            content: 'Text <script>alert(1)</script>',
+            fillColor: '#111827',
+            fillOpacity: 1,
+            opacity: 1,
+            blendMode: BlendModeType.normal,
+          ).copyWith(
+            fontFamily: 'Plus Jakarta Sans;}</style><script>alert(1)</script>',
+            fontWeight: '700" onload="alert(1)',
+            frameFillColor: '#fff" onload="alert(1)',
+            frameStrokeColor: '#000" onload="alert(1)',
+          );
+      final path = PathObject(
+        id: 'path"><script>alert(1)</script>',
+        name: 'Path <script>alert(1)</script>',
+        layerId: layer.id,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(fillType: FillType.linear),
+        nodes: const [
+          AnchorNode(id: 'n1', x: 0, y: 0),
+          AnchorNode(id: 'n2', x: 30, y: 0),
+          AnchorNode(id: 'n3', x: 15, y: 30),
         ],
-      ),
-      x: 10,
-      y: 10,
-      width: 100,
-      height: 80,
-      rx: 4,
-    );
-    final text = createTextObject(
-      id: 'text"><script>alert(1)</script>',
-      layerId: layer.id,
-      textMode: TextMode.frame,
-      x: 20,
-      y: 120,
-      content: 'Text <script>alert(1)</script>',
-      fillColor: '#111827',
-      fillOpacity: 1,
-      opacity: 1,
-      blendMode: BlendModeType.normal,
-    ).copyWith(
-      fontFamily: 'Plus Jakarta Sans;}</style><script>alert(1)</script>',
-      fontWeight: '700" onload="alert(1)',
-      frameFillColor: '#fff" onload="alert(1)',
-      frameStrokeColor: '#000" onload="alert(1)',
-    );
-    final path = PathObject(
-      id: 'path"><script>alert(1)</script>',
-      name: 'Path <script>alert(1)</script>',
-      layerId: layer.id,
-      visible: true,
-      locked: false,
-      style: const ObjectStyle(fillType: FillType.linear),
-      nodes: const [
-        AnchorNode(id: 'n1', x: 0, y: 0),
-        AnchorNode(id: 'n2', x: 30, y: 0),
-        AnchorNode(id: 'n3', x: 15, y: 30),
-      ],
-      closed: true,
-      fillRule: 'evenodd" onload="alert(1)',
-    );
-    final image = ImageObject(
-      id: 'img" onload="alert(1)',
-      name: 'Image <script>alert(1)</script>',
-      layerId: layer.id,
-      visible: true,
-      locked: false,
-      style: const ObjectStyle(fillEnabled: false, strokeEnabled: false),
-      src: 'javascript:alert(1)"><script>alert(1)</script>',
-      naturalWidth: 10,
-      naturalHeight: 10,
-      x: 120,
-      y: 20,
-      width: 40,
-      height: 40,
-    );
-    final doc = VectorDocument(
-      id: 'doc"><script>alert(1)</script>',
-      name: 'Evil <script>alert(1)</script>',
-      artboard: const Artboard(
-        width: 400,
-        height: 300,
-        backgroundColor: '#fff" onload="alert(1)',
-        transparentBackground: false,
-      ),
-      layers: const [layer],
-      objects: [rect, text, path, image],
-    );
+        closed: true,
+        fillRule: 'evenodd" onload="alert(1)',
+      );
+      final image = ImageObject(
+        id: 'img" onload="alert(1)',
+        name: 'Image <script>alert(1)</script>',
+        layerId: layer.id,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(fillEnabled: false, strokeEnabled: false),
+        src: 'javascript:alert(1)"><script>alert(1)</script>',
+        naturalWidth: 10,
+        naturalHeight: 10,
+        x: 120,
+        y: 20,
+        width: 40,
+        height: 40,
+      );
+      final doc = VectorDocument(
+        id: 'doc"><script>alert(1)</script>',
+        name: 'Evil <script>alert(1)</script>',
+        artboard: const Artboard(
+          width: 400,
+          height: 300,
+          backgroundColor: '#fff" onload="alert(1)',
+          transparentBackground: false,
+        ),
+        layers: const [layer],
+        objects: [rect, text, path, image],
+      );
 
-    final svg = serializeDocumentToSvg(doc);
-    final html = serializeDocumentToHtml(doc);
-    for (final output in [svg, html]) {
-      expect(output, isNot(contains('<script')));
-      expect(output.toLowerCase(), isNot(contains('onload=')));
-      expect(output, isNot(contains('javascript:')));
-      expect(output, isNot(contains('</style><script')));
-      expect(output, isNot(contains('evenodd\\"')));
-      expect(output, isNot(contains('fill="#fff"')));
-    }
-  });
+      final svg = serializeDocumentToSvg(doc);
+      final html = serializeDocumentToHtml(doc);
+      for (final output in [svg, html]) {
+        expect(output, isNot(contains('<script')));
+        expect(output.toLowerCase(), isNot(contains('onload=')));
+        expect(output, isNot(contains('javascript:')));
+        expect(output, isNot(contains('</style><script')));
+        expect(output, isNot(contains('evenodd\\"')));
+        expect(output, isNot(contains('fill="#fff"')));
+      }
+    },
+  );
 
   test('asset attributions round-trip through JSON and reject unsafe URLs', () {
     final attribution = AssetAttribution(
@@ -969,9 +979,10 @@ void main() {
       pageId: 'page-1',
       objectId: 'grp-1',
     );
-    final doc = createBlankDocument(400, 300).copyWith(
-      attributions: [attribution],
-    );
+    final doc = createBlankDocument(
+      400,
+      300,
+    ).copyWith(attributions: [attribution]);
     final restored = VectorDocument.fromJson(doc.toJson());
     expect(restored.attributions.length, 1);
     final record = restored.attributions.single;
@@ -997,97 +1008,117 @@ void main() {
     expect(unsafe.sourceUrl, isEmpty);
   });
 
-  testWidgets('privacy dialog discloses local storage, network services and credits', (tester) async {
-    const attribution = AssetAttribution(
-      id: 'attr-1',
-      creditLine: 'Mountain Scene by Ann · CC BY 4.0',
-      title: 'Mountain Scene',
-      creator: 'Ann',
-      license: 'CC BY 4.0',
-      licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
-      sourceUrl: 'https://example.com/mountain',
-      kind: 'vector',
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: ThemeData(brightness: Brightness.dark),
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: Center(
-              child: TextButton(
-                onPressed: () => showPrivacyPolicyDialog(
-                  context,
-                  attributions: const [attribution],
+  testWidgets(
+    'privacy dialog discloses local storage, network services and credits',
+    (tester) async {
+      const attribution = AssetAttribution(
+        id: 'attr-1',
+        creditLine: 'Mountain Scene by Ann · CC BY 4.0',
+        title: 'Mountain Scene',
+        creator: 'Ann',
+        license: 'CC BY 4.0',
+        licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+        sourceUrl: 'https://example.com/mountain',
+        kind: 'vector',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(brightness: Brightness.dark),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => showPrivacyPolicyDialog(
+                    context,
+                    attributions: const [attribution],
+                  ),
+                  child: const Text('Open Privacy'),
                 ),
-                child: const Text('Open Privacy'),
               ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.tap(find.text('Open Privacy'));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('privacy-dialog')), findsOneWidget);
-    expect(find.text('Privacy & Network'), findsOneWidget);
-    expect(find.byKey(const ValueKey('privacy-local-storage')), findsOneWidget);
-    expect(find.byKey(const ValueKey('privacy-network-disclosure')), findsOneWidget);
-    expect(find.textContaining('arsiran_projects.json'), findsWidgets);
-    expect(find.textContaining('Iconify'), findsWidgets);
-    expect(find.textContaining('Openverse'), findsWidgets);
-    expect(find.textContaining('Picsum'), findsWidgets);
-    expect(find.textContaining('Google Fonts'), findsWidgets);
-    expect(find.text('Mountain Scene by Ann · CC BY 4.0'), findsOneWidget);
-    expect(find.textContaining('Source: https://example.com/mountain'), findsOneWidget);
-    expect(find.textContaining('License: https://creativecommons.org/licenses/by/4.0/'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('privacy-close')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('privacy-dialog')), findsNothing);
-  });
+      );
+      await tester.tap(find.text('Open Privacy'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('privacy-dialog')), findsOneWidget);
+      expect(find.text('Privacy & Network'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('privacy-local-storage')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('privacy-network-disclosure')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('arsiran_projects.json'), findsWidgets);
+      expect(find.textContaining('Iconify'), findsWidgets);
+      expect(find.textContaining('Openverse'), findsWidgets);
+      expect(find.textContaining('Picsum'), findsWidgets);
+      expect(find.textContaining('Google Fonts'), findsWidgets);
+      expect(find.text('Mountain Scene by Ann · CC BY 4.0'), findsOneWidget);
+      expect(
+        find.textContaining('Source: https://example.com/mountain'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(
+          'License: https://creativecommons.org/licenses/by/4.0/',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('privacy-close')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('privacy-dialog')), findsNothing);
+    },
+  );
 
-  test('toolbar settings default to all items and persist clear and select all',
-      () {
-    const defaults = AppSettings();
-    expect(defaults.visibleToolbarItems, allToolbarItemIds);
-    expect(defaults.isToolbarItemVisible('brush'), isTrue);
-    expect(defaults.isToolbarItemVisible('constrain'), isTrue);
-    expect(defaults.toJson().containsKey('toolbarItems'), isFalse);
+  test(
+    'toolbar settings default to all items and persist clear and select all',
+    () {
+      const defaults = AppSettings();
+      expect(defaults.visibleToolbarItems, allToolbarItemIds);
+      expect(defaults.isToolbarItemVisible('brush'), isTrue);
+      expect(defaults.isToolbarItemVisible('constrain'), isTrue);
+      expect(defaults.toJson().containsKey('toolbarItems'), isFalse);
 
-    final customized = defaults.copyWith(
-      toolbarItems: const ['pan', 'unknown', 'select', 'button'],
-    );
-    expect(customized.visibleToolbarItems, const ['select', 'button', 'pan']);
-    final restored = AppSettings.fromJson(customized.toJson());
-    expect(restored.visibleToolbarItems, const ['select', 'button', 'pan']);
-    expect(restored.isToolbarItemVisible('pan'), isTrue);
-    expect(restored.isToolbarItemVisible('brush'), isFalse);
+      final customized = defaults.copyWith(
+        toolbarItems: const ['pan', 'unknown', 'select', 'button'],
+      );
+      expect(customized.visibleToolbarItems, const ['select', 'button', 'pan']);
+      final restored = AppSettings.fromJson(customized.toJson());
+      expect(restored.visibleToolbarItems, const ['select', 'button', 'pan']);
+      expect(restored.isToolbarItemVisible('pan'), isTrue);
+      expect(restored.isToolbarItemVisible('brush'), isFalse);
 
-    final cleared = defaults.copyWith(toolbarItems: const <String>[]);
-    expect(cleared.visibleToolbarItems, isEmpty);
-    expect(cleared.toJson()['toolbarItems'], isEmpty);
-    expect(
-      AppSettings.fromJson({'toolbarItems': const <String>[]}).visibleToolbarItems,
-      isEmpty,
-    );
-    expect(
-      AppSettings.fromJson({'toolbarItems': 'invalid'}).visibleToolbarItems,
-      allToolbarItemIds,
-    );
-    expect(
-      AppSettings.fromJson({
-        'toolbarItems': [1, 'select', 'bogus', 'spiral'],
-      }).visibleToolbarItems,
-      const ['select', 'spiral'],
-    );
+      final cleared = defaults.copyWith(toolbarItems: const <String>[]);
+      expect(cleared.visibleToolbarItems, isEmpty);
+      expect(cleared.toJson()['toolbarItems'], isEmpty);
+      expect(
+        AppSettings.fromJson({'toolbarItems': const <String>[]})
+            .visibleToolbarItems,
+        isEmpty,
+      );
+      expect(
+        AppSettings.fromJson({'toolbarItems': 'invalid'}).visibleToolbarItems,
+        allToolbarItemIds,
+      );
+      expect(
+        AppSettings.fromJson({
+          'toolbarItems': [1, 'select', 'bogus', 'spiral'],
+        }).visibleToolbarItems,
+        const ['select', 'spiral'],
+      );
 
-    final selectedAll = AppSettings.fromJson(customized.toJson())
-        .copyWith(toolbarItems: allToolbarItemIds);
-    expect(selectedAll.visibleToolbarItems, allToolbarItemIds);
-    expect(
-      selectedAll.copyWith(resetToolbarItems: true).toolbarItems,
-      isNull,
-    );
-  });
+      final selectedAll = AppSettings.fromJson(customized.toJson())
+          .copyWith(toolbarItems: allToolbarItemIds);
+      expect(selectedAll.visibleToolbarItems, allToolbarItemIds);
+      expect(
+        selectedAll.copyWith(resetToolbarItems: true).toolbarItems,
+        isNull,
+      );
+    },
+  );
 
   test('grid size setting sanitizes, round-trips and resets with defaults', () {
     const defaults = AppSettings();
@@ -1115,18 +1146,19 @@ void main() {
       parseLengthInput('10mm', defaultUnit: LengthUnit.px, dpi: 300),
       closeTo(10 / 25.4 * 300, 0.001),
     );
-    expect(
-      parseLengthInput('1in', defaultUnit: LengthUnit.px, dpi: 300),
-      300,
-    );
+    expect(parseLengthInput('1in', defaultUnit: LengthUnit.px, dpi: 300), 300);
     expect(
       parseLengthInput('12dp', defaultUnit: LengthUnit.px, dpi: 300),
       closeTo(22.5, 0.001),
     );
-    expect(parseLengthInput('12', defaultUnit: LengthUnit.cm, dpi: 300),
-        closeTo(12 / 2.54 * 300, 0.001));
-    expect(parseLengthInput('not-a-number', defaultUnit: LengthUnit.px),
-        isNull);
+    expect(
+      parseLengthInput('12', defaultUnit: LengthUnit.cm, dpi: 300),
+      closeTo(12 / 2.54 * 300, 0.001),
+    );
+    expect(
+      parseLengthInput('not-a-number', defaultUnit: LengthUnit.px),
+      isNull,
+    );
 
     expect(parseAngleInput('90', defaultUnit: RotationUnit.deg), 90);
     expect(
@@ -1138,123 +1170,128 @@ void main() {
     expect(parseAngleInput('invalid', defaultUnit: RotationUnit.deg), isNull);
   });
 
-  test('perspective distortion serializes, hit-tests, transforms and exports',
-      () {
-    final rect = RectObject(
-      id: 'persp-rect',
-      name: 'Perspective Rect',
-      layerId: 'layer-1',
-      visible: true,
-      locked: false,
-      style: const ObjectStyle(
-        fillEnabled: true,
-        fillColor: '#4F7DF3',
-        strokeEnabled: true,
-        strokeColor: '#0F172A',
-        strokeWidth: 2,
-      ),
-      x: 100,
-      y: 80,
-      width: 180,
-      height: 100,
-    );
-    const quad = [
-      Point(120, 60),
-      Point(300, 90),
-      Point(260, 210),
-      Point(80, 190),
-    ];
-    final warped = rect.copyWith(
-      style: rect.style.copyWith(perspectiveCorners: quad),
-    );
-    final doc = createBlankDocument(500, 400)
-        .copyWith(layers: [Layer(id: 'layer-1', name: 'Layer 1')])
-        .copyWith(objects: [warped]);
-    final restored = VectorDocument.fromJson(doc.toJson()).objects.single;
-    final restoredCorners = restored.style.perspectiveCorners;
-    expect(restoredCorners, isNotNull);
-    expect(restoredCorners!.length, 4);
-    expect(restoredCorners[0].x, closeTo(120, 0.001));
-    expect(restoredCorners[1].y, closeTo(90, 0.001));
-    expect(restoredCorners[3].y, closeTo(190, 0.001));
+  test(
+    'perspective distortion serializes, hit-tests, transforms and exports',
+    () {
+      final rect = RectObject(
+        id: 'persp-rect',
+        name: 'Perspective Rect',
+        layerId: 'layer-1',
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(
+          fillEnabled: true,
+          fillColor: '#4F7DF3',
+          strokeEnabled: true,
+          strokeColor: '#0F172A',
+          strokeWidth: 2,
+        ),
+        x: 100,
+        y: 80,
+        width: 180,
+        height: 100,
+      );
+      const quad = [
+        Point(120, 60),
+        Point(300, 90),
+        Point(260, 210),
+        Point(80, 190),
+      ];
+      final warped = rect.copyWith(
+        style: rect.style.copyWith(perspectiveCorners: quad),
+      );
+      final doc = createBlankDocument(500, 400)
+          .copyWith(
+            layers: [Layer(id: 'layer-1', name: 'Layer 1')],
+          )
+          .copyWith(objects: [warped]);
+      final restored = VectorDocument.fromJson(doc.toJson()).objects.single;
+      final restoredCorners = restored.style.perspectiveCorners;
+      expect(restoredCorners, isNotNull);
+      expect(restoredCorners!.length, 4);
+      expect(restoredCorners[0].x, closeTo(120, 0.001));
+      expect(restoredCorners[1].y, closeTo(90, 0.001));
+      expect(restoredCorners[3].y, closeTo(190, 0.001));
 
-    final bounds = getObjectBounds(restored);
-    expect(bounds.x, closeTo(80, 0.001));
-    expect(bounds.y, closeTo(60, 0.001));
-    expect(bounds.width, closeTo(220, 0.001));
-    expect(bounds.height, closeTo(150, 0.001));
-    final baseBounds = getObjectBounds(restored, ignorePerspective: true);
-    expect(baseBounds.x, 100);
-    expect(baseBounds.y, 80);
-    expect(baseBounds.width, 180);
-    expect(baseBounds.height, 100);
-    final restoredQuad = perspectiveQuadFor(restored);
-    expect(restoredQuad.length, 4);
-    for (var i = 0; i < 4; i++) {
-      expect(restoredQuad[i].x, closeTo(quad[i].x, 0.001));
-      expect(restoredQuad[i].y, closeTo(quad[i].y, 0.001));
-    }
+      final bounds = getObjectBounds(restored);
+      expect(bounds.x, closeTo(80, 0.001));
+      expect(bounds.y, closeTo(60, 0.001));
+      expect(bounds.width, closeTo(220, 0.001));
+      expect(bounds.height, closeTo(150, 0.001));
+      final baseBounds = getObjectBounds(restored, ignorePerspective: true);
+      expect(baseBounds.x, 100);
+      expect(baseBounds.y, 80);
+      expect(baseBounds.width, 180);
+      expect(baseBounds.height, 100);
+      final restoredQuad = perspectiveQuadFor(restored);
+      expect(restoredQuad.length, 4);
+      for (var i = 0; i < 4; i++) {
+        expect(restoredQuad[i].x, closeTo(quad[i].x, 0.001));
+        expect(restoredQuad[i].y, closeTo(quad[i].y, 0.001));
+      }
 
-    final transform = perspectiveTransformFor(restored);
-    expect(transform, isNotNull);
-    final centerOnScreen = transform!.apply(const Point(190, 130));
-    expect(hitTestObject(restored, centerOnScreen), isTrue);
-    expect(hitTestObject(restored, const Point(10, 10)), isFalse);
-    expect(hitTestFillRegion(restored, centerOnScreen), isTrue);
-    final inverse = transform.inverse();
-    expect(inverse, isNotNull);
-    final roundTrip = inverse!.apply(centerOnScreen);
-    expect(roundTrip.x, closeTo(190, 0.001));
-    expect(roundTrip.y, closeTo(130, 0.001));
+      final transform = perspectiveTransformFor(restored);
+      expect(transform, isNotNull);
+      final centerOnScreen = transform!.apply(const Point(190, 130));
+      expect(hitTestObject(restored, centerOnScreen), isTrue);
+      expect(hitTestObject(restored, const Point(10, 10)), isFalse);
+      expect(hitTestFillRegion(restored, centerOnScreen), isTrue);
+      final inverse = transform.inverse();
+      expect(inverse, isNotNull);
+      final roundTrip = inverse!.apply(centerOnScreen);
+      expect(roundTrip.x, closeTo(190, 0.001));
+      expect(roundTrip.y, closeTo(130, 0.001));
 
-    final moved = translateObject(restored, 20, 15);
-    expect(moved.style.perspectiveCorners![0].x, closeTo(140, 0.001));
-    expect(moved.style.perspectiveCorners![0].y, closeTo(75, 0.001));
-    expect(getObjectBounds(moved).x, closeTo(100, 0.001));
+      final moved = translateObject(restored, 20, 15);
+      expect(moved.style.perspectiveCorners![0].x, closeTo(140, 0.001));
+      expect(moved.style.perspectiveCorners![0].y, closeTo(75, 0.001));
+      expect(getObjectBounds(moved).x, closeTo(100, 0.001));
 
-    final scaled = scaleObjectInBounds(
-      restored,
-      getObjectBounds(restored),
-      const BoundingBox(80, 60, 440, 300),
-    );
-    expect(scaled.style.perspectiveCorners![0].x, closeTo(160, 0.001));
-    expect(scaled.style.perspectiveCorners![0].y, closeTo(60, 0.001));
-    expect(scaled.style.perspectiveCorners![2].x, closeTo(440, 0.001));
-    expect(scaled.style.perspectiveCorners![2].y, closeTo(360, 0.001));
+      final scaled = scaleObjectInBounds(
+        restored,
+        getObjectBounds(restored),
+        const BoundingBox(80, 60, 440, 300),
+      );
+      expect(scaled.style.perspectiveCorners![0].x, closeTo(160, 0.001));
+      expect(scaled.style.perspectiveCorners![0].y, closeTo(60, 0.001));
+      expect(scaled.style.perspectiveCorners![2].x, closeTo(440, 0.001));
+      expect(scaled.style.perspectiveCorners![2].y, closeTo(360, 0.001));
 
-    final rotated = rotateObjectBy(restored, const Point(190, 135), 90);
-    expect(rotated.style.perspectiveCorners![0].x, closeTo(265, 0.001));
-    expect(rotated.style.perspectiveCorners![0].y, closeTo(65, 0.001));
+      final rotated = rotateObjectBy(restored, const Point(190, 135), 90);
+      expect(rotated.style.perspectiveCorners![0].x, closeTo(265, 0.001));
+      expect(rotated.style.perspectiveCorners![0].y, closeTo(65, 0.001));
 
-    final flipped = flipObject(restored, horizontal: true);
-    expect(flipped.style.perspectiveCorners![0].x, closeTo(260, 0.001));
-    expect(flipped.style.perspectiveCorners![1].x, closeTo(80, 0.001));
+      final flipped = flipObject(restored, horizontal: true);
+      expect(flipped.style.perspectiveCorners![0].x, closeTo(260, 0.001));
+      expect(flipped.style.perspectiveCorners![1].x, closeTo(80, 0.001));
 
-    final clearReset = restored.copyBase(
-      style: restored.style.copyWith(clearPerspective: true),
-    );
-    expect(clearReset.style.perspectiveCorners, isNull);
-    expect(getObjectBounds(clearReset).width, 180);
+      final clearReset = restored.copyBase(
+        style: restored.style.copyWith(clearPerspective: true),
+      );
+      expect(clearReset.style.perspectiveCorners, isNull);
+      expect(getObjectBounds(clearReset).width, 180);
 
-    final svg = serializeDocumentToSvg(doc);
-    expect(svg, contains('matrix3d('));
-    expect(svg, contains('transform-box: view-box'));
-    final html = serializeDocumentToHtml(doc);
-    expect(html, contains('matrix3d('));
-    expect(html, contains('transform-box: view-box'));
+      final svg = serializeDocumentToSvg(doc);
+      expect(svg, contains('matrix3d('));
+      expect(svg, contains('transform-box: view-box'));
+      final html = serializeDocumentToHtml(doc);
+      expect(html, contains('matrix3d('));
+      expect(html, contains('transform-box: view-box'));
 
-    // Invalid imported perspective data is ignored safely.
-    final invalidStyle = ObjectStyle.fromJson({
-      'perspectiveCorners': [
-        {'x': 1, 'y': 2},
-        {'x': 'bad', 'y': 4},
-      ],
-    });
-    expect(invalidStyle.perspectiveCorners, isNull);
-  });
+      // Invalid imported perspective data is ignored safely.
+      final invalidStyle = ObjectStyle.fromJson({
+        'perspectiveCorners': [
+          {'x': 1, 'y': 2},
+          {'x': 'bad', 'y': 4},
+        ],
+      });
+      expect(invalidStyle.perspectiveCorners, isNull);
+    },
+  );
 
   test('svg import parses shapes and text and reports referenced fonts', () {
-    const svg = '''<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120">
+    const svg =
+        '''<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120">
       <rect x="10" y="20" width="80" height="50" fill="#FF0000" />
       <text x="120" y="60" font-family="'Missing Sans', sans-serif" font-size="20" font-weight="700" fill="#00FF00" text-anchor="middle">Hello &amp; World</text>
     </svg>''';
@@ -1313,8 +1350,7 @@ showpage
     expect(paths.length, 2);
     expect(paths.any((p) => p.style.fillEnabled && p.closed), isTrue);
     expect(
-      paths.any((p) =>
-          p.style.strokeEnabled && p.style.strokeWidth == 3),
+      paths.any((p) => p.style.strokeEnabled && p.style.strokeWidth == 3),
       isTrue,
     );
     expect(
@@ -1358,7 +1394,8 @@ binary-private-data''';
   });
 
   test('controller imports vector files and resolves missing fonts', () async {
-    const svg = '''<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80">
+    const svg =
+        '''<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80">
       <rect x="10" y="10" width="60" height="40" fill="#3366FF" />
       <text x="90" y="50" font-family="Missing Sans" font-size="18" fill="#111111">Hi</text>
     </svg>''';
@@ -1394,8 +1431,10 @@ binary-private-data''';
     final replacedText = controller.doc.objects.whereType<TextObject>().single;
     expect(replacedText.content, 'Hi');
     expect(replacedText.fontFamily, 'Inter');
-    expect(controller.doc.objects.any((o) => o.layerId == controller.activeLayerId),
-        isTrue);
+    expect(
+      controller.doc.objects.any((o) => o.layerId == controller.activeLayerId),
+      isTrue,
+    );
 
     // Opening a file from the OS creates a canvas from the welcome screen.
     final openService = _FakeImportFileService(
@@ -1403,8 +1442,7 @@ binary-private-data''';
       pathAssets: {
         '/cache/opened.svg': const LoadedImportAsset(
           name: 'opened',
-          svgSource:
-              '<svg xmlns="http://www.w3.org/2000/svg"><rect width="30" height="20" fill="#00AA00"/></svg>',
+          svgSource: '<svg xmlns="http://www.w3.org/2000/svg"><rect width="30" height="20" fill="#00AA00"/></svg>',
         ),
       },
     );
@@ -1464,11 +1502,11 @@ binary-private-data''';
     final psdBuilder = BytesBuilder();
     void u16(int v) => psdBuilder.add([(v >> 8) & 0xFF, v & 0xFF]);
     void u32(int v) => psdBuilder.add([
-          (v >> 24) & 0xFF,
-          (v >> 16) & 0xFF,
-          (v >> 8) & 0xFF,
-          v & 0xFF,
-        ]);
+      (v >> 24) & 0xFF,
+      (v >> 16) & 0xFF,
+      (v >> 8) & 0xFF,
+      v & 0xFF,
+    ]);
     psdBuilder.add('8BPS'.codeUnits);
     u16(1);
     psdBuilder.add(List.filled(6, 0));
@@ -1499,9 +1537,13 @@ binary-private-data''';
     final pdfDoc = createBlankDocument(120, 80).copyWith(
       layers: [Layer(id: 'layer-1', name: 'Layer 1')],
     );
-    final pdfBytes = await ProjectFileService().renderDocumentToPdfBytes(pdfDoc);
-    final pdfAsset =
-        await service.decodeImportAssetBytes(pdfBytes, 'layout.pdf');
+    final pdfBytes = await ProjectFileService().renderDocumentToPdfBytes(
+      pdfDoc,
+    );
+    final pdfAsset = await service.decodeImportAssetBytes(
+      pdfBytes,
+      'layout.pdf',
+    );
     expect(pdfAsset, isNotNull);
     expect(pdfAsset!.image, isNotNull);
     expect(pdfAsset.image!.src, startsWith('data:image/png;base64,'));
@@ -1511,204 +1553,218 @@ binary-private-data''';
     expect(aiAsset?.image, isNotNull);
   });
 
-  test('app settings JSON validates units, resolutions, themes and accents', () {
-    const settings = AppSettings(
-      defaultUnit: LengthUnit.inch,
-      defaultDpi: 600,
-      theme: AppThemePreference.liquidLight,
-      accentColor: '#F97316',
-      visualEffects: false,
-      palmRejection: true,
-    );
-    final restored = AppSettings.fromJson(settings.toJson());
-    expect(restored.defaultUnit, LengthUnit.inch);
-    expect(restored.defaultDpi, 600);
-    expect(restored.theme, AppThemePreference.liquidLight);
-    expect(restored.accentColor, '#F97316');
-    expect(restored.visualEffects, isFalse);
-    expect(restored.palmRejection, isTrue);
-    expect(settings.toJson()['palmRejection'], isTrue);
-    expect(const AppSettings().palmRejection, isFalse);
-    expect(AppSettings.fromJson({'palmRejection': 'invalid'}).palmRejection, isFalse);
-    expect(restored.accessCodeUnlocked, isFalse);
-    expect(
-      const AppSettings(accessCodeUnlocked: true)
-          .copyWith(accessCodeUnlocked: false)
-          .accessCodeUnlocked,
-      isFalse,
-    );
-    expect(
-      AppSettings.fromJson({'accessCodeUnlocked': true}).accessCodeUnlocked,
-      isTrue,
-    );
-    expect(settings.toJson()['defaultUnit'], 'in');
-    expect(settings.toJson()['theme'], 'liquidLight');
-    expect(settings.toJson()['accentColor'], '#F97316');
-    expect(settings.toJson()['visualEffects'], isFalse);
-    expect(const AppSettings().visualEffects, isTrue);
-    expect(
-      AppSettings.fromJson({'visualEffects': 'invalid'}).visualEffects,
-      isTrue,
-    );
-    expect(
-      AppSettings.fromJson({'hardwareAcceleration': false}).visualEffects,
-      isFalse,
-    );
-    expect(
-      AppSettings.fromJson({'hardwareAcceleration': 'invalid'}).visualEffects,
-      isTrue,
-    );
-    expect(
-      AppSettings.fromJson({'theme': 'liquidDark'}).theme,
-      AppThemePreference.liquidDark,
-    );
-    expect(
-      AppSettings.fromJson({'accentColor': 'rgb(13, 148, 136)'}).accentColor,
-      '#0D9488',
-    );
-    expect(
-      AppSettings.fromJson({'accentColor': 'rgba(249, 115, 22, 0.8)'})
-          .accentColor,
-      '#F97316',
-    );
-    expect(
-      AppSettings.fromJson({'accentColor': '#4F7DF3'}).accentColor,
-      isNull,
-    );
-    expect(
-      AppSettings.fromJson({'accentColor': 'javascript:alert(1)'}).accentColor,
-      isNull,
-    );
+  test(
+    'app settings JSON validates units, resolutions, themes and accents',
+    () {
+      const settings = AppSettings(
+        defaultUnit: LengthUnit.inch,
+        defaultDpi: 600,
+        theme: AppThemePreference.liquidLight,
+        accentColor: '#F97316',
+        visualEffects: false,
+        palmRejection: true,
+      );
+      final restored = AppSettings.fromJson(settings.toJson());
+      expect(restored.defaultUnit, LengthUnit.inch);
+      expect(restored.defaultDpi, 600);
+      expect(restored.theme, AppThemePreference.liquidLight);
+      expect(restored.accentColor, '#F97316');
+      expect(restored.visualEffects, isFalse);
+      expect(restored.palmRejection, isTrue);
+      expect(settings.toJson()['palmRejection'], isTrue);
+      expect(const AppSettings().palmRejection, isFalse);
+      expect(
+        AppSettings.fromJson({'palmRejection': 'invalid'}).palmRejection,
+        isFalse,
+      );
+      expect(restored.accessCodeUnlocked, isFalse);
+      expect(
+        const AppSettings(accessCodeUnlocked: true)
+            .copyWith(accessCodeUnlocked: false)
+            .accessCodeUnlocked,
+        isFalse,
+      );
+      expect(
+        AppSettings.fromJson({'accessCodeUnlocked': true}).accessCodeUnlocked,
+        isTrue,
+      );
+      expect(settings.toJson()['defaultUnit'], 'in');
+      expect(settings.toJson()['theme'], 'liquidLight');
+      expect(settings.toJson()['accentColor'], '#F97316');
+      expect(settings.toJson()['visualEffects'], isFalse);
+      expect(const AppSettings().visualEffects, isTrue);
+      expect(
+        AppSettings.fromJson({'visualEffects': 'invalid'}).visualEffects,
+        isTrue,
+      );
+      expect(
+        AppSettings.fromJson({'hardwareAcceleration': false}).visualEffects,
+        isFalse,
+      );
+      expect(
+        AppSettings.fromJson({'hardwareAcceleration': 'invalid'}).visualEffects,
+        isTrue,
+      );
+      expect(
+        AppSettings.fromJson({'theme': 'liquidDark'}).theme,
+        AppThemePreference.liquidDark,
+      );
+      expect(
+        AppSettings.fromJson({'accentColor': 'rgb(13, 148, 136)'}).accentColor,
+        '#0D9488',
+      );
+      expect(
+        AppSettings.fromJson({'accentColor': 'rgba(249, 115, 22, 0.8)'})
+            .accentColor,
+        '#F97316',
+      );
+      expect(
+        AppSettings.fromJson({'accentColor': '#4F7DF3'}).accentColor,
+        isNull,
+      );
+      expect(
+        AppSettings.fromJson({'accentColor': 'javascript:alert(1)'})
+            .accentColor,
+        isNull,
+      );
 
-    final legacy = AppSettings.fromJson({
-      'defaultUnit': 'inch',
-      'defaultDpi': 123,
-      'theme': 'neon',
-    });
-    expect(legacy.defaultUnit, LengthUnit.inch);
-    expect(legacy.defaultDpi, isNull);
-    expect(legacy.theme, AppThemePreference.liquidDark);
-    expect(legacy.accentColor, isNull);
+      final legacy = AppSettings.fromJson({
+        'defaultUnit': 'inch',
+        'defaultDpi': 123,
+        'theme': 'neon',
+      });
+      expect(legacy.defaultUnit, LengthUnit.inch);
+      expect(legacy.defaultDpi, isNull);
+      expect(legacy.theme, AppThemePreference.liquidDark);
+      expect(legacy.accentColor, isNull);
 
-    final cleared = const AppSettings(
-      defaultUnit: LengthUnit.cm,
-      defaultDpi: 300,
-      accentColor: '#E5484D',
-      visualEffects: false,
-    ).copyWith(
-      clearDefaultUnit: true,
-      clearDefaultDpi: true,
-      clearAccentColor: true,
-      visualEffects: true,
-    );
-    expect(cleared.defaultUnit, isNull);
-    expect(cleared.defaultDpi, isNull);
-    expect(cleared.accentColor, isNull);
-    expect(cleared.visualEffects, isTrue);
-  });
+      final cleared =
+          const AppSettings(
+            defaultUnit: LengthUnit.cm,
+            defaultDpi: 300,
+            accentColor: '#E5484D',
+            visualEffects: false,
+          ).copyWith(
+            clearDefaultUnit: true,
+            clearDefaultDpi: true,
+            clearAccentColor: true,
+            visualEffects: true,
+          );
+      expect(cleared.defaultUnit, isNull);
+      expect(cleared.defaultDpi, isNull);
+      expect(cleared.accentColor, isNull);
+      expect(cleared.visualEffects, isTrue);
+    },
+  );
 
-  test('custom accent recolors legacy accent literals and adapts per theme', () {
-    addTearDown(() {
-      ArsiranPalette.setThemePreference(AppThemePreference.system);
+  test(
+    'custom accent recolors legacy accent literals and adapts per theme',
+    () {
+      addTearDown(() {
+        ArsiranPalette.setThemePreference(AppThemePreference.system);
+        ArsiranPalette.setBrightness(Brightness.dark);
+        ArsiranPalette.setAccentHex(null);
+      });
+      ArsiranPalette.setThemePreference(AppThemePreference.dark);
       ArsiranPalette.setBrightness(Brightness.dark);
-      ArsiranPalette.setAccentHex(null);
-    });
-    ArsiranPalette.setThemePreference(AppThemePreference.dark);
-    ArsiranPalette.setBrightness(Brightness.dark);
-    ArsiranPalette.setAccentHex('#F97316');
-    expect(ArsiranPalette.hasCustomAccent, isTrue);
-    expect(
-      ArsiranPalette.accent.toARGB32(),
-      const Color(0xFFF97316).toARGB32(),
-    );
-    expect(
-      ArsiranPalette.adapt(const Color(0xFF4F7DF3)).toARGB32(),
-      const Color(0xFFF97316).toARGB32(),
-    );
-    expect(
-      ArsiranPalette.adapt(const Color(0x334F7DF3)).toARGB32(),
-      const Color(0x33F97316).toARGB32(),
-    );
-    expect(
-      ArsiranPalette.accentSoft.toARGB32(),
-      isNot(const Color(0xFF7DA2FF).toARGB32()),
-    );
-    expect(
-      ArsiranPalette.adapt(const Color(0xFF7DA2FF)).toARGB32(),
-      ArsiranPalette.accentSoft.toARGB32(),
-    );
-    expect(
-      ArsiranPalette.onAccent.toARGB32(),
-      const Color(0xFF061425).toARGB32(),
-    );
+      ArsiranPalette.setAccentHex('#F97316');
+      expect(ArsiranPalette.hasCustomAccent, isTrue);
+      expect(
+        ArsiranPalette.accent.toARGB32(),
+        const Color(0xFFF97316).toARGB32(),
+      );
+      expect(
+        ArsiranPalette.adapt(const Color(0xFF4F7DF3)).toARGB32(),
+        const Color(0xFFF97316).toARGB32(),
+      );
+      expect(
+        ArsiranPalette.adapt(const Color(0x334F7DF3)).toARGB32(),
+        const Color(0x33F97316).toARGB32(),
+      );
+      expect(
+        ArsiranPalette.accentSoft.toARGB32(),
+        isNot(const Color(0xFF7DA2FF).toARGB32()),
+      );
+      expect(
+        ArsiranPalette.adapt(const Color(0xFF7DA2FF)).toARGB32(),
+        ArsiranPalette.accentSoft.toARGB32(),
+      );
+      expect(
+        ArsiranPalette.onAccent.toARGB32(),
+        const Color(0xFF061425).toARGB32(),
+      );
 
-    ArsiranPalette.setThemePreference(AppThemePreference.light);
-    ArsiranPalette.setBrightness(Brightness.light);
-    expect(
-      ArsiranPalette.accent.toARGB32(),
-      const Color(0xFFF97316).toARGB32(),
-    );
-    expect(
-      ArsiranPalette.adapt(const Color(0x334F7DF3)).toARGB32(),
-      const Color(0x33F97316).toARGB32(),
-    );
+      ArsiranPalette.setThemePreference(AppThemePreference.light);
+      ArsiranPalette.setBrightness(Brightness.light);
+      expect(
+        ArsiranPalette.accent.toARGB32(),
+        const Color(0xFFF97316).toARGB32(),
+      );
+      expect(
+        ArsiranPalette.adapt(const Color(0x334F7DF3)).toARGB32(),
+        const Color(0x33F97316).toARGB32(),
+      );
 
-    ArsiranPalette.setThemePreference(AppThemePreference.liquidDark);
-    ArsiranPalette.setBrightness(Brightness.dark);
-    final liquidDarkAccent = ArsiranPalette.accent;
-    expect(
-      liquidDarkAccent.toARGB32(),
-      isNot(const Color(0xFFF97316).toARGB32()),
-    );
-    expect(liquidDarkAccent.computeLuminance(), greaterThan(0.3));
-
-    // The built-in default hex resets to theme-native accent mapping.
-    ArsiranPalette.setAccentHex('#4F7DF3');
-    expect(ArsiranPalette.hasCustomAccent, isFalse);
-    expect(
-      ArsiranPalette.accent.toARGB32(),
-      const Color(0xFF86B4FF).toARGB32(),
-    );
-  });
-
-  test('liquid glass palettes use frosted translucent surfaces and accents', () {
-    addTearDown(() {
-      ArsiranPalette.setThemePreference(AppThemePreference.system);
+      ArsiranPalette.setThemePreference(AppThemePreference.liquidDark);
       ArsiranPalette.setBrightness(Brightness.dark);
-    });
-    ArsiranPalette.setThemePreference(AppThemePreference.liquidDark);
-    ArsiranPalette.setBrightness(Brightness.dark);
-    final darkPanel = ArsiranPalette.adapt(const Color(0xFF191C23));
-    final darkPage = ArsiranPalette.adapt(const Color(0xFF111317));
-    expect((darkPanel.toARGB32() >> 24) & 0xFF, lessThan(255));
-    expect((darkPage.toARGB32() >> 24) & 0xFF, lessThan(255));
-    expect(
-      ArsiranPalette.adapt(const Color(0xFF4F7DF3)).toARGB32(),
-      isNot(const Color(0xFF4F7DF3).toARGB32()),
-    );
-    expect(ArsiranPalette.isLiquid, isTrue);
-    expect(ArsiranPalette.isDark, isTrue);
-    final darkDialog = ArsiranPalette.dialogSurface;
-    expect((darkDialog.toARGB32() >> 24) & 0xFF, greaterThanOrEqualTo(0xF0));
-    expect(ArsiranPalette.onAccent, const Color(0xFF061425));
+      final liquidDarkAccent = ArsiranPalette.accent;
+      expect(
+        liquidDarkAccent.toARGB32(),
+        isNot(const Color(0xFFF97316).toARGB32()),
+      );
+      expect(liquidDarkAccent.computeLuminance(), greaterThan(0.3));
 
-    ArsiranPalette.setThemePreference(AppThemePreference.liquidLight);
-    ArsiranPalette.setBrightness(Brightness.light);
-    final lightPanel = ArsiranPalette.adapt(const Color(0xFF191C23));
-    final lightPage = ArsiranPalette.adapt(const Color(0xFF111317));
-    expect((lightPanel.toARGB32() >> 24) & 0xFF, lessThan(255));
-    expect((lightPage.toARGB32() >> 24) & 0xFF, lessThan(255));
-    // Light glass panes must stay translucent enough to pick up aurora color.
-    expect((lightPanel.toARGB32() >> 24) & 0xFF, lessThanOrEqualTo(0xB0));
-    expect((lightPage.toARGB32() >> 24) & 0xFF, lessThanOrEqualTo(0x30));
-    final lightFloating = ArsiranPalette.adapt(const Color(0xF2191C23));
-    expect((lightFloating.toARGB32() >> 24) & 0xFF, lessThanOrEqualTo(0xC0));
-    final lightDialog = ArsiranPalette.dialogSurface;
-    expect((lightDialog.toARGB32() >> 24) & 0xFF, greaterThanOrEqualTo(0xF0));
-    expect(ArsiranPalette.onAccent, const Color(0xFFFFFFFF));
-    expect(ArsiranPalette.isLiquid, isTrue);
-    expect(ArsiranPalette.isDark, isFalse);
-  });
+      // The built-in default hex resets to theme-native accent mapping.
+      ArsiranPalette.setAccentHex('#4F7DF3');
+      expect(ArsiranPalette.hasCustomAccent, isFalse);
+      expect(
+        ArsiranPalette.accent.toARGB32(),
+        const Color(0xFF86B4FF).toARGB32(),
+      );
+    },
+  );
+
+  test(
+    'liquid glass palettes use frosted translucent surfaces and accents',
+    () {
+      addTearDown(() {
+        ArsiranPalette.setThemePreference(AppThemePreference.system);
+        ArsiranPalette.setBrightness(Brightness.dark);
+      });
+      ArsiranPalette.setThemePreference(AppThemePreference.liquidDark);
+      ArsiranPalette.setBrightness(Brightness.dark);
+      final darkPanel = ArsiranPalette.adapt(const Color(0xFF191C23));
+      final darkPage = ArsiranPalette.adapt(const Color(0xFF111317));
+      expect((darkPanel.toARGB32() >> 24) & 0xFF, lessThan(255));
+      expect((darkPage.toARGB32() >> 24) & 0xFF, lessThan(255));
+      expect(
+        ArsiranPalette.adapt(const Color(0xFF4F7DF3)).toARGB32(),
+        isNot(const Color(0xFF4F7DF3).toARGB32()),
+      );
+      expect(ArsiranPalette.isLiquid, isTrue);
+      expect(ArsiranPalette.isDark, isTrue);
+      final darkDialog = ArsiranPalette.dialogSurface;
+      expect((darkDialog.toARGB32() >> 24) & 0xFF, greaterThanOrEqualTo(0xF0));
+      expect(ArsiranPalette.onAccent, const Color(0xFF061425));
+
+      ArsiranPalette.setThemePreference(AppThemePreference.liquidLight);
+      ArsiranPalette.setBrightness(Brightness.light);
+      final lightPanel = ArsiranPalette.adapt(const Color(0xFF191C23));
+      final lightPage = ArsiranPalette.adapt(const Color(0xFF111317));
+      expect((lightPanel.toARGB32() >> 24) & 0xFF, lessThan(255));
+      expect((lightPage.toARGB32() >> 24) & 0xFF, lessThan(255));
+      // Light glass panes must stay translucent enough to pick up aurora color.
+      expect((lightPanel.toARGB32() >> 24) & 0xFF, lessThanOrEqualTo(0xB0));
+      expect((lightPage.toARGB32() >> 24) & 0xFF, lessThanOrEqualTo(0x30));
+      final lightFloating = ArsiranPalette.adapt(const Color(0xF2191C23));
+      expect((lightFloating.toARGB32() >> 24) & 0xFF, lessThanOrEqualTo(0xC0));
+      final lightDialog = ArsiranPalette.dialogSurface;
+      expect((lightDialog.toARGB32() >> 24) & 0xFF, greaterThanOrEqualTo(0xF0));
+      expect(ArsiranPalette.onAccent, const Color(0xFFFFFFFF));
+      expect(ArsiranPalette.isLiquid, isTrue);
+      expect(ArsiranPalette.isDark, isFalse);
+    },
+  );
 
   test('image tracer converts a black square on white into vector paths', () {
     final source = img.Image(width: 32, height: 32);
@@ -1741,67 +1797,20 @@ binary-private-data''';
     expect(bounds.height, closeTo(120, 12));
   });
 
-  test('image tracer produces smooth handled curves for a curved silhouette', () {
-    final source = img.Image(width: 64, height: 64);
-    img.fill(source, color: img.ColorRgb8(255, 255, 255));
-    for (var y = 0; y < 64; y++) {
-      for (var x = 0; x < 64; x++) {
-        final dx = (x + 0.5 - 32) / 25;
-        final dy = (y + 0.5 - 32) / 18;
-        if (dx * dx + dy * dy <= 1) {
-          source.setPixelRgb(x, y, 20, 40, 60);
+  test(
+    'image tracer produces smooth handled curves for a curved silhouette',
+    () {
+      final source = img.Image(width: 64, height: 64);
+      img.fill(source, color: img.ColorRgb8(255, 255, 255));
+      for (var y = 0; y < 64; y++) {
+        for (var x = 0; x < 64; x++) {
+          final dx = (x + 0.5 - 32) / 25;
+          final dy = (y + 0.5 - 32) / 18;
+          if (dx * dx + dy * dy <= 1) {
+            source.setPixelRgb(x, y, 20, 40, 60);
+          }
         }
       }
-    }
-    final paths = traceImageToPaths(
-      source,
-      layerId: 'layer',
-      name: 'Ellipse Trace',
-      baseStyle: const ObjectStyle(fillColor: '#4F7DF3'),
-      x: 0,
-      y: 0,
-      width: 640,
-      height: 640,
-      settings: const TraceSettings(colors: 1, threshold: 0.35, detail: 0.65),
-      useAverageColor: true,
-    );
-    expect(paths, isNotEmpty);
-    final path = paths.first;
-    final nodes = <AnchorNode>[
-      ...path.nodes,
-      for (final sub in path.subpaths) ...sub.nodes,
-    ];
-    final smooth = nodes
-        .where((n) => n.inHandle != null && n.outHandle != null)
-        .length;
-    final corners = nodes
-        .where((n) => n.mode == NodeHandleMode.corner)
-        .length;
-    expect(nodes.length, greaterThanOrEqualTo(8));
-    expect(smooth, greaterThanOrEqualTo((nodes.length * 0.85).floor()));
-    expect(corners, lessThanOrEqualTo(1));
-    final bounds = getObjectBounds(path);
-    expect(bounds.x, closeTo(70, 12));
-    expect(bounds.y, closeTo(140, 12));
-    expect(bounds.width, closeTo(500, 15));
-    expect(bounds.height, closeTo(360, 15));
-  });
-
-  test('image tracer detail controls node density while keeping curves smooth',
-      () {
-    final source = img.Image(width: 64, height: 64);
-    img.fill(source, color: img.ColorRgb8(255, 255, 255));
-    for (var y = 0; y < 64; y++) {
-      for (var x = 0; x < 64; x++) {
-        final dx = (x + 0.5 - 32) / 25;
-        final dy = (y + 0.5 - 32) / 18;
-        if (dx * dx + dy * dy <= 1) {
-          source.setPixelRgb(x, y, 20, 40, 60);
-        }
-      }
-    }
-
-    List<AnchorNode> nodesFor(double detail) {
       final paths = traceImageToPaths(
         source,
         layerId: 'layer',
@@ -1811,29 +1820,76 @@ binary-private-data''';
         y: 0,
         width: 640,
         height: 640,
-        settings: TraceSettings(
-          colors: 1,
-          threshold: 0.35,
-          detail: detail,
-        ),
+        settings: const TraceSettings(colors: 1, threshold: 0.35, detail: 0.65),
+        useAverageColor: true,
       );
+      expect(paths, isNotEmpty);
       final path = paths.first;
-      return [
+      final nodes = <AnchorNode>[
         ...path.nodes,
         for (final sub in path.subpaths) ...sub.nodes,
       ];
-    }
+      final smooth = nodes
+          .where((n) => n.inHandle != null && n.outHandle != null)
+          .length;
+      final corners = nodes
+          .where((n) => n.mode == NodeHandleMode.corner)
+          .length;
+      expect(nodes.length, greaterThanOrEqualTo(8));
+      expect(smooth, greaterThanOrEqualTo((nodes.length * 0.85).floor()));
+      expect(corners, lessThanOrEqualTo(1));
+      final bounds = getObjectBounds(path);
+      expect(bounds.x, closeTo(70, 12));
+      expect(bounds.y, closeTo(140, 12));
+      expect(bounds.width, closeTo(500, 15));
+      expect(bounds.height, closeTo(360, 15));
+    },
+  );
 
-    final low = nodesFor(0.15);
-    final high = nodesFor(0.95);
-    expect(low.length, lessThan(high.length));
-    expect(low.where((n) => n.mode == NodeHandleMode.corner).length,
-        lessThanOrEqualTo(1));
-    final smoothHigh = high
-        .where((n) => n.inHandle != null && n.outHandle != null)
-        .length;
-    expect(smoothHigh, greaterThanOrEqualTo((high.length * 0.8).floor()));
-  });
+  test(
+    'image tracer detail controls node density while keeping curves smooth',
+    () {
+      final source = img.Image(width: 64, height: 64);
+      img.fill(source, color: img.ColorRgb8(255, 255, 255));
+      for (var y = 0; y < 64; y++) {
+        for (var x = 0; x < 64; x++) {
+          final dx = (x + 0.5 - 32) / 25;
+          final dy = (y + 0.5 - 32) / 18;
+          if (dx * dx + dy * dy <= 1) {
+            source.setPixelRgb(x, y, 20, 40, 60);
+          }
+        }
+      }
+
+      List<AnchorNode> nodesFor(double detail) {
+        final paths = traceImageToPaths(
+          source,
+          layerId: 'layer',
+          name: 'Ellipse Trace',
+          baseStyle: const ObjectStyle(fillColor: '#4F7DF3'),
+          x: 0,
+          y: 0,
+          width: 640,
+          height: 640,
+          settings: TraceSettings(colors: 1, threshold: 0.35, detail: detail),
+        );
+        final path = paths.first;
+        return [...path.nodes, for (final sub in path.subpaths) ...sub.nodes];
+      }
+
+      final low = nodesFor(0.15);
+      final high = nodesFor(0.95);
+      expect(low.length, lessThan(high.length));
+      expect(
+        low.where((n) => n.mode == NodeHandleMode.corner).length,
+        lessThanOrEqualTo(1),
+      );
+      final smoothHigh = high
+          .where((n) => n.inHandle != null && n.outHandle != null)
+          .length;
+      expect(smoothHigh, greaterThanOrEqualTo((high.length * 0.8).floor()));
+    },
+  );
 
   test('multi-color preview trace matches full-resolution canvas trace', () {
     final source = img.Image(width: 600, height: 300);
@@ -1843,8 +1899,7 @@ binary-private-data''';
         final dx = (x - 300) / 200;
         final dy = (y - 170) / 90;
         final body = dx * dx + dy * dy <= 1;
-        final horn =
-            x > 360 && x < 520 && (y - 120).abs() < (520 - x) * 0.18;
+        final horn = x > 360 && x < 520 && (y - 120).abs() < (520 - x) * 0.18;
         if (body) source.setPixelRgb(x, y, 60, 110, 70);
         if (horn) source.setPixelRgb(x, y, 180, 165, 120);
       }
@@ -1886,18 +1941,9 @@ binary-private-data''';
     for (var i = 0; i < previewPaths.length; i++) {
       final previewBounds = getObjectBounds(previewPaths[i]);
       final finalBounds = getObjectBounds(finalPaths[i]);
-      expect(
-        finalBounds.x / 960,
-        closeTo(previewBounds.x / 384, 0.02),
-      );
-      expect(
-        finalBounds.y / 480,
-        closeTo(previewBounds.y / 192, 0.02),
-      );
-      expect(
-        finalBounds.width / 960,
-        closeTo(previewBounds.width / 384, 0.02),
-      );
+      expect(finalBounds.x / 960, closeTo(previewBounds.x / 384, 0.02));
+      expect(finalBounds.y / 480, closeTo(previewBounds.y / 192, 0.02));
+      expect(finalBounds.width / 960, closeTo(previewBounds.width / 384, 0.02));
       expect(
         finalBounds.height / 480,
         closeTo(previewBounds.height / 192, 0.02),
@@ -1905,8 +1951,9 @@ binary-private-data''';
     }
   });
 
-  testWidgets('controller traces embedded image into vector paths',
-      (tester) async {
+  testWidgets('controller traces embedded image into vector paths', (
+    tester,
+  ) async {
     final controller = StudioController(store: _MemoryProjectStore());
     addTearDown(controller.dispose);
     await controller.init();
@@ -1948,15 +1995,13 @@ binary-private-data''';
     );
     expect(ok, isTrue);
     expect(controller.doc.objects.whereType<ImageObject>(), isEmpty);
-    expect(
-      controller.doc.objects.whereType<PathObject>(),
-      isNotEmpty,
-    );
+    expect(controller.doc.objects.whereType<PathObject>(), isNotEmpty);
     expect(controller.toast, contains('Traced image'));
   });
 
-  testWidgets('trace image dialog shows and updates a live preview',
-      (tester) async {
+  testWidgets('trace image dialog shows and updates a live preview', (
+    tester,
+  ) async {
     final source = img.Image(width: 32, height: 32);
     img.fill(source, color: img.ColorRgb8(255, 255, 255));
     for (var y = 8; y < 24; y++) {
@@ -2009,8 +2054,14 @@ binary-private-data''';
           () => Future<void>.delayed(const Duration(milliseconds: 50)),
         );
         await tester.pump();
-        if (find.byKey(const ValueKey('trace-preview-loading')).evaluate().isEmpty &&
-            find.byKey(const ValueKey('trace-preview-count')).evaluate().isNotEmpty) {
+        if (find
+                .byKey(const ValueKey('trace-preview-loading'))
+                .evaluate()
+                .isEmpty &&
+            find
+                .byKey(const ValueKey('trace-preview-count'))
+                .evaluate()
+                .isNotEmpty) {
           return;
         }
       }
@@ -2019,12 +2070,13 @@ binary-private-data''';
 
     await waitForPreview();
     expect(find.text('Live Preview'), findsOneWidget);
-    expect(find.byKey(const ValueKey('trace-preview-original')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('trace-preview-original')),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('trace-preview-vector')), findsOneWidget);
     final beforePainter = tester
-        .widget<CustomPaint>(
-          find.byKey(const ValueKey('trace-preview-canvas')),
-        )
+        .widget<CustomPaint>(find.byKey(const ValueKey('trace-preview-canvas')))
         .painter;
     final beforeCount = tester
         .widget<Text>(find.byKey(const ValueKey('trace-preview-count')))
@@ -2043,9 +2095,7 @@ binary-private-data''';
         .data;
     expect(afterCount, '1 vector path');
     final afterPainter = tester
-        .widget<CustomPaint>(
-          find.byKey(const ValueKey('trace-preview-canvas')),
-        )
+        .widget<CustomPaint>(find.byKey(const ValueKey('trace-preview-canvas')))
         .painter;
     expect(identical(beforePainter, afterPainter), isFalse);
 
@@ -2054,8 +2104,9 @@ binary-private-data''';
     await tester.pump(const Duration(seconds: 2));
   });
 
-  testWidgets('custom image fill round-trips, renders, and exports to SVG',
-      (tester) async {
+  testWidgets('custom image fill round-trips, renders, and exports to SVG', (
+    tester,
+  ) async {
     final source = img.Image(width: 2, height: 2);
     img.fill(source, color: img.ColorRgb8(0, 0, 255));
     final png = Uint8List.fromList(img.encodePng(source));
@@ -2116,10 +2167,7 @@ binary-private-data''';
       layerId: controller.activeLayerId,
       visible: true,
       locked: false,
-      style: const ObjectStyle(
-        fillEnabled: false,
-        strokeEnabled: false,
-      ),
+      style: const ObjectStyle(fillEnabled: false, strokeEnabled: false),
       x: 20,
       y: 20,
       width: 100,
@@ -2133,8 +2181,9 @@ binary-private-data''';
       fillImageScale: 1,
       fillImageRotation: 0,
     );
-    final updated = controller.doc.objects
-        .firstWhere((o) => o.id == 'image-fill-rect');
+    final updated = controller.doc.objects.firstWhere(
+      (o) => o.id == 'image-fill-rect',
+    );
     expect(updated.style.fillEnabled, isTrue);
     expect(updated.style.fillType, FillType.image);
     expect(updated.style.fillImageSrc, src);
@@ -2155,8 +2204,9 @@ binary-private-data''';
     expect(center.b, greaterThan(220));
   });
 
-  testWidgets('spiral tool creates editable spiral path with options',
-      (tester) async {
+  testWidgets('spiral tool creates editable spiral path with options', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -2245,8 +2295,9 @@ binary-private-data''';
     await tester.pump(const Duration(seconds: 2));
   });
 
-  testWidgets('rulers create guidelines by dragging from ruler strips',
-      (tester) async {
+  testWidgets('rulers create guidelines by dragging from ruler strips', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -2273,17 +2324,15 @@ binary-private-data''';
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('toggle-rulers')), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('ruler-guides-overlay')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('ruler-guides-overlay')), findsOneWidget);
 
     final canvasRect = tester.getRect(find.byType(StudioCanvas));
-    final topRulerStart =
-        Offset(canvasRect.left + 240, canvasRect.top + 10);
+    final topRulerStart = Offset(canvasRect.left + 240, canvasRect.top + 10);
     final topGesture = await tester.startGesture(topRulerStart);
     await tester.pump(const Duration(milliseconds: 20));
-    await topGesture.moveTo(Offset(canvasRect.left + 240, canvasRect.top + 260));
+    await topGesture.moveTo(
+      Offset(canvasRect.left + 240, canvasRect.top + 260),
+    );
     await tester.pump(const Duration(milliseconds: 20));
     await topGesture.up();
     await tester.pumpAndSettle();
@@ -2291,11 +2340,12 @@ binary-private-data''';
     expect(controller.doc.guides.first.vertical, isFalse);
     expect(controller.doc.guides.first.position, greaterThan(0));
 
-    final leftRulerStart =
-        Offset(canvasRect.left + 10, canvasRect.top + 220);
+    final leftRulerStart = Offset(canvasRect.left + 10, canvasRect.top + 220);
     final leftGesture = await tester.startGesture(leftRulerStart);
     await tester.pump(const Duration(milliseconds: 20));
-    await leftGesture.moveTo(Offset(canvasRect.left + 320, canvasRect.top + 220));
+    await leftGesture.moveTo(
+      Offset(canvasRect.left + 320, canvasRect.top + 220),
+    );
     await tester.pump(const Duration(milliseconds: 20));
     await leftGesture.up();
     await tester.pumpAndSettle();
@@ -2317,9 +2367,10 @@ binary-private-data''';
     await tester.pump(const Duration(seconds: 2));
   });
 
-  testWidgets('dragging a guide snaps to canvas targets when snapping is enabled',
-      (tester) async {
-    tester.view.physicalSize = const Size(1400, 900);
+  testWidgets('portrait phone rulers drag guides from gesture-safe strips', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -2327,15 +2378,13 @@ binary-private-data''';
     addTearDown(controller.dispose);
     await controller.init();
     await controller.createCustomProject(
-      name: 'Guide Snap Test',
+      name: 'Phone Ruler Drag Test',
       width: 800,
       height: 600,
       backgroundColor: '#FFFFFF',
       transparentBackground: false,
     );
     controller.setShowRulers(true);
-    controller.snapEnabled = true;
-    controller.addGuide(vertical: true, position: 30);
     await tester.pumpWidget(
       MaterialApp(
         theme: ThemeData(brightness: Brightness.dark),
@@ -2347,40 +2396,213 @@ binary-private-data''';
     );
     await tester.pumpAndSettle();
     final canvasRect = tester.getRect(find.byType(StudioCanvas));
-    final vp = controller.viewport;
-    Offset screen(double wx, double wy) => Offset(
-          canvasRect.left + vp.panX + wx * vp.zoom,
-          canvasRect.top + vp.panY + wy * vp.zoom,
-        );
-    final guideId = controller.doc.guides.single.id;
 
-    final gesture = await tester.startGesture(screen(30, 120));
-    await tester.pump(const Duration(milliseconds: 20));
-    await gesture.moveTo(screen(5, 120));
-    await tester.pump(const Duration(milliseconds: 20));
-    await gesture.up();
-    await tester.pumpAndSettle();
-    expect(
-      controller.doc.guides.firstWhere((g) => g.id == guideId).position,
-      0,
+    // Touching the system gesture zone before the ruler must not create one.
+    final edgeGesture = await tester.startGesture(
+      Offset(
+        canvasRect.left + 10,
+        canvasRect.top + kPhoneRulerTopThickness + 180,
+      ),
     );
+    await tester.pump(const Duration(milliseconds: 20));
+    await edgeGesture.moveBy(const Offset(110, 0));
+    await tester.pump(const Duration(milliseconds: 20));
+    await edgeGesture.up();
+    await tester.pump();
+    expect(controller.doc.guides, isEmpty);
 
-    controller.snapEnabled = false;
-    final secondGesture = await tester.startGesture(screen(0, 120));
+    // The widened flush left ruler exposes a touchable band beyond the edge
+    // gesture zone and creates a vertical guide from a horizontal drag.
+    final leftRulerStart = Offset(
+      canvasRect.left + (kPhoneRulerEdgeGuard + kPhoneRulerLeftThickness) / 2,
+      canvasRect.top + kPhoneRulerTopThickness + 200,
+    );
+    final leftGesture = await tester.startGesture(leftRulerStart);
     await tester.pump(const Duration(milliseconds: 20));
-    await secondGesture.moveTo(screen(8, 120));
+    await leftGesture.moveBy(const Offset(140, 0));
     await tester.pump(const Duration(milliseconds: 20));
-    await secondGesture.up();
-    await tester.pumpAndSettle();
-    final freePosition =
-        controller.doc.guides.firstWhere((g) => g.id == guideId).position;
-    expect(freePosition, closeTo(8, 0.01));
+    await leftGesture.up();
+    await tester.pump();
+    expect(controller.doc.guides.length, 1);
+    expect(controller.doc.guides.single.vertical, isTrue);
+
+    // The top ruler creates a horizontal guide from a vertical drag.
+    final topRulerStart = Offset(
+      canvasRect.left + kPhoneRulerLeftThickness + 80,
+      canvasRect.top + kPhoneRulerTopThickness / 2,
+    );
+    final topGesture = await tester.startGesture(topRulerStart);
+    await tester.pump(const Duration(milliseconds: 20));
+    await topGesture.moveBy(const Offset(0, 160));
+    await tester.pump(const Duration(milliseconds: 20));
+    await topGesture.up();
+    await tester.pump();
+    expect(controller.doc.guides.length, 2);
+    expect(controller.doc.guides.last.vertical, isFalse);
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 2));
   });
 
-  testWidgets('text follows shape path when text and shape are selected',
-      (tester) async {
+  testWidgets(
+    'portrait phone guide remove buttons stay below the page pagination bar',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final controller = StudioController(store: _MemoryProjectStore());
+      addTearDown(controller.dispose);
+      await controller.init();
+      await controller.createCustomProject(
+        name: 'Phone Guide Test',
+        width: 800,
+        height: 600,
+        backgroundColor: '#FFFFFF',
+        transparentBackground: false,
+      );
+      controller.setShowRulers(true);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(brightness: Brightness.dark),
+          home: ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) => StudioScreen(controller: controller),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final navRect = tester.getRect(
+        find.byKey(const ValueKey('page-navigator')),
+      );
+      final vp = controller.viewport;
+      controller.addGuide(
+        vertical: true,
+        position: (navRect.center.dx - vp.panX) / vp.zoom,
+      );
+      controller.addGuide(
+        vertical: false,
+        position: (navRect.center.dy - vp.panY) / vp.zoom,
+      );
+      await tester.pump();
+      final verticalGuide = controller.doc.guides.firstWhere((g) => g.vertical);
+      final horizontalGuide = controller.doc.guides.firstWhere(
+        (g) => !g.vertical,
+      );
+      final verticalButton = find.byKey(
+        ValueKey('remove-guide-${verticalGuide.id}'),
+      );
+      final horizontalButton = find.byKey(
+        ValueKey('remove-guide-${horizontalGuide.id}'),
+      );
+      expect(verticalButton, findsOneWidget);
+      expect(horizontalButton, findsOneWidget);
+      expect(
+        tester.getRect(verticalButton).top,
+        greaterThanOrEqualTo(navRect.bottom),
+      );
+      expect(
+        tester.getRect(horizontalButton).top,
+        greaterThanOrEqualTo(navRect.bottom),
+      );
+
+      // Real taps include a frame between down and up. The guide line sits
+      // under the button center, so this guards against the canvas starting a
+      // guide drag and hiding the button before onTap fires.
+      final verticalPress = await tester.startGesture(
+        tester.getCenter(verticalButton),
+      );
+      await tester.pump(const Duration(milliseconds: 120));
+      await verticalPress.up();
+      await tester.pumpAndSettle();
+      expect(
+        controller.doc.guides.any((g) => g.id == verticalGuide.id),
+        isFalse,
+      );
+      expect(
+        controller.doc.guides.any((g) => g.id == horizontalGuide.id),
+        isTrue,
+      );
+
+      final horizontalPress = await tester.startGesture(
+        tester.getCenter(horizontalButton),
+      );
+      await tester.pump(const Duration(milliseconds: 120));
+      await horizontalPress.up();
+      await tester.pumpAndSettle();
+      expect(controller.doc.guides, isEmpty);
+      expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 2));
+    },
+  );
+
+  testWidgets(
+    'dragging a guide snaps to canvas targets when snapping is enabled',
+    (tester) async {
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final controller = StudioController(store: _MemoryProjectStore());
+      addTearDown(controller.dispose);
+      await controller.init();
+      await controller.createCustomProject(
+        name: 'Guide Snap Test',
+        width: 800,
+        height: 600,
+        backgroundColor: '#FFFFFF',
+        transparentBackground: false,
+      );
+      controller.setShowRulers(true);
+      controller.snapEnabled = true;
+      controller.addGuide(vertical: true, position: 30);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(brightness: Brightness.dark),
+          home: ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) => StudioScreen(controller: controller),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final canvasRect = tester.getRect(find.byType(StudioCanvas));
+      final vp = controller.viewport;
+      Offset screen(double wx, double wy) => Offset(
+        canvasRect.left + vp.panX + wx * vp.zoom,
+        canvasRect.top + vp.panY + wy * vp.zoom,
+      );
+      final guideId = controller.doc.guides.single.id;
+
+      final gesture = await tester.startGesture(screen(30, 120));
+      await tester.pump(const Duration(milliseconds: 20));
+      await gesture.moveTo(screen(5, 120));
+      await tester.pump(const Duration(milliseconds: 20));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(
+        controller.doc.guides.firstWhere((g) => g.id == guideId).position,
+        0,
+      );
+
+      controller.snapEnabled = false;
+      final secondGesture = await tester.startGesture(screen(0, 120));
+      await tester.pump(const Duration(milliseconds: 20));
+      await secondGesture.moveTo(screen(8, 120));
+      await tester.pump(const Duration(milliseconds: 20));
+      await secondGesture.up();
+      await tester.pumpAndSettle();
+      final freePosition = controller.doc.guides
+          .firstWhere((g) => g.id == guideId)
+          .position;
+      expect(freePosition, closeTo(8, 0.01));
+      expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 2));
+    },
+  );
+
+  testWidgets('text follows shape path when text and shape are selected', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -2450,8 +2672,10 @@ binary-private-data''';
     expect(updatedText.followPathId, 'path-target');
     expect(updatedText.followPathOffset, 0);
     expect(controller.selectedObjectIds, ['path-text']);
-    final effectiveBounds =
-        getEffectiveObjectBounds(updatedText, controller.doc.objects);
+    final effectiveBounds = getEffectiveObjectBounds(
+      updatedText,
+      controller.doc.objects,
+    );
     expect(effectiveBounds.x, closeTo(100, 0.01));
     expect(effectiveBounds.y, closeTo(100, 0.01));
     expect(effectiveBounds.width, closeTo(300, 0.01));
@@ -2486,8 +2710,9 @@ binary-private-data''';
     await tester.pump(const Duration(seconds: 2));
   });
 
-  testWidgets('precise transform updates position, size, rotation, shear',
-      (tester) async {
+  testWidgets('precise transform updates position, size, rotation, shear', (
+    tester,
+  ) async {
     final controller = StudioController(store: _MemoryProjectStore());
     addTearDown(controller.dispose);
     await controller.init();
@@ -2571,16 +2796,15 @@ binary-private-data''';
       find.byKey(const ValueKey('transform-anchor-bottomRight')),
       findsOneWidget,
     );
-    await tester.tap(
-      find.byKey(const ValueKey('transform-anchor-topLeft')),
-    );
+    await tester.tap(find.byKey(const ValueKey('transform-anchor-topLeft')));
     await tester.pump();
     expect(controller.transformAnchor, TransformAnchor.topLeft);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('precise transform displays and accepts document units',
-      (tester) async {
+  testWidgets('precise transform displays and accepts document units', (
+    tester,
+  ) async {
     final controller = StudioController(
       store: _MemoryProjectStore(),
       billingService: _UnlockedTestBillingService(),
@@ -2628,13 +2852,10 @@ binary-private-data''';
     final fields = find.byType(TextFormField);
     expect(fields, findsNWidgets(6));
     TextField fieldAt(int index) => tester.widget<TextField>(
-          find
-              .descendant(
-                of: fields.at(index),
-                matching: find.byType(TextField),
-              )
-              .first,
-        );
+      find
+          .descendant(of: fields.at(index), matching: find.byType(TextField))
+          .first,
+    );
     for (final index in [0, 1, 2, 3]) {
       expect(fieldAt(index).decoration?.suffixText, 'cm');
     }
@@ -2647,8 +2868,10 @@ binary-private-data''';
     await tester.enterText(fields.at(0), '5');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
-    expect(controller.selectedAnchorX,
-        closeTo(pxFromUnit(5, LengthUnit.cm, dpi: 300), 0.01));
+    expect(
+      controller.selectedAnchorX,
+      closeTo(pxFromUnit(5, LengthUnit.cm, dpi: 300), 0.01),
+    );
 
     await tester.enterText(find.byType(TextFormField).at(2), '10');
     await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -2673,13 +2896,13 @@ binary-private-data''';
     await tester.pump();
     final angleFields = find.byType(TextFormField);
     TextField angleFieldAt(int index) => tester.widget<TextField>(
-          find
-              .descendant(
-                of: angleFields.at(index),
-                matching: find.byType(TextField),
-              )
-              .first,
-        );
+      find
+          .descendant(
+            of: angleFields.at(index),
+            matching: find.byType(TextField),
+          )
+          .first,
+    );
     expect(angleFieldAt(4).decoration?.suffixText, 'rad');
     expect(angleFieldAt(5).decoration?.suffixText, 'rad');
     expect(angleFieldAt(4).controller?.text, '1.5708');
@@ -2688,19 +2911,24 @@ binary-private-data''';
     await tester.enterText(angleFields.at(4), '0.5');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
-    expect(controller.selectedRotation,
-        closeTo(degreesFromAngle(0.5, RotationUnit.rad), 0.001));
+    expect(
+      controller.selectedRotation,
+      closeTo(degreesFromAngle(0.5, RotationUnit.rad), 0.001),
+    );
 
     await tester.enterText(angleFields.at(5), '0.25');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
-    expect(controller.selectedShear,
-        closeTo(degreesFromAngle(0.25, RotationUnit.rad), 0.001));
+    expect(
+      controller.selectedShear,
+      closeTo(degreesFromAngle(0.25, RotationUnit.rad), 0.001),
+    );
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('controller converts text and stroke into curve paths',
-      (tester) async {
+  testWidgets('controller converts text and stroke into curve paths', (
+    tester,
+  ) async {
     final controller = StudioController(store: _MemoryProjectStore());
     addTearDown(controller.dispose);
     await controller.init();
@@ -2777,50 +3005,57 @@ binary-private-data''';
     expect(controller.toast, 'Stroke converted to curve');
   });
 
-  testWidgets('text to curve fallback traces smooth contours for missing fonts',
-      (tester) async {
-    final controller = StudioController(store: _MemoryProjectStore());
-    addTearDown(controller.dispose);
-    await controller.init();
-    await controller.createCustomProject(
-      name: 'Fallback Curve Conversion',
-      width: 800,
-      height: 600,
-      backgroundColor: '#FFFFFF',
-      transparentBackground: false,
-    );
-    final text = createTextObject(
-      id: 'fallback-curve-text',
-      layerId: controller.activeLayerId,
-      textMode: TextMode.point,
-      x: 120,
-      y: 120,
-      content: 'ハン',
-      fillColor: '#EF4444',
-      fillOpacity: 1,
-      opacity: 1,
-      blendMode: BlendModeType.normal,
-    ).copyWith(fontFamily: '"Missing CJK", sans-serif');
-    controller.addObject(text);
-    controller.selectObjects([text.id]);
-    await tester.runAsync(() async {
-      await controller.convertSelectedTextToCurve();
-    });
-    final curve = controller.doc.objects.whereType<PathObject>().single;
-    expect(curve.fillRule, 'evenodd');
-    expect(curve.nodes.length, greaterThanOrEqualTo(3));
-    final nodes = [
-      ...curve.nodes,
-      for (final subpath in curve.subpaths) ...subpath.nodes,
-    ];
-    expect(
-      nodes.any((node) => node.inHandle != null || node.outHandle != null),
-      isTrue,
-    );
-  });
+  testWidgets(
+    'text to curve fallback traces smooth contours for missing fonts',
+    (tester) async {
+      final controller = StudioController(store: _MemoryProjectStore());
+      addTearDown(controller.dispose);
+      await controller.init();
+      await controller.createCustomProject(
+        name: 'Fallback Curve Conversion',
+        width: 800,
+        height: 600,
+        backgroundColor: '#FFFFFF',
+        transparentBackground: false,
+      );
+      final text = createTextObject(
+        id: 'fallback-curve-text',
+        layerId: controller.activeLayerId,
+        textMode: TextMode.point,
+        x: 120,
+        y: 120,
+        content: 'ハン',
+        fillColor: '#EF4444',
+        fillOpacity: 1,
+        opacity: 1,
+        blendMode: BlendModeType.normal,
+      ).copyWith(fontFamily: '"Missing CJK", sans-serif');
+      controller.addObject(text);
+      controller.selectObjects([text.id]);
+      await tester.runAsync(() async {
+        await controller.convertSelectedTextToCurve();
+      });
+      final curve = controller.doc.objects.whereType<PathObject>().single;
+      expect(curve.fillRule, 'evenodd');
+      expect(curve.nodes.length, greaterThanOrEqualTo(3));
+      final nodes = [
+        ...curve.nodes,
+        for (final subpath in curve.subpaths) ...subpath.nodes,
+      ];
+      expect(
+        nodes.any((node) => node.inHandle != null || node.outHandle != null),
+        isTrue,
+      );
+    },
+  );
 
   test('break apart splits compound curves and keeps their holes', () {
-    List<AnchorNode> square(double x, double y, double size, {bool reverse = false}) {
+    List<AnchorNode> square(
+      double x,
+      double y,
+      double size, {
+      bool reverse = false,
+    }) {
       final pts = [
         Point(x, y),
         Point(x + size, y),
@@ -2871,8 +3106,9 @@ binary-private-data''';
     }
   });
 
-  testWidgets('controller breaks apart converted text curves by whitespace',
-      (tester) async {
+  testWidgets('controller breaks apart converted text curves by whitespace', (
+    tester,
+  ) async {
     final controller = StudioController(store: _MemoryProjectStore());
     addTearDown(controller.dispose);
     await controller.init();
@@ -2913,7 +3149,9 @@ binary-private-data''';
     expect(controller.canBreakApartSelectedCurves, isFalse);
   });
 
-  testWidgets('break apart action is available in path inspector', (tester) async {
+  testWidgets('break apart action is available in path inspector', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -2965,22 +3203,21 @@ binary-private-data''';
 
   test('button elements serialize, hit-test, transform and export', () {
     final layer = Layer(id: 'btn-layer', name: 'Button Layer');
-    final docBase = createBlankDocument(400, 300).copyWith(
-      layers: [layer],
-    );
-    final button = createButtonObject(
-      id: 'btn-1',
-      layerId: layer.id,
-      x: 100,
-      y: 80,
-      content: 'Launch',
-    ).copyWith(
-      padding: 24,
-      cornerRadius: 18,
-      fontSize: 20,
-      textAlign: TextAlignType.right,
-      textColor: '#FFFFFF',
-    );
+    final docBase = createBlankDocument(400, 300).copyWith(layers: [layer]);
+    final button =
+        createButtonObject(
+          id: 'btn-1',
+          layerId: layer.id,
+          x: 100,
+          y: 80,
+          content: 'Launch',
+        ).copyWith(
+          padding: 24,
+          cornerRadius: 18,
+          fontSize: 20,
+          textAlign: TextAlignType.right,
+          textColor: '#FFFFFF',
+        );
     final doc = docBase.copyWith(objects: [button]);
     final restored = VectorDocument.fromJson(doc.toJson());
     final restoredButton = restored.objects.single;
@@ -3008,11 +3245,8 @@ binary-private-data''';
     ) as ButtonObject;
     expect(scaled.width, 120);
     expect(scaled.height, 48);
-    final rotated = rotateObjectBy(
-      b,
-      const Point(190, 112),
-      30,
-    ) as ButtonObject;
+    final rotated =
+        rotateObjectBy(b, const Point(190, 112), 30) as ButtonObject;
     expect(rotated.rotation, 30);
     final flipped = flipObject(b, horizontal: true) as ButtonObject;
     expect(flipped.flipX, isTrue);
@@ -3061,7 +3295,10 @@ binary-private-data''';
       closeTo(frame.height - frame.padding * 2, 0.001),
     );
     expect(grown.width, greaterThanOrEqualTo(initialLayout.contentWidth + 52));
-    expect(grown.height, greaterThanOrEqualTo(initialLayout.contentHeight + 52));
+    expect(
+      grown.height,
+      greaterThanOrEqualTo(initialLayout.contentHeight + 52),
+    );
 
     final shrunk = applyTextPadding(grown, 16);
     expect(shrunk.padding, 16);
@@ -3115,7 +3352,10 @@ binary-private-data''';
       closeTo(button.height - button.padding * 2, 0.001),
     );
     expect(grown.width, greaterThanOrEqualTo(initialLayout.contentWidth + 60));
-    expect(grown.height, greaterThanOrEqualTo(initialLayout.contentHeight + 60));
+    expect(
+      grown.height,
+      greaterThanOrEqualTo(initialLayout.contentHeight + 60),
+    );
 
     final shrunk = applyButtonPadding(grown, 20);
     expect(shrunk.padding, 20);
@@ -3133,9 +3373,7 @@ binary-private-data''';
 
   test('connector arrows serialize, hit-test, transform and export', () {
     final layer = Layer(id: 'conn-layer', name: 'Connector Layer');
-    final docBase = createBlankDocument(600, 400).copyWith(
-      layers: [layer],
-    );
+    final docBase = createBlankDocument(600, 400).copyWith(layers: [layer]);
     final connector = ConnectorObject(
       id: 'conn-1',
       name: 'Elbow Arrow',
@@ -3161,9 +3399,8 @@ binary-private-data''';
       cornerRadius: 24,
     );
     final doc = docBase.copyWith(objects: [connector]);
-    final restored = VectorDocument.fromJson(doc.toJson())
-        .objects
-        .single as ConnectorObject;
+    final restored =
+        VectorDocument.fromJson(doc.toJson()).objects.single as ConnectorObject;
     expect(restored.route, ConnectorRoute.elbow);
     expect(restored.direction, ConnectorDirection.both);
     expect(restored.tip, ConnectorTip.circle);
@@ -3199,11 +3436,8 @@ binary-private-data''';
     expect(scaled.x2, closeTo(210, 0.001));
     expect(scaled.y2, closeTo(150, 0.001));
 
-    final rotated = rotateObjectBy(
-      connector,
-      const Point(210, 150),
-      90,
-    ) as ConnectorObject;
+    final rotated =
+        rotateObjectBy(connector, const Point(210, 150), 90) as ConnectorObject;
     expect(rotated.x1, closeTo(280, 0.001));
     expect(rotated.y1, closeTo(40, 0.001));
     expect(rotated.x2, closeTo(140, 0.001));

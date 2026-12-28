@@ -77,19 +77,28 @@ final _gradientPresets = <({
   ),
 ];
 
-Future<String?> showColorPickerDialog(BuildContext context, String initial) {
+Future<String?> showColorPickerDialog(
+  BuildContext context,
+  String initial, {
+  StudioController? controller,
+}) {
   if (isPhonePortrait(context)) {
     return showPhoneSheet<String>(
       context: context,
       fitContent: true,
       heightFactor: 0.92,
       maxHeight: 680,
-      builder: (_) => _ColorPickerDialog(initial: initial, sheet: true),
+      builder: (_) => _ColorPickerDialog(
+        initial: initial,
+        sheet: true,
+        controller: controller,
+      ),
     );
   }
   return showDialog<String>(
     context: context,
-    builder: (_) => _ColorPickerDialog(initial: initial),
+    builder: (_) =>
+        _ColorPickerDialog(initial: initial, controller: controller),
   );
 }
 
@@ -99,12 +108,20 @@ String _hexFromColor(Color color) {
 }
 
 class _ColorPickerDialog extends StatefulWidget {
-  const _ColorPickerDialog({required this.initial, this.sheet = false});
+  const _ColorPickerDialog({
+    required this.initial,
+    this.sheet = false,
+    this.controller,
+  });
 
   final String initial;
 
   /// Renders inside [PhoneSheetScaffold] instead of an [AlertDialog].
   final bool sheet;
+
+  /// When provided, the dialog offers a picker grid of colors used by visible
+  /// elements on the active document page.
+  final StudioController? controller;
 
   @override
   State<_ColorPickerDialog> createState() => _ColorPickerDialogState();
@@ -170,6 +187,8 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
   Widget build(BuildContext context) {
     final selectedColor = _hsv.toColor();
     final selectedHex = _hexFromColor(selectedColor);
+    final elementColors =
+        widget.controller?.elementColors ?? const <String>[];
     final fullBrightness = HSVColor.fromAHSV(
       1,
       _hsv.hue,
@@ -293,6 +312,41 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
             ),
           ],
         ),
+        if (widget.controller != null) ...[
+          SizedBox(height: 10),
+          Row(
+            children: [
+              Icon(LucideIcons.pipette, size: 14, color: _accentSoft),
+              SizedBox(width: 6),
+              Text(
+                'Pick from elements',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: _slate400,
+                  fontFamily: 'Plus Jakarta Sans',
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 6),
+          if (elementColors.isEmpty)
+            Text(
+              'No element colors on this page yet.',
+              style: TextStyle(
+                fontSize: 11,
+                color: _muted,
+                fontFamily: 'Plus Jakarta Sans',
+              ),
+            )
+          else
+            _SwatchGrid(
+              key: const ValueKey('color-picker-element-colors'),
+              colors: elementColors,
+              selected: selectedHex,
+              itemHeight: widget.sheet ? 32 : 26,
+              onTap: (hex) => _setColor(parseColor(hex)),
+            ),
+        ],
         SizedBox(height: 10),
         Text(
           'Presets',
@@ -1024,6 +1078,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     Row(
                       children: [
                         _ColorPreviewSquare(
+                          controller: c,
                           color: style.fillColor,
                           opacity: style.fillOpacity,
                           onChanged: (hex) =>
@@ -1049,6 +1104,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     Row(
                       children: [
                         _ColorPreviewSquare(
+                          controller: c,
                           color: style.fillColor,
                           opacity: style.fillOpacity,
                           onChanged: (hex) =>
@@ -1192,6 +1248,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                             Row(
                               children: [
                                 _ColorPreviewSquare(
+                                  controller: c,
                                   size: 40,
                                   color: activeStop.color,
                                   opacity: activeStop.opacity,
@@ -1478,6 +1535,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 Row(
                   children: [
                     _ColorPreviewSquare(
+                      controller: c,
                       color: style.strokeColor,
                       opacity: style.strokeOpacity,
                       onChanged: (hex) =>
@@ -1774,6 +1832,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                           Row(
                             children: [
                               _ColorPreviewSquare(
+                                controller: c,
                                 color: effect.color,
                                 opacity: effect.opacity,
                                 size: 32,
@@ -2419,6 +2478,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
             Row(
               children: [
                 _ColorPreviewSquare(
+                  controller: c,
                   color: style.strokeColor,
                   opacity: style.strokeOpacity,
                   onChanged: (hex) => c.updateActiveStyle(strokeColor: hex),
@@ -3098,6 +3158,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               Row(
                 children: [
                   _ColorPreviewSquare(
+                    controller: c,
                     color: obj.textColor,
                     opacity: 1,
                     size: 40,
@@ -3632,6 +3693,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   Row(
                     children: [
                       _ColorPreviewSquare(
+                        controller: c,
                         size: 40,
                         color: obj.frameFillColor,
                         opacity: obj.frameFillOpacity,
@@ -3685,6 +3747,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
                   Row(
                     children: [
                       _ColorPreviewSquare(
+                        controller: c,
                         size: 40,
                         color: obj.frameStrokeColor,
                         opacity: 1,
@@ -4980,6 +5043,7 @@ class _SegmentedGrid extends StatelessWidget {
 
 class _SwatchGrid extends StatelessWidget {
   const _SwatchGrid({
+    super.key,
     required this.colors,
     required this.selected,
     required this.onTap,
@@ -5039,18 +5103,24 @@ class _ColorPreviewSquare extends StatelessWidget {
     required this.opacity,
     required this.onChanged,
     this.size = 44,
+    this.controller,
   });
 
   final String color;
   final double opacity;
   final ValueChanged<String> onChanged;
   final double size;
+  final StudioController? controller;
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
       onTap: () async {
-        final picked = await showColorPickerDialog(context, color);
+        final picked = await showColorPickerDialog(
+          context,
+          color,
+          controller: controller,
+        );
         if (picked != null && picked.isNotEmpty) onChanged(picked);
       },
       borderRadius: BorderRadius.circular(12),

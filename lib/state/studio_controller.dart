@@ -3246,9 +3246,127 @@ class StudioController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void sampleStyle(ObjectStyle style) {
+  void sampleStyle(ObjectStyle style, {String? sourceName}) {
     activeStyle = style;
-    showToast('Sampled style');
+    if (selectedObjectIds.isEmpty) {
+      showToast('Sampled style');
+      notifyListeners();
+      return;
+    }
+
+    // Eyedropper samples the paint of the clicked element and applies it to the
+    // selected element(s) as a fill, preserving their stroke and effects.
+    final sampled = style.fillEnabled
+        ? style
+        : (style.strokeEnabled
+              ? style.copyWith(
+                  fillEnabled: true,
+                  fillType: FillType.solid,
+                  fillColor: style.strokeColor,
+                  fillOpacity: style.strokeOpacity,
+                  clearGradient: true,
+                  clearFillImage: true,
+                )
+              : style.copyWith(fillEnabled: true, fillType: FillType.solid));
+    final usesGradient =
+        sampled.fillType == FillType.linear ||
+        sampled.fillType == FillType.radial ||
+        sampled.fillType == FillType.reflect;
+    final usesImage =
+        sampled.fillType == FillType.image && sampled.fillImageSrc != null;
+    final gradient = usesGradient && sampled.fillGradient != null
+        ? cloneGradient(sampled.fillGradient!)
+        : null;
+
+    ObjectStyle applyFill(ObjectStyle target) => target.copyWith(
+      fillEnabled: true,
+      fillType: sampled.fillType,
+      fillColor: sampled.fillColor,
+      fillOpacity: sampled.fillOpacity,
+      fillGradient: gradient,
+      clearGradient: gradient == null,
+      fillImageSrc: usesImage ? sampled.fillImageSrc : null,
+      fillImageNaturalWidth: sampled.fillImageNaturalWidth,
+      fillImageNaturalHeight: sampled.fillImageNaturalHeight,
+      fillImageScale: sampled.fillImageScale,
+      fillImageRotation: sampled.fillImageRotation,
+      fillImageMode: sampled.fillImageMode,
+      clearFillImage: !usesImage,
+      fillPatternId: sampled.fillPatternId,
+      fillPatternScale: sampled.fillPatternScale,
+      fillPatternRotation: sampled.fillPatternRotation,
+    );
+
+    final idSet = selectedObjectIds.toSet();
+    final childIds = <String>{};
+    for (final obj in selectedObjects) {
+      if (obj is GroupObject) {
+        for (final member in getGroupMembers(doc.objects, obj.id)) {
+          if (member is! GroupObject) childIds.add(member.id);
+        }
+      }
+    }
+    final nextObjects = doc.objects.map((o) {
+      if ((idSet.contains(o.id) || childIds.contains(o.id)) &&
+          o is! GroupObject) {
+        return o.copyBase(style: applyFill(o.style));
+      }
+      return o;
+    }).toList();
+    _setDoc(doc.copyWith(objects: nextObjects));
+    final label = (sourceName ?? '').trim();
+    showToast(
+      label.isEmpty
+          ? 'Sampled fill from element'
+          : 'Sampled fill from $label',
+    );
+  }
+
+  /// Distinct opaque colors used by visible elements on the active page.
+  List<String> get elementColors {
+    final ordered = <String>[];
+    final seen = <String>{};
+    void addColor(String? raw) {
+      if (raw == null) return;
+      final color = raw.trim();
+      if (color.isEmpty) return;
+      final normalized = color.toUpperCase();
+      if (seen.add(normalized)) ordered.add(normalized);
+    }
+
+    const gradientTypes = {
+      FillType.linear,
+      FillType.radial,
+      FillType.reflect,
+    };
+    for (final obj in doc.objects) {
+      if (!obj.visible) continue;
+      final style = obj.style;
+      if (style.fillEnabled) {
+        if (gradientTypes.contains(style.fillType)) {
+          final gradient = style.fillGradient;
+          if (gradient != null) {
+            for (final stop in gradient.stops) {
+              addColor(stop.color);
+            }
+          }
+        } else if (style.fillType != FillType.image) {
+          addColor(style.fillColor);
+        }
+      }
+      if (style.strokeEnabled) addColor(style.strokeColor);
+      if (style.shadowEnabled) addColor(style.shadowColor);
+      for (final effect in style.effects) {
+        if (!effect.isBlur) addColor(effect.color);
+      }
+      if (obj is TextObject) {
+        if (obj.frameFillEnabled) addColor(obj.frameFillColor);
+        if (obj.frameStrokeEnabled) addColor(obj.frameStrokeColor);
+      } else if (obj is ButtonObject) {
+        addColor(obj.textColor);
+      }
+    }
+    return ordered;
   }
 
   void applyFillToObject(String objectId) {

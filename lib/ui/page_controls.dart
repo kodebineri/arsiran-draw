@@ -1,5 +1,6 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+
 import 'app_palette.dart';
 
 import '../core/free_limits.dart';
@@ -15,6 +16,13 @@ Color get _accent => ArsiranPalette.adapt(Color(0xFF4F7DF3));
 Color get _accentSoft => ArsiranPalette.adapt(Color(0xFF7DA2FF));
 Color get _muted => ArsiranPalette.adapt(Color(0xFF94A3B8));
 Color get _slate300 => ArsiranPalette.adapt(Color(0xFFCBD5E1));
+
+/// Height of the full-width page bar on portrait phones.
+const double kPhonePageNavigatorHeight = 54;
+
+/// Top/left inset of the phone page bar when rulers are hidden.
+const double kPhonePageNavigatorEdgeInset = 8;
+
 class PageNavigator extends StatelessWidget {
   const PageNavigator({super.key, required this.controller});
 
@@ -27,8 +35,9 @@ class PageNavigator extends StatelessWidget {
     final total = c.doc.pages.length;
     final index = c.doc.activePageIndex;
     final pageNumber = index + 1;
-    final activeName =
-        c.doc.pages.isNotEmpty ? c.doc.pages[index].name : 'Page $pageNumber';
+    final activeName = c.doc.pages.isNotEmpty
+        ? c.doc.pages[index].name
+        : 'Page $pageNumber';
     final pageLocked = !c.isProUnlocked && !c.canAddPage;
     final nameStyle = TextStyle(
       fontSize: phone ? 13 : 11.5,
@@ -54,11 +63,7 @@ class PageNavigator extends StatelessWidget {
         child: Row(
           mainAxisSize: phone ? MainAxisSize.max : MainAxisSize.min,
           children: [
-            Icon(
-              LucideIcons.files,
-              size: phone ? 16 : 13,
-              color: _accentSoft,
-            ),
+            Icon(LucideIcons.files, size: phone ? 16 : 13, color: _accentSoft),
             SizedBox(width: phone ? 7 : 5),
             if (phone)
               Expanded(
@@ -111,15 +116,13 @@ class PageNavigator extends StatelessWidget {
     );
     return GlassSurface(
       key: const ValueKey('page-navigator'),
-      height: phone ? 54 : 40,
+      height: phone ? kPhonePageNavigatorHeight : 40,
       padding: EdgeInsets.all(phone ? 4 : 3),
       color: ArsiranPalette.adapt(Color(0xF2191C23)),
       borderRadius: BorderRadius.circular(phone ? 14 : 12),
       border: Border.all(
         color: ArsiranPalette.adapt(
-          ArsiranPalette.isLiquid
-              ? Color(0x24FFFFFF)
-              : Color(0x26FFFFFF),
+          ArsiranPalette.isLiquid ? Color(0x24FFFFFF) : Color(0x26FFFFFF),
         ),
       ),
       boxShadow: [
@@ -155,8 +158,8 @@ class PageNavigator extends StatelessWidget {
             tooltip: pageLocked
                 ? 'Free limit: $kFreeMaxPages pages — upgrade to Pro'
                 : (c.isProUnlocked
-                    ? 'New page'
-                    : 'New page · Free: $kFreeMaxPages pages'),
+                      ? 'New page'
+                      : 'New page · Free: $kFreeMaxPages pages'),
             highlighted: !pageLocked,
             locked: pageLocked,
             onTap: () => showNewPageDialog(context, c),
@@ -218,11 +221,7 @@ class _PageNavIcon extends StatelessWidget {
 }
 
 class _NewPageSpec {
-  _NewPageSpec({
-    required this.name,
-    required this.width,
-    required this.height,
-  });
+  _NewPageSpec({required this.name, required this.width, required this.height});
 
   final String name;
   final double width;
@@ -243,8 +242,7 @@ Future<void> showNewPageDialog(
   if (!context.mounted) return;
   final spec = await showPhoneAwareDialog<_NewPageSpec>(
     context: context,
-    builder: (_, sheet) =>
-        _NewPageDialog(controller: controller, sheet: sheet),
+    builder: (_, sheet) => _NewPageDialog(controller: controller, sheet: sheet),
   );
   if (spec == null) return;
   await controller.createPage(
@@ -255,10 +253,7 @@ Future<void> showNewPageDialog(
 }
 
 class _NewPageDialog extends StatefulWidget {
-  const _NewPageDialog({
-    required this.controller,
-    this.sheet = false,
-  });
+  const _NewPageDialog({required this.controller, this.sheet = false});
 
   final StudioController controller;
   final bool sheet;
@@ -333,8 +328,7 @@ class _NewPageDialogState extends State<_NewPageDialog> {
         height < minArtboardPixels ||
         height > maxArtboardPixels) {
       setState(() {
-        _error =
-            'Page dimensions exceed the supported canvas size limit.';
+        _error = 'Page dimensions exceed the supported canvas size limit.';
       });
       await showArtboardSizeLimitDialog(
         context,
@@ -407,13 +401,12 @@ class _NewPageDialogState extends State<_NewPageDialog> {
               color: _muted,
               fontFamily: 'Plus Jakarta Sans',
             ),
-            contentPadding: EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 11,
-            ),
+            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 11),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide(color: ArsiranPalette.adapt(Color(0x1FFFFFFF))),
+              borderSide: BorderSide(
+                color: ArsiranPalette.adapt(Color(0x1FFFFFFF)),
+              ),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
@@ -544,8 +537,7 @@ Future<void> showPagesDialog(
 ) {
   return showPhoneAwareDialog<void>(
     context: context,
-    builder: (_, sheet) =>
-        _PagesDialog(controller: controller, sheet: sheet),
+    builder: (_, sheet) => _PagesDialog(controller: controller, sheet: sheet),
   );
 }
 
@@ -613,11 +605,7 @@ class _PagesDialog extends StatelessWidget {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
-                            LucideIcons.crown,
-                            size: 12,
-                            color: _accentSoft,
-                          ),
+                          Icon(LucideIcons.crown, size: 12, color: _accentSoft),
                           SizedBox(width: 5),
                           Expanded(
                             child: Text(
