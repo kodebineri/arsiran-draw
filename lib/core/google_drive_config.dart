@@ -15,6 +15,20 @@ import 'env_config.dart';
 class GoogleDriveConfig {
   const GoogleDriveConfig._();
 
+  /// Whether Google Drive actions are exposed in the app UI.
+  ///
+  /// Disabled by default until Google OAuth restricted-scope verification for
+  /// `drive.readonly` is approved. Set `GOOGLE_DRIVE_ENABLED=true` in `.env`
+  /// (or `--dart-define=GOOGLE_DRIVE_ENABLED=true`) for internal/testing
+  /// builds only.
+  static bool get enabled {
+    final raw = EnvConfig.read(
+      'GOOGLE_DRIVE_ENABLED',
+      fallback: const String.fromEnvironment('GOOGLE_DRIVE_ENABLED'),
+    ).trim().toLowerCase();
+    return raw == 'true' || raw == '1' || raw == 'yes';
+  }
+
   /// Web OAuth client ID used as the Android `serverClientId`.
   static String get serverClientId => EnvConfig.read(
         'GOOGLE_DRIVE_SERVER_CLIENT_ID',

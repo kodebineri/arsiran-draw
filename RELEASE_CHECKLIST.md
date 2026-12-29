@@ -1,6 +1,6 @@
 # Release Checklist - Arsiran Draw
 
-**Last reviewed:** 27 December 2026  
+**Last reviewed:** 29 December 2026  
 **Target:** Google Play release (Android), with iOS noted where relevant  
 **App ID:** `com.kodebineri.arsiran.draw`  
 **Current version:** `1.0.0+1` (`pubspec.yaml`)
@@ -30,7 +30,7 @@ This is the practical checklist for taking the current workspace to a Play Store
 - [ ] **Play Console** app created, with one-time product `product_pro_lifetime` configured and active.
 - [ ] **RevenueCat** production Android app configured with entitlement `entitlement_pro_lifetime`, offering package `offering_pro_lifetime`, and product `product_pro_lifetime`.
 - [ ] Fill production RevenueCat keys and Google Drive client IDs in `.env` (gitignored; never commit it). Release builds load `.env` automatically without `--dart-define`.
-- [ ] Google Drive OAuth consent screen configured for `drive.readonly` + `drive.file`, Android OAuth client(s) cover debug/release/Play SHA-1, **Web** client ID in `GOOGLE_DRIVE_SERVER_CLIENT_ID`, test users added while in Testing mode, and Google OAuth restricted-scope verification completed before public release.
+- [ ] Google Drive OAuth consent screen configured for `drive.readonly` + `drive.file`, Android OAuth client(s) cover debug/release/Play SHA-1, **Web** client ID in `GOOGLE_DRIVE_SERVER_CLIENT_ID`, test users added while in Testing mode, and Google OAuth restricted-scope verification completed before public release. Keep `GOOGLE_DRIVE_ENABLED=false` in `.env` for public releases until verification is approved (Drive UI is hidden when false); set `true` only for internal/testing.
 - [ ] Signed release AAB uploaded to **Internal testing** and smoke-tested from the Play testing link.
 - [ ] Play license-tester purchase, cancel, pending, restore, reinstall, and offline entitlement verified.
 - [x] 512×512 Play Store icon supplied at `store_assets/play/icon_512x512.png` (32-bit RGBA PNG, 416,770 bytes) and 1024×500 feature graphic supplied at `store_assets/play/feature_graphic_1024x500.jpg` (JPEG, 24-bit RGB, 569,829 bytes).
@@ -281,9 +281,9 @@ Install from the Play internal-testing link on a real Android device/tablet (plu
 - [ ] 3 pages per project limit; opening an existing 5-page project keeps all pages accessible.
 - [ ] 3 custom palettes limit; existing palettes remain usable.
 - [ ] 1 custom font import limit; bundled + Google Fonts still usable.
-- [ ] Canvas side limit 4096 px on Free.
-- [ ] New custom canvas defaults to 150 DPI on Free; entering 300 DPI prompts Pro.
-- [ ] Export DPI capped at 150 on Free; higher DPI prompts Pro.
+- [ ] Canvas limits on Free: px/dp up to 3200 px on the longest side (covers FHD/2K/QHD+ wallpapers); cm/mm/in up to A4/Letter at up to 300 DPI. 4K/8K px canvases, larger physical sizes (A3+), or >300 DPI prompt Pro.
+- [ ] New custom canvas defaults to 150 DPI on Free for physical units (cm/mm/in); up to 300 DPI is allowed on Free, and entries above 300 DPI prompt Pro. px/dp canvases hide DPI and ignore it for limits.
+- [ ] Export limit on Free: 300 DPI for cm/mm/in (A4/Letter max); for px/dp, DPI is ignored and output is capped at 3200 px longest side: FHD, 2K, and QHD+ 1440x3200 work; 4K/8K prompt Pro.
 - [ ] Free exports remain watermark-free for SVG/PDF/PNG/JPG/HTML/JSON.
 
 ### Purchase checks
@@ -303,7 +303,7 @@ Install from the Play internal-testing link on a real Android device/tablet (plu
 - [ ] **Palm Rejection (Beta)** in Settings → Stylus Input toggles and persists; with it on, stylus drags draw/edit, palm/finger touches during a stylus stroke are ignored (no cancelled stroke, pinch, pan, or context menu), active touch pan is cancelled when a stylus goes down, and touch pans/zooms only when no stylus is down. Test on real stylus hardware/tablets before removing the beta label or claiming verified palm rejection.
 - [ ] Pro brushes, pattern fills, Pro templates, vector packs, and palettes unlock correctly.
 - [ ] Export dialog **Action** cards switch between Save file, Share, Print, and Save to Drive with one matching primary button; format/DPI/batch options still apply.
-- [ ] Free Print sends the current page to the system print dialog at up to 150 DPI; Pro batch print all pages (one multi-page PDF) and print-ready PDF bleed/crop marks work.
+- [ ] Free Print sends the current page to the system print dialog at up to 300 DPI for cm/mm/in (A4/Letter) or 3200 px longest side for px/dp; Pro batch print all pages (one multi-page PDF) and print-ready PDF bleed/crop marks work.
 - [ ] Batch export all pages, print-ready PDF bleed/crop marks, SVG clean/minify, saved export/canvas presets work.
 - [ ] Google Drive (real device): Welcome Open from Drive, Insert Image → Local device/Google Drive, Save to Drive (free single; Pro batch ZIP/PDF), folder/search/retry, Settings linked account info, unlink confirmation, and next-action account prompt work.
 - [ ] Import SVG/PDF/AI/EPS/PSD/images and drag/drop/open-with flows work.
@@ -379,7 +379,7 @@ flutter build apk --release
 
 ## Product facts to keep copy in sync
 
-- **Free:** 3 pages/project, 3 custom palettes, 1 custom font import, 4096 px max canvas side, 150 DPI max export, watermark-free SVG/PDF/PNG/JPG/HTML/JSON, new custom canvas defaults to 150 DPI; free current-page print via system dialog at up to 150 DPI; free Google Drive Open from Drive, Insert Image → Google Drive, and single Save to Drive.
+- **Free:** 3 pages/project, 3 custom palettes, 1 custom font import; px/dp canvases and exports up to 3200 px on the longest side with DPI ignored; cm/mm/in canvases up to A4/Letter (A4 210×297 mm / US Letter) at up to 300 DPI; watermark-free SVG/PDF/PNG/JPG/HTML/JSON; new physical custom canvas defaults to 150 DPI; quick dimension presets include HD/FHD/2K/4K/8K; free current-page print via system dialog at the same 300 DPI (A4/Letter) / 3200 px longest-side px/dp limits; free Google Drive Open from Drive, Insert Image → Google Drive, and single Save to Drive.
 - **Print & export actions:** Export dialog **Action** cards (Save file / Share / Print / Save to Drive) with one primary button; Print renders PDF locally at the selected DPI; Pro adds batch print all pages and print-ready PDF printing (bleed, crop marks, trim guides, up to 2400 DPI). Direct printing cost is zero server-side.
 - **Google Drive:** uses Google Sign-In + Drive REST directly (no Arsiran server); optional scopes `drive.readonly` + `drive.file`; Settings shows linked account info and unlink; basic Open/Insert/Save are Free, Pro adds batch export one ZIP (non-PDF) or one multi-page PDF to the app-created `Arsiran Draw` folder. Automatic backup/sync/version history is not part of this integration.
 - **Arsiran Draw Pro (one-time purchase):** unlimited pages/palettes/custom fonts, canvases up to 65536 px per side, exports up to 2400 DPI (raster outputs capped at 8192 px/side), 40 Pro brushes, 20 pattern fills, 48 job templates, 12 vector packs, 12 curated palettes, batch export, print-ready PDF with bleed/crop marks, SVG clean/minify, saved export/canvas presets.

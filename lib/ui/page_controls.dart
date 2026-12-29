@@ -194,7 +194,7 @@ class _PageNavIcon extends StatelessWidget {
     return Tooltip(
       message: tooltip,
       child: Opacity(
-        opacity: !enabled ? 0.35 : (locked ? 0.5 : 1),
+        opacity: !enabled ? 0.35 : (locked ? 0.55 : 1),
         child: InkWell(
           onTap: enabled ? onTap : null,
           borderRadius: BorderRadius.circular(phone ? 10 : 8),
@@ -339,13 +339,23 @@ class _NewPageDialogState extends State<_NewPageDialog> {
       if (!mounted) return;
       return;
     }
-    if ((width > kFreeMaxCanvasPixels || height > kFreeMaxCanvasPixels) &&
-        !widget.controller.isProUnlocked) {
-      final unlocked = await widget.controller.ensureProFeatureUnlocked(
-        'Free canvases are limited to ${kFreeMaxCanvasPixels.round()} px per '
-        'side. Unlock larger canvas sizes with Arsiran Draw Pro.',
+    if (!widget.controller.isProUnlocked) {
+      final pixelBased = isPixelBasedUnit(_unit);
+      final needsDpiPro = !pixelBased && _dpi > kFreeMaxExportDpi;
+      final needsCanvasPro = !fitsFreeCanvasLimits(
+        widthPx: width,
+        heightPx: height,
+        unit: _unit,
+        dpi: _dpi,
       );
-      if (!unlocked || !mounted) return;
+      if (needsDpiPro || needsCanvasPro) {
+        final unlocked = await widget.controller.ensureProFeatureUnlocked(
+          needsDpiPro
+              ? 'Free resolution is limited to ${kFreeMaxExportDpi.round()} DPI. Unlock higher resolution with Arsiran Draw Pro.'
+              : freeCanvasLimitReason(_unit),
+        );
+        if (!unlocked || !mounted) return;
+      }
     }
     final name = _nameController.text.trim();
     Navigator.of(context).pop(
@@ -422,9 +432,12 @@ class _NewPageDialogState extends State<_NewPageDialog> {
   Widget build(BuildContext context) {
     final pxW = _resolveWidth();
     final pxH = _resolveHeight();
+    final resolutionLabel = pxW == null || pxH == null
+        ? null
+        : resolutionLabelForPixels(pxW.round(), pxH.round());
     final summary = pxW == null || pxH == null
         ? 'Enter valid dimensions'
-        : '${pxW.round()} × ${pxH.round()} px';
+        : '${pxW.round()} × ${pxH.round()} px${resolutionLabel == null ? '' : ' · $resolutionLabel'}';
     final dialog = AlertDialog(
       backgroundColor: ArsiranPalette.dialogSurface,
       surfaceTintColor: Colors.transparent,
@@ -632,11 +645,16 @@ class _PagesDialog extends StatelessWidget {
                         index: index,
                         active: index == activeIndex,
                         canDelete: pages.length > 1,
+                        duplicateLocked:
+                            !controller.canAddPage &&
+                            !controller.isProUnlocked,
                         onSelect: () {
                           controller.selectPage(index);
                           Navigator.of(context).pop();
                         },
                         onRename: () => _rename(context, pages[index]),
+                        onDuplicate: () =>
+                            controller.duplicatePage(pages[index].id),
                         onDelete: () => controller.deletePage(pages[index].id),
                       ),
                     ),
@@ -672,15 +690,19 @@ class _PageRow extends StatelessWidget {
     required this.canDelete,
     required this.onSelect,
     required this.onRename,
+    required this.onDuplicate,
     required this.onDelete,
+    this.duplicateLocked = false,
   });
 
   final DocumentPage page;
   final int index;
   final bool active;
   final bool canDelete;
+  final bool duplicateLocked;
   final VoidCallback onSelect;
   final VoidCallback onRename;
+  final VoidCallback onDuplicate;
   final VoidCallback onDelete;
 
   @override
@@ -757,6 +779,15 @@ class _PageRow extends StatelessWidget {
               ),
             ),
             _PageRowButton(
+              key: ValueKey('page-duplicate-${page.id}'),
+              icon: duplicateLocked ? LucideIcons.crown : LucideIcons.copyPlus,
+              tooltip: duplicateLocked
+                  ? 'Free limit: $kFreeMaxPages pages — upgrade to Pro'
+                  : 'Duplicate page',
+              locked: duplicateLocked,
+              onTap: onDuplicate,
+            ),
+            _PageRowButton(
               key: ValueKey('page-rename-${page.id}'),
               icon: LucideIcons.pencil,
               tooltip: 'Rename page',
@@ -785,6 +816,7 @@ class _PageRowButton extends StatelessWidget {
     required this.onTap,
     this.enabled = true,
     this.danger = false,
+    this.locked = false,
   });
 
   final IconData icon;
@@ -792,6 +824,7 @@ class _PageRowButton extends StatelessWidget {
   final VoidCallback onTap;
   final bool enabled;
   final bool danger;
+  final bool locked;
 
   @override
   Widget build(BuildContext context) {
@@ -800,7 +833,7 @@ class _PageRowButton extends StatelessWidget {
     return Tooltip(
       message: tooltip,
       child: Opacity(
-        opacity: enabled ? 1 : 0.35,
+        opacity: !enabled ? 0.35 : (locked ? 0.55 : 1),
         child: InkWell(
           onTap: enabled ? onTap : null,
           borderRadius: BorderRadius.circular(phone ? 9 : 7),
@@ -820,7 +853,7 @@ class _PageRowButton extends StatelessWidget {
               size: phone ? 16 : 13,
               color: danger
                   ? ArsiranPalette.adapt(Color(0xFFFDA4AF))
-                  : _slate300,
+                  : (locked ? _accentSoft : _slate300),
             ),
           ),
         ),

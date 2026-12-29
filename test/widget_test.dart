@@ -2904,6 +2904,133 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
+  testWidgets('document settings swaps width and height', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Swap Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('header-document-settings')));
+    await tester.pumpAndSettle();
+    final widthField = find.byKey(const ValueKey('document-width-field'));
+    final heightField = find.byKey(const ValueKey('document-height-field'));
+    expect(tester.widget<TextField>(widthField).controller!.text, '800');
+    expect(tester.widget<TextField>(heightField).controller!.text, '600');
+
+    await tester.tap(find.byKey(const ValueKey('document-swap-dimensions')));
+    await tester.pump();
+    expect(tester.widget<TextField>(widthField).controller!.text, '600');
+    expect(tester.widget<TextField>(heightField).controller!.text, '800');
+
+    await tester.tap(find.byKey(const ValueKey('document-apply')));
+    await tester.pumpAndSettle();
+    expect(controller.doc.artboard.width, 600);
+    expect(controller.doc.artboard.height, 800);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('pages dialog duplicates a page with its content', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Duplicate Page Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    controller.addObject(
+      RectObject(
+        id: 'orig-rect',
+        name: 'Original Rect',
+        layerId: controller.activeLayerId,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(fillColor: '#4F7DF3'),
+        x: 40,
+        y: 40,
+        width: 120,
+        height: 80,
+      ),
+    );
+    controller.addGuide(vertical: true, position: 100);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final source = controller.doc.pages.first;
+    final sourceLayerId = source.layers.first.id;
+    final sourceGuideId = source.guides.single.id;
+    await tester.tap(find.byKey(const ValueKey('page-overview-button')));
+    await tester.pumpAndSettle();
+    final duplicateKey = ValueKey('page-duplicate-${source.id}');
+    expect(find.byKey(duplicateKey), findsOneWidget);
+    await tester.tap(find.byKey(duplicateKey));
+    await tester.pumpAndSettle();
+
+    expect(controller.doc.pages.length, 2);
+    expect(controller.doc.activePageIndex, 1);
+    final copy = controller.doc.pages[1];
+    expect(copy.id, isNot(source.id));
+    expect(copy.name, 'Page 1 Copy');
+    expect(copy.artboard.width, 800);
+    expect(copy.artboard.height, 600);
+    expect(copy.layers.single.id, isNot(sourceLayerId));
+    expect(copy.objects.single.id, isNot('orig-rect'));
+    expect(copy.objects.single.layerId, copy.layers.single.id);
+    expect(copy.guides.single.id, isNot(sourceGuideId));
+    expect(copy.guides.single.position, 100);
+    expect(controller.doc.objects.single.id, copy.objects.single.id);
+    expect(find.byKey(ValueKey('page-row-${copy.id}')), findsOneWidget);
+
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(controller.doc.pages.first.objects.single.id, 'orig-rect');
+    expect(controller.doc.pages.first.layers.single.id, sourceLayerId);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('palette menu creates, edits, and deletes palettes', (
     tester,
   ) async {
@@ -3399,7 +3526,15 @@ void main() {
         find.byKey(const ValueKey('document-height-field')),
         findsOneWidget,
       );
-      expect(find.byKey(const ValueKey('document-dpi-field')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('document-swap-dimensions')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('document-dpi-field')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('document-pixel-note')),
+        findsOneWidget,
+      );
       expect(find.byKey(const ValueKey('document-unit-px')), findsOneWidget);
       expect(find.byKey(const ValueKey('document-apply')), findsOneWidget);
       final documentRect = tester.getRect(documentSheet);
@@ -3422,7 +3557,12 @@ void main() {
       expect(find.text('Export Artwork'), findsOneWidget);
       expect(find.byKey(const ValueKey('export-format-png')), findsOneWidget);
       expect(find.byKey(const ValueKey('export-confirm')), findsOneWidget);
-      expect(find.byKey(const ValueKey('export-dpi-field')), findsOneWidget);
+      expect(find.byKey(const ValueKey('export-dpi-field')), findsNothing);
+      expect(find.byKey(const ValueKey('export-width-field')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('export-pixel-limit-hint')),
+        findsOneWidget,
+      );
       final destination = find.byKey(const ValueKey('export-destination-save'));
       expect(destination, findsOneWidget);
       expect(tester.getSize(destination).width, greaterThan(250));
@@ -4187,6 +4327,10 @@ void main() {
     final renameKey = ValueKey('page-rename-${controller.doc.pages.first.id}');
     expect(find.byKey(renameKey), findsOneWidget);
     expect(tester.getSize(find.byKey(renameKey)).width, closeTo(44, 1));
+    final duplicateKey =
+        ValueKey('page-duplicate-${controller.doc.pages.first.id}');
+    expect(find.byKey(duplicateKey), findsOneWidget);
+    expect(tester.getSize(find.byKey(duplicateKey)).width, closeTo(44, 1));
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
 
@@ -4442,14 +4586,45 @@ void main() {
 
     await tester.tap(find.text('Custom Canvas').first);
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('custom-dpi-field')), findsNothing);
+    expect(find.byKey(const ValueKey('custom-pixel-note')), findsOneWidget);
+    expect(find.byKey(const ValueKey('custom-preset-2K')), findsOneWidget);
+    expect(find.byKey(const ValueKey('custom-preset-4K')), findsOneWidget);
+    expect(find.byKey(const ValueKey('custom-preset-8K')), findsOneWidget);
+    final locked4K = find.byKey(const ValueKey('custom-preset-4K'));
+    expect(
+      find.descendant(
+        of: locked4K,
+        matching: find.byKey(const ValueKey('preset-crown-4K')),
+      ),
+      findsOneWidget,
+    );
     expect(
       tester
-          .widget<TextField>(find.byKey(const ValueKey('custom-dpi-field')))
-          .controller!
-          .text,
-      '150',
+          .widget<Opacity>(
+            find
+                .descendant(of: locked4K, matching: find.byType(Opacity))
+                .first,
+          )
+          .opacity,
+      lessThan(1),
     );
-    expect(find.byKey(const ValueKey('custom-dpi-limit-hint')), findsOneWidget);
+    final free2K = find.byKey(const ValueKey('custom-preset-2K'));
+    expect(
+      find.descendant(
+        of: free2K,
+        matching: find.byKey(const ValueKey('preset-crown-2K')),
+      ),
+      findsNothing,
+    );
+    expect(
+      tester
+          .widget<Opacity>(
+            find.descendant(of: free2K, matching: find.byType(Opacity)).first,
+          )
+          .opacity,
+      1,
+    );
 
     final unitFinder = find.text('Length Unit');
     final quickFinder = find.text('Quick Dimensions');
@@ -4467,8 +4642,31 @@ void main() {
     expect(find.text('1280 x 800'), findsOneWidget);
     expect(find.byKey(const ValueKey('custom-paper-A4')), findsNothing);
 
+    final preset2k = find.byKey(const ValueKey('custom-preset-2K'));
+    await tester.ensureVisible(preset2k);
+    await tester.tap(preset2k);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('custom-width-field')))
+          .controller!
+          .text,
+      '2560',
+    );
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('custom-height-field')))
+          .controller!
+          .text,
+      '1440',
+    );
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('custom-unit-dp')),
+    );
     await tester.tap(find.byKey(const ValueKey('custom-unit-dp')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('custom-dpi-field')), findsNothing);
     expect(
       find.byKey(const ValueKey('custom-preset-Tablet Landscape')),
       findsOneWidget,
@@ -4476,8 +4674,26 @@ void main() {
     expect(find.text('1280 x 800'), findsOneWidget);
     expect(find.byKey(const ValueKey('custom-paper-A4')), findsNothing);
 
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('custom-unit-cm')),
+    );
     await tester.tap(find.byKey(const ValueKey('custom-unit-cm')));
     await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('custom-dpi-field')))
+          .controller!
+          .text,
+      '150',
+    );
+    expect(find.byKey(const ValueKey('custom-dpi-limit-hint')), findsOneWidget);
+    // Dimensions are chosen before DPI, so the DPI field sits below width/height.
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('custom-width-field'))).dy,
+      lessThan(
+        tester.getTopLeft(find.byKey(const ValueKey('custom-dpi-field'))).dy,
+      ),
+    );
     expect(
       find.byKey(const ValueKey('custom-preset-Tablet Landscape')),
       findsNothing,
@@ -4521,7 +4737,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(controller.doc.artboard.unit, LengthUnit.cm);
-    expect(controller.doc.artboard.dpi, kFreeMaxExportDpi);
+    expect(controller.doc.artboard.dpi, kFreeDefaultDpi);
     expect(controller.doc.artboard.width, closeTo(1240, 1));
     expect(controller.doc.artboard.height, closeTo(1754, 1));
     await tester.pump(const Duration(seconds: 2));
@@ -6173,8 +6389,8 @@ void main() {
         dpi: 600,
         action: ExportAction.save,
       );
-      // The free tier caps export DPI at 150.
-      expect(files.saved, [(ExportFormat.png, 150.0)]);
+      // The free tier ignores DPI for px/dp; output pixels are capped at 2K.
+      expect(files.saved, [(ExportFormat.png, 600.0)]);
       expect(files.shared, isEmpty);
 
       await controller.exportArtwork(
@@ -6596,7 +6812,7 @@ void main() {
   });
 
   test(
-    'free print sends current page PDF at 150 DPI; batch print is Pro only',
+    'free print sends current page PDF at 300 DPI; batch print is Pro only',
     () async {
       final printer = _FakePrintService();
       final files = _FakeExportFileService();
@@ -6608,9 +6824,17 @@ void main() {
       );
       addTearDown(controller.dispose);
       await controller.init();
+      await controller.createCustomProject(
+        name: 'Print Test',
+        width: 1240,
+        height: 1754,
+        backgroundColor: '#FFFFFF',
+        transparentBackground: false,
+        unit: LengthUnit.cm,
+      );
 
       expect(await controller.printArtwork(dpi: 600), isTrue);
-      expect(files.builtPayloads, [(ExportFormat.pdf, 150.0)]);
+      expect(files.builtPayloads, [(ExportFormat.pdf, 300.0)]);
       expect(printer.calls, hasLength(1));
       expect(printer.calls.single.$1, endsWith('.pdf'));
       expect(printer.calls.single.$3, isNotEmpty);

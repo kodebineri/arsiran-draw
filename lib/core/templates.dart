@@ -820,8 +820,12 @@ const customSizePresets = [
   CustomSizePreset('Tablet Portrait', 800, 1280),
   CustomSizePreset('Studio Standard', 1080, 760),
   CustomSizePreset('Square', 1080, 1080),
-  CustomSizePreset('Widescreen 16:9', 1920, 1080),
   CustomSizePreset('Mobile Screen', 430, 932),
+  CustomSizePreset('HD', 1280, 720),
+  CustomSizePreset('FHD', 1920, 1080),
+  CustomSizePreset('2K', 2560, 1440),
+  CustomSizePreset('4K', 3840, 2160),
+  CustomSizePreset('8K', 7680, 4320),
 ];
 
 class PaperSizePreset {

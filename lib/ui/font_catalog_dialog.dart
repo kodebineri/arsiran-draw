@@ -287,7 +287,7 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
             builder: (context, _) {
               final canAdd = manager.canImportCustomFont;
               return Opacity(
-                opacity: canAdd ? 1 : 0.6,
+                opacity: canAdd ? 1 : 0.55,
                 child: InkWell(
                   key: ValueKey('add-custom-font'),
                   onTap: _addCustomFont,

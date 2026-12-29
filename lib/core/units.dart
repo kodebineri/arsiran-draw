@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'free_limits.dart';
 import '../models/vector.dart';
 
 const double defaultDpi = 300;
@@ -99,6 +100,56 @@ extension RotationUnitInfo on RotationUnit {
         return 'Radians';
     }
   }
+}
+
+/// True for screen-oriented units that do not use project DPI to define
+/// their canvas pixel dimensions. Exports for these units are limited by
+/// output pixel dimensions instead of DPI.
+bool isPixelBasedUnit(LengthUnit unit) =>
+    unit == LengthUnit.px || unit == LengthUnit.dp;
+
+/// Short human-readable Free canvas limit for [unit].
+String freeCanvasSizeLimitSummary(LengthUnit unit) {
+  if (isPixelBasedUnit(unit)) {
+    return '3.2K ($kFreeMaxPixelSize px longest side)';
+  }
+  return 'A4/Letter';
+}
+
+/// Paywall reason used when a Free canvas exceeds the tier limit.
+String freeCanvasLimitReason(LengthUnit unit) {
+  final dpiNote = isPixelBasedUnit(unit)
+      ? ''
+      : ' at up to ${kFreeMaxExportDpi.round()} DPI';
+  return 'Free canvases are limited to ${freeCanvasSizeLimitSummary(unit)}'
+      '$dpiNote. Unlock larger canvases with Arsiran Draw Pro.';
+}
+
+/// Whether a canvas fits the Free-tier canvas limits for [unit].
+///
+/// - px/dp: each side must be at most [kFreeMaxPixelSize] (3200 px longest
+///   side, covering QHD+ wallpapers while 4K/8K require Pro).
+/// - cm/mm/in: physical size must fit within A4/Letter
+///   ([kFreeMaxPhysicalShortSideMm] x [kFreeMaxPhysicalLongSideMm] mm),
+///   orientation-agnostic. DPI is checked separately against
+///   [kFreeMaxExportDpi].
+bool fitsFreeCanvasLimits({
+  required double widthPx,
+  required double heightPx,
+  required LengthUnit unit,
+  required double dpi,
+}) {
+  if (isPixelBasedUnit(unit)) {
+    return widthPx <= kFreeMaxPixelSize + 0.5 &&
+        heightPx <= kFreeMaxPixelSize + 0.5;
+  }
+  final safeDpi = sanitizeDpi(dpi);
+  final widthMm = widthPx / safeDpi * 25.4;
+  final heightMm = heightPx / safeDpi * 25.4;
+  final longSide = math.max(widthMm, heightMm);
+  final shortSide = math.min(widthMm, heightMm);
+  return shortSide <= kFreeMaxPhysicalShortSideMm + 0.5 &&
+      longSide <= kFreeMaxPhysicalLongSideMm + 0.5;
 }
 
 /// Converts an angle stored in degrees into the document's rotation unit.
@@ -303,6 +354,47 @@ double exportScaleForDpi(Artboard artboard, double? exportDpi) {
     width: (artboard.width * scale).round().clamp(1, 8192),
     height: (artboard.height * scale).round().clamp(1, 8192),
   );
+}
+
+/// Familiar display label for exact common pixel resolutions (orientation
+/// agnostic): `1280x720` or `720x1280` -> `HD`, `1920x1080` -> `FHD`,
+/// `2560x1440` -> `2K`, `3840x2160` -> `4K`, `7680x4320` -> `8K`, etc.
+/// Returns null for dimensions that do not match a standard bucket.
+String? resolutionLabelForPixels(int width, int height) {
+  if (width <= 0 || height <= 0) return null;
+  final longSide = math.max(width, height);
+  final shortSide = math.min(width, height);
+  switch ((longSide, shortSide)) {
+    case (1280, 720):
+    case (1366, 768):
+      return 'HD';
+    case (1600, 900):
+      return 'HD+';
+    case (1920, 1080):
+      return 'FHD';
+    case (2048, 1080):
+      return '2K DCI';
+    case (2560, 1440):
+      return '2K';
+    case (2560, 1080):
+      return 'UW-FHD';
+    case (3440, 1440):
+      return 'UW-QHD';
+    case (3840, 2160):
+      return '4K';
+    case (4096, 2160):
+      return '4K DCI';
+    case (5120, 2880):
+      return '5K';
+    case (6016, 3384):
+      return '6K';
+    case (7680, 4320):
+      return '8K';
+    case (8192, 4320):
+      return '8K DCI';
+    default:
+      return null;
+  }
 }
 
 /// Resolves the export pixel size. Explicit [outputWidth]/[outputHeight]

@@ -788,6 +788,13 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
     super.dispose();
   }
 
+  void _swapDimensions() {
+    final width = _widthController.text;
+    _widthController.text = _heightController.text;
+    _heightController.text = width;
+    setState(() {});
+  }
+
   double _currentDpi() {
     final parsed = double.tryParse(_dpiController.text.trim());
     return sanitizeDpi(parsed ?? widget.controller.doc.artboard.dpi);
@@ -904,7 +911,8 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
     }
     final controller = widget.controller;
     final currentDpi = sanitizeDpi(doc.artboard.dpi);
-    if ((dpi - currentDpi).abs() > 0.01 &&
+    if (!isPixelBasedUnit(_unit) &&
+        (dpi - currentDpi).abs() > 0.01 &&
         dpi > kFreeMaxExportDpi &&
         !controller.isProUnlocked) {
       final unlocked = await controller.ensureProFeatureUnlocked(
@@ -913,13 +921,20 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
       );
       if (!unlocked || !mounted) return;
     }
-    final widthLimit = math.max(kFreeMaxCanvasPixels, doc.artboard.width);
-    final heightLimit = math.max(kFreeMaxCanvasPixels, doc.artboard.height);
-    if ((widthPxRaw > widthLimit + 0.5 || heightPxRaw > heightLimit + 0.5) &&
-        !controller.isProUnlocked) {
+    final withinFree = fitsFreeCanvasLimits(
+      widthPx: widthPxRaw,
+      heightPx: heightPxRaw,
+      unit: _unit,
+      dpi: dpi,
+    );
+    final preservingExisting =
+        widthPxRaw <= doc.artboard.width + 0.5 &&
+        heightPxRaw <= doc.artboard.height + 0.5 &&
+        (dpi - sanitizeDpi(doc.artboard.dpi)).abs() <= 0.01 &&
+        _unit == doc.artboard.unit;
+    if (!withinFree && !preservingExisting && !controller.isProUnlocked) {
       final unlocked = await controller.ensureProFeatureUnlocked(
-        'Free canvases are limited to ${kFreeMaxCanvasPixels.round()} px per '
-        'side. Unlock larger canvas sizes with Arsiran Draw Pro.',
+        freeCanvasLimitReason(_unit),
       );
       if (!unlocked || !mounted) return;
     }
@@ -951,6 +966,7 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
         _field('Project Name', _nameController),
         SizedBox(height: 14),
         Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Expanded(
               child: _field(
@@ -961,7 +977,30 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
                 fieldKey: ValueKey('document-width-field'),
               ),
             ),
-            SizedBox(width: 12),
+            SizedBox(width: 10),
+            Tooltip(
+              message: 'Swap width and height',
+              child: InkWell(
+                key: const ValueKey('document-swap-dimensions'),
+                onTap: _swapDimensions,
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: ArsiranPalette.adapt(Color(0x14FFFFFF)),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    LucideIcons.arrowLeftRight,
+                    size: 17,
+                    color: ArsiranPalette.adapt(Color(0xFFE2E8F0)),
+                  ),
+                ),
+              ),
+            ),
+            SizedBox(width: 10),
             Expanded(
               child: _field(
                 'Height (${_unit.label})',
@@ -1006,20 +1045,60 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
                 ),
               ],
             );
-            final dpiField = _field(
-              'Resolution (DPI)',
-              _dpiController,
-              keyboard: TextInputType.number,
-              mono: true,
-              fieldKey: ValueKey('document-dpi-field'),
+            final pixelBased = isPixelBasedUnit(_unit);
+            final dpiField = pixelBased
+                ? null
+                : _field(
+                    'Resolution (DPI)',
+                    _dpiController,
+                    keyboard: TextInputType.number,
+                    mono: true,
+                    fieldKey: ValueKey('document-dpi-field'),
+                  );
+            final pixelNote = Row(
+              key: const ValueKey('document-pixel-note'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  controller.isProUnlocked
+                      ? LucideIcons.info
+                      : LucideIcons.crown,
+                  size: 12,
+                  color: controller.isProUnlocked
+                      ? ArsiranPalette.adapt(Color(0xFF94A3B8))
+                      : ArsiranPalette.adapt(Color(0xFF7DA2FF)),
+                ),
+                SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    controller.isProUnlocked
+                        ? 'DPI does not apply to px/dp canvases; export size uses pixels up to 8K (8192 px).'
+                        : 'DPI does not apply to px/dp canvases. Free canvases and exports are limited to $kFreeMaxPixelSize px on the longest side.',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      height: 1.3,
+                      color: controller.isProUnlocked
+                          ? ArsiranPalette.adapt(Color(0xFF94A3B8))
+                          : ArsiranPalette.adapt(Color(0xFF7DA2FF)),
+                      fontFamily: 'Plus Jakarta Sans',
+                    ),
+                  ),
+                ),
+              ],
             );
+            if (pixelBased) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [unitBlock, SizedBox(height: 10), pixelNote],
+              );
+            }
             if (constraints.maxWidth < 380) {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   unitBlock,
                   SizedBox(height: 14),
-                  SizedBox(width: 140, child: dpiField),
+                  SizedBox(width: 140, child: dpiField!),
                 ],
               );
             }
@@ -1028,7 +1107,7 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
               children: [
                 Expanded(child: unitBlock),
                 SizedBox(width: 14),
-                SizedBox(width: 128, child: dpiField),
+                SizedBox(width: 128, child: dpiField!),
               ],
             );
           },
@@ -1065,7 +1144,7 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
               SizedBox(width: 5),
               Expanded(
                 child: Text(
-                  'Free max per side: ${formatArtboardLimitValue(kFreeMaxCanvasPixels, _unit, dpi: dpi)} (${kFreeMaxCanvasPixels.round()} px) · Upgrade to Pro for larger canvases',
+                  'Free max: ${freeCanvasSizeLimitSummary(_unit)} · Upgrade to Pro for larger canvases',
                   key: ValueKey('document-max-size-hint'),
                   style: TextStyle(
                     fontSize: 10.5,
@@ -1076,7 +1155,7 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
               ),
             ],
           ),
-        if (!controller.isProUnlocked) ...[
+        if (!controller.isProUnlocked && !isPixelBasedUnit(_unit)) ...[
           SizedBox(height: 3),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1191,9 +1270,12 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
     final pxW = _currentPxWidth();
     final pxH = _currentPxHeight();
     final dpi = _currentDpi();
+    final resolutionLabel = pxW == null || pxH == null
+        ? null
+        : resolutionLabelForPixels(pxW.round(), pxH.round());
     final summary = pxW == null || pxH == null
         ? 'Enter valid dimensions'
-        : '≈ ${pxW.round().clamp(1, 99999)} × ${pxH.round().clamp(1, 99999)} px at ${dpi.round()} DPI';
+        : '≈ ${pxW.round().clamp(1, 99999)} × ${pxH.round().clamp(1, 99999)} px${resolutionLabel == null ? '' : ' · $resolutionLabel'}${isPixelBasedUnit(_unit) ? '' : ' at ${dpi.round()} DPI'}';
     final form = _buildFormContent(summary: summary, dpi: dpi);
 
     if (widget.sheet) {
@@ -2030,6 +2112,9 @@ class _FillFloatingPanel extends StatelessWidget {
                       height: phone ? 36 : 32,
                       active: fillType == fillStyle.$1,
                       pro: fillStyle.$1 == FillType.pattern,
+                      locked:
+                          fillStyle.$1 == FillType.pattern &&
+                          !c.isProUnlocked,
                       onTap: () {
                         final type = fillStyle.$1;
                         if (type == FillType.image) {
@@ -2231,6 +2316,7 @@ class _FillStyleChip extends StatelessWidget {
     required this.active,
     required this.onTap,
     this.pro = false,
+    this.locked = false,
     this.height = 32,
   });
 
@@ -2238,52 +2324,58 @@ class _FillStyleChip extends StatelessWidget {
   final bool active;
   final VoidCallback onTap;
   final bool pro;
+  final bool locked;
   final double height;
 
   @override
   Widget build(BuildContext context) {
     final foreground = active
         ? ArsiranPalette.onAccent
-        : ArsiranPalette.adapt(Color(0xFFCBD5E1));
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        height: height,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: active ? _accent : ArsiranPalette.adapt(Color(0x14FFFFFF)),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: active ? _accent : ArsiranPalette.adapt(Color(0x1FFFFFFF)),
+        : (locked ? _muted : ArsiranPalette.adapt(Color(0xFFCBD5E1)));
+    return Opacity(
+      opacity: locked ? 0.55 : 1,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          height: height,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: active ? _accent : ArsiranPalette.adapt(Color(0x14FFFFFF)),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: active ? _accent : ArsiranPalette.adapt(Color(0x1FFFFFFF)),
+            ),
           ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
-                  color: foreground,
-                  fontFamily: 'Plus Jakarta Sans',
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: foreground,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
                 ),
               ),
-            ),
-            if (pro) ...[
-              const SizedBox(width: 3),
-              Icon(
-                LucideIcons.crown,
-                size: 10,
-                color: active ? foreground : ArsiranPalette.pro,
-              ),
+              if (pro) ...[
+                const SizedBox(width: 3),
+                Icon(
+                  LucideIcons.crown,
+                  size: 10,
+                  color: locked
+                      ? _muted
+                      : (active ? foreground : ArsiranPalette.pro),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

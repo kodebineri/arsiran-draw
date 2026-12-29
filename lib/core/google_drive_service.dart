@@ -162,6 +162,7 @@ class UnavailableGoogleDriveService implements GoogleDriveService {
 }
 
 bool isGoogleDrivePlatformSupported() {
+  if (!GoogleDriveConfig.enabled) return false;
   if (kIsWeb) return false;
   if (Platform.environment['FLUTTER_TEST'] == 'true') return false;
   return defaultTargetPlatform == TargetPlatform.android ||

@@ -3484,4 +3484,20 @@ binary-private-data''';
       }
     }
   });
+
+  test('resolution labels identify common HD/FHD/2K/4K/8K sizes', () {
+    expect(resolutionLabelForPixels(1280, 720), 'HD');
+    expect(resolutionLabelForPixels(720, 1280), 'HD');
+    expect(resolutionLabelForPixels(1366, 768), 'HD');
+    expect(resolutionLabelForPixels(1920, 1080), 'FHD');
+    expect(resolutionLabelForPixels(1080, 1920), 'FHD');
+    expect(resolutionLabelForPixels(2560, 1440), '2K');
+    expect(resolutionLabelForPixels(2048, 1080), '2K DCI');
+    expect(resolutionLabelForPixels(3840, 2160), '4K');
+    expect(resolutionLabelForPixels(4096, 2160), '4K DCI');
+    expect(resolutionLabelForPixels(5120, 2880), '5K');
+    expect(resolutionLabelForPixels(7680, 4320), '8K');
+    expect(resolutionLabelForPixels(800, 600), isNull);
+    expect(resolutionLabelForPixels(0, 1080), isNull);
+  });
 }

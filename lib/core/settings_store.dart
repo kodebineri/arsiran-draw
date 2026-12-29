@@ -56,6 +56,7 @@ class AppSettings {
   final LengthUnit? defaultUnit;
 
   /// `null` means "use the tier default" (150 DPI on Free, 300 DPI on Pro).
+  /// Free users can select physical-unit values up to 300 DPI.
   final int? defaultDpi;
 
   final AppThemePreference theme;

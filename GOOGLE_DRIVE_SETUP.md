@@ -12,7 +12,9 @@ Arsiran Draw integrates Google Drive for:
 
 Uploads use a resumable upload session (JSON metadata init + raw-byte PUT) into an app-created Drive folder named **Arsiran Draw**. Files are transferred directly between the device and the user's Google Drive; Arsiran Draw has no server. Settings **Google Drive** shows the linked account (name/email) or unlinked state, and **Unlink Google Drive Account** revokes access with visible confirmation; the picker footer also offers **Unlink account**.
 
-The app uses `google_sign_in` 7.x and the Google Drive REST API directly. Requested OAuth scopes:
+The app uses `google_sign_in` 7.x and the Google Drive REST API directly. **Google Drive UI is hidden unless `GOOGLE_DRIVE_ENABLED=true` is set in `.env` (or via `--dart-define`); it defaults to `false` in `.env.example` so public builds ship without Drive until OAuth verification is approved.** Set it to `true` only for internal/testing builds.
+
+Requested OAuth scopes:
 
 - `https://www.googleapis.com/auth/drive.readonly` — browse and download files the user selects.
 - `https://www.googleapis.com/auth/drive.file` — create the `Arsiran Draw` folder and upload exports created by this app.

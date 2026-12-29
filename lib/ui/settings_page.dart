@@ -393,7 +393,7 @@ class SettingsPage extends StatelessWidget {
                               border: border,
                               icon: LucideIcons.image,
                               title: 'Default Resolution',
-                              subtitle: 'Starting DPI for new custom canvases. Choose "Tier default" to use ${kFreeMaxExportDpi.round()} DPI on Free or ${defaultDpi.round()} DPI on Pro.',
+                              subtitle: 'Starting DPI for new custom canvases. Choose "Tier default" to use ${kFreeDefaultDpi.round()} DPI on Free or ${defaultDpi.round()} DPI on Pro.',
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [

@@ -111,7 +111,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         (c.isProUnlocked || savedDpi <= kFreeMaxExportDpi);
     final fallbackDpi = c.isProUnlocked
         ? defaultDpi.round()
-        : kFreeMaxExportDpi.round();
+        : kFreeDefaultDpi.round();
     final dpi = (useSavedDpi ? savedDpi : fallbackDpi).toDouble();
     _customUnit = unit;
     _dpiController.text = formatDimensionValue(dpi);
@@ -163,7 +163,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     _nameController = TextEditingController(text: 'Untitled Artwork');
     _widthController = TextEditingController(text: '1280');
     _heightController = TextEditingController(text: '800');
-    _dpiController = TextEditingController(text: '150');
+    _dpiController = TextEditingController(
+      text: formatDimensionValue(kFreeDefaultDpi),
+    );
     _appliedSettings = c.settings;
     _applySettingsDefaults(c.settings);
     c.packs.addListener(_handlePacksChanged);
@@ -209,7 +211,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     final parsed = double.tryParse(_dpiController.text.trim());
     if (parsed == null || !parsed.isFinite || parsed <= 0) {
       return sanitizeDpi(
-        c.isProUnlocked ? defaultDpi : kFreeMaxExportDpi,
+        c.isProUnlocked ? defaultDpi : kFreeDefaultDpi,
       );
     }
     return sanitizeDpi(parsed);
@@ -309,20 +311,39 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       String label,
       String detail,
       bool selected,
+      bool requiresPro,
       VoidCallback onTap,
     })
-  >
-  _quickDimensionPresets(double dpi) {
+  > _quickDimensionPresets(double dpi) {
     if (_customUnit == LengthUnit.px || _customUnit == LengthUnit.dp) {
+      final currentPxW = pxFromUnit(_customWidth, _customUnit, dpi: dpi);
+      final currentPxH = pxFromUnit(_customHeight, _customUnit, dpi: dpi);
       return [
         for (final preset in customSizePresets)
           (
             key: 'custom-preset-${preset.label}',
             label: preset.label,
-            detail: '${preset.width.round()} x ${preset.height.round()}',
+            detail:
+                '${preset.width.round()} x ${preset.height.round()}',
             selected:
-                _customWidth == preset.width && _customHeight == preset.height,
-            onTap: () => _setCustomSize(preset.width, preset.height),
+                (currentPxW - preset.width).abs() < 0.5 &&
+                (currentPxH - preset.height).abs() < 0.5,
+            requiresPro: !fitsFreeCanvasLimits(
+              widthPx: preset.width,
+              heightPx: preset.height,
+              unit: _customUnit,
+              dpi: dpi,
+            ),
+            onTap: () {
+              if (_customUnit == LengthUnit.px) {
+                _setCustomSize(preset.width, preset.height);
+              } else {
+                _setCustomSize(
+                  unitFromPx(preset.width, LengthUnit.dp, dpi: dpi),
+                  unitFromPx(preset.height, LengthUnit.dp, dpi: dpi),
+                );
+              }
+            },
           ),
       ];
     }
@@ -336,6 +357,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               '${formatDimensionValue(unitFromMm(preset.heightMm, _customUnit, dpi: dpi))} '
               '${_customUnit.label}',
           selected: _matchesPaperPreset(preset, dpi),
+          requiresPro: !fitsFreeCanvasLimits(
+            widthPx: pxFromUnit(preset.widthMm, LengthUnit.mm, dpi: dpi),
+            heightPx: pxFromUnit(preset.heightMm, LengthUnit.mm, dpi: dpi),
+            unit: _customUnit,
+            dpi: dpi,
+          ),
           onTap: () => _setCustomSize(
             unitFromMm(preset.widthMm, _customUnit, dpi: dpi),
             unitFromMm(preset.heightMm, _customUnit, dpi: dpi),
@@ -1328,6 +1355,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         .toDouble();
     final previewWidthPx = pxFromUnit(widthValue, _customUnit, dpi: dpi);
     final previewHeightPx = pxFromUnit(heightValue, _customUnit, dpi: dpi);
+    final previewResolution = resolutionLabelForPixels(
+      previewWidthPx.round(),
+      previewHeightPx.round(),
+    );
     final quickPresets = _quickDimensionPresets(dpi);
     final savedSizes = c.settings.customCanvasPresets;
     final proLocked = !c.brushBundleUnlocked;
@@ -1345,7 +1376,6 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final wide = constraints.maxWidth >= 900;
-          final compactForm = constraints.maxWidth < 520;
           final unitSelector = Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1375,60 +1405,91 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               ),
             ],
           );
+          final pixelBasedUnit = isPixelBasedUnit(_customUnit);
           final dpiLocked = dpi > kFreeMaxExportDpi && proLocked;
-          final dpiField = Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Resolution (DPI)',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
-                ),
-              ),
-              SizedBox(height: 6),
-              _DarkTextField(
-                fieldKey: ValueKey('custom-dpi-field'),
-                controller: _dpiController,
-                keyboardType: TextInputType.number,
-                mono: true,
-                fontSize: 14,
-                onChanged: (_) => setState(() {}),
-              ),
-              if (!c.isProUnlocked) ...[
-                SizedBox(height: 4),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+          final dpiField = pixelBasedUnit
+              ? null
+              : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      LucideIcons.crown,
-                      size: 10,
-                      color: dpiLocked ? ArsiranPalette.pro : _muted,
-                    ),
-                    SizedBox(width: 3),
-                    Flexible(
-                      child: Text(
-                        dpiLocked
-                            ? '${dpi.round()} DPI needs Pro'
-                            : 'Free: up to ${kFreeMaxExportDpi.round()} DPI',
-                        key: ValueKey('custom-dpi-limit-hint'),
-                        maxLines: 2,
-                        style: TextStyle(
-                          fontSize: 9.5,
-                          height: 1.2,
-                          fontWeight: FontWeight.w600,
-                          color: dpiLocked
-                              ? ArsiranPalette.pro
-                              : _muted,
-                          fontFamily: 'Plus Jakarta Sans',
-                        ),
+                    Text(
+                      'Resolution (DPI)',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
                       ),
                     ),
+                    SizedBox(height: 6),
+                    _DarkTextField(
+                      fieldKey: ValueKey('custom-dpi-field'),
+                      controller: _dpiController,
+                      keyboardType: TextInputType.number,
+                      mono: true,
+                      fontSize: 14,
+                      onChanged: (_) => setState(() {}),
+                    ),
+                    if (!c.isProUnlocked) ...[
+                      SizedBox(height: 4),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            LucideIcons.crown,
+                            size: 10,
+                            color: dpiLocked ? ArsiranPalette.pro : _muted,
+                          ),
+                          SizedBox(width: 3),
+                          Flexible(
+                            child: Text(
+                              dpiLocked
+                                  ? '${dpi.round()} DPI needs Pro'
+                                  : 'Free: up to ${kFreeMaxExportDpi.round()} DPI',
+                              key: ValueKey('custom-dpi-limit-hint'),
+                              maxLines: 2,
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                height: 1.2,
+                                fontWeight: FontWeight.w600,
+                                color: dpiLocked
+                                    ? ArsiranPalette.pro
+                                    : _muted,
+                                fontFamily: 'Plus Jakarta Sans',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
+                );
+          final pixelNote = Row(
+            key: const ValueKey('custom-pixel-note'),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                proLocked ? LucideIcons.crown : LucideIcons.info,
+                size: 11,
+                color: proLocked ? ArsiranPalette.pro : _muted,
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  proLocked
+                      ? 'DPI does not apply to px/dp canvases. Free canvases and '
+                            'exports are limited to $kFreeMaxPixelSize px on '
+                            'the longest side.'
+                      : 'DPI does not apply to px/dp canvases. Export size uses '
+                            'pixel dimensions up to 8K (8192 px).',
+                  style: TextStyle(
+                    fontSize: 10,
+                    height: 1.3,
+                    color: _muted,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
                 ),
-              ],
+              ),
             ],
           );
           final controls = Column(
@@ -1450,22 +1511,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 onChanged: (_) => setState(() {}),
               ),
               SizedBox(height: 20),
-              if (compactForm) ...[
-                unitSelector,
-                SizedBox(height: 16),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: SizedBox(width: 160, child: dpiField),
-                ),
-              ] else
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(child: unitSelector),
-                    SizedBox(width: 14),
-                    SizedBox(width: 124, child: dpiField),
-                  ],
-                ),
+              unitSelector,
+              if (pixelBasedUnit) ...[
+                SizedBox(height: 8),
+                pixelNote,
+              ],
               SizedBox(height: 20),
               Row(
                 children: [
@@ -1481,7 +1531,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   ),
                   SizedBox(width: 8),
                   Opacity(
-                    opacity: proLocked ? 0.6 : 1,
+                    opacity: proLocked ? 0.55 : 1,
                     child: TextButton.icon(
                       key: ValueKey('custom-size-save'),
                       onPressed: _saveCustomSizePreset,
@@ -1527,12 +1577,31 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                           i++
                         ) ...[
                           Expanded(
-                            child: _PresetButton(
-                              key: ValueKey(quickPresets[i].key),
-                              label: quickPresets[i].label,
-                              detail: quickPresets[i].detail,
-                              selected: quickPresets[i].selected,
-                              onTap: quickPresets[i].onTap,
+                            child: Builder(
+                              builder: (context) {
+                                final preset = quickPresets[i];
+                                final locked =
+                                    preset.requiresPro && proLocked;
+                                return _PresetButton(
+                                  key: ValueKey(preset.key),
+                                  label: preset.label,
+                                  detail: preset.detail,
+                                  selected: preset.selected,
+                                  requiresPro: preset.requiresPro,
+                                  locked: locked,
+                                  onTap: () async {
+                                    if (locked) {
+                                      final unlocked = await c
+                                          .ensureProFeatureUnlocked(
+                                            'Unlock 4K/8K canvases and other '
+                                            'Pro sizes with Arsiran Draw Pro.',
+                                          );
+                                      if (!unlocked || !mounted) return;
+                                    }
+                                    preset.onTap();
+                                  },
+                                );
+                              },
                             ),
                           ),
                           if (i < row + 2 && i < quickPresets.length - 1)
@@ -1663,9 +1732,16 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   ),
                 ],
               ),
+              if (dpiField != null) ...[
+                SizedBox(height: 16),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: SizedBox(width: 160, child: dpiField),
+                ),
+              ],
               SizedBox(height: 8),
               Text(
-                '≈ ${previewWidthPx.round()} × ${previewHeightPx.round()} px at ${dpi.round()} DPI',
+                '≈ ${previewWidthPx.round()} × ${previewHeightPx.round()} px${previewResolution == null ? '' : ' · $previewResolution'}${pixelBasedUnit ? '' : ' at ${dpi.round()} DPI'}',
                 style: TextStyle(
                   fontSize: 11,
                   color: _muted,
@@ -1771,7 +1847,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       ),
                       SizedBox(height: 2),
                       Text(
-                        '${previewWidthPx.round()} × ${previewHeightPx.round()} px · ${dpi.round()} DPI',
+                        '${previewWidthPx.round()} × ${previewHeightPx.round()} px${previewResolution == null ? '' : ' · $previewResolution'}${pixelBasedUnit ? '' : ' · ${dpi.round()} DPI'}',
                         style: TextStyle(
                           fontSize: 10.5,
                           color: _muted,
@@ -1782,7 +1858,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       Text(
                         c.isProUnlocked
                             ? 'Max per side: ${formatArtboardLimitValue(maxArtboardPixels, _customUnit, dpi: dpi)} (${maxArtboardPixels.round()} px)'
-                            : 'Free max per side: ${formatArtboardLimitValue(kFreeMaxCanvasPixels, _customUnit, dpi: dpi)} (${kFreeMaxCanvasPixels.round()} px) · Upgrade to Pro for larger canvases',
+                            : 'Free max: ${freeCanvasSizeLimitSummary(_customUnit)}${isPixelBasedUnit(_customUnit) ? '' : ' at up to ${kFreeMaxExportDpi.round()} DPI'} · Upgrade to Pro for larger canvases',
                         key: ValueKey('custom-max-size-hint'),
                         textAlign: TextAlign.center,
                         style: TextStyle(
@@ -1824,13 +1900,15 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       if (!mounted) return;
                       return;
                     }
-                    if ((widthPxRaw > kFreeMaxCanvasPixels ||
-                            heightPxRaw > kFreeMaxCanvasPixels) &&
+                    if (!fitsFreeCanvasLimits(
+                          widthPx: widthPxRaw,
+                          heightPx: heightPxRaw,
+                          unit: _customUnit,
+                          dpi: dpi,
+                        ) &&
                         !c.isProUnlocked) {
                       final unlocked = await c.ensureProFeatureUnlocked(
-                        'Free canvases are limited to '
-                        '${kFreeMaxCanvasPixels.round()} px per side. Unlock '
-                        'larger canvas sizes with Arsiran Draw Pro.',
+                        freeCanvasLimitReason(_customUnit),
                       );
                       if (!unlocked || !mounted) return;
                     }
@@ -2537,7 +2615,7 @@ class _TemplateCard extends StatelessWidget {
   Widget build(BuildContext context) {
     if (compact) return _buildCompact(context);
     return Opacity(
-      opacity: locked ? 0.62 : 1,
+      opacity: locked ? 0.55 : 1,
       child: GlassSurface(
         color: _panel,
         borderRadius: BorderRadius.circular(16),
@@ -2722,7 +2800,7 @@ class _TemplateCard extends StatelessWidget {
   Widget _buildCompact(BuildContext context) {
     final previewBg = ArsiranPalette.adapt(Color(0xFF0D0F14));
     return Opacity(
-      opacity: locked ? 0.62 : 1,
+      opacity: locked ? 0.55 : 1,
       child: GlassSurface(
         color: _panel,
         borderRadius: BorderRadius.circular(16),
@@ -3014,7 +3092,7 @@ class _ProPackCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = pack.palette;
     return Opacity(
-      opacity: locked ? 0.62 : 1,
+      opacity: locked ? 0.55 : 1,
       child: GlassSurface(
         color: _panel,
         borderRadius: BorderRadius.circular(16),
@@ -3260,59 +3338,90 @@ class _PresetButton extends StatelessWidget {
     required this.detail,
     required this.selected,
     required this.onTap,
+    this.requiresPro = false,
+    this.locked = false,
   });
 
   final String label;
   final String detail;
   final bool selected;
   final VoidCallback onTap;
+  final bool requiresPro;
+  final bool locked;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        constraints: BoxConstraints(minHeight: 48),
-        width: double.infinity,
-        padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected
-              ? ArsiranPalette.adapt(Color(0x2E4F7DF3))
-              : ArsiranPalette.adapt(Color(0x40000000)),
+    return Tooltip(
+      message: requiresPro
+          ? (locked
+                ? 'Requires Arsiran Draw Pro'
+                : 'Pro size')
+          : '',
+      child: Opacity(
+        opacity: locked ? 0.55 : 1,
+        child: InkWell(
+          onTap: onTap,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: selected ? _accent : ArsiranPalette.adapt(Color(0x14FFFFFF)),
+          child: Container(
+            constraints: BoxConstraints(minHeight: 48),
+            width: double.infinity,
+            padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: selected
+                  ? ArsiranPalette.adapt(Color(0x2E4F7DF3))
+                  : ArsiranPalette.adapt(Color(0x40000000)),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: selected
+                    ? _accent
+                    : ArsiranPalette.adapt(Color(0x14FFFFFF)),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: locked ? _muted : ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+                          height: 1.2,
+                        ),
+                      ),
+                    ),
+                    if (requiresPro) ...[
+                      SizedBox(width: 4),
+                      Icon(
+                        LucideIcons.crown,
+                        key: ValueKey('preset-crown-$label'),
+                        size: 12,
+                        color: locked ? _muted : ArsiranPalette.pro,
+                      ),
+                    ],
+                  ],
+                ),
+                SizedBox(height: 2),
+                Text(
+                  detail,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: _muted,
+                    fontFamily: 'JetBrains Mono',
+                    height: 1.2,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: ArsiranPalette.adapt(Color(0xFFCBD5E1)),
-                height: 1.2,
-              ),
-            ),
-            SizedBox(height: 2),
-            Text(
-              detail,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11,
-                color: _muted,
-                fontFamily: 'JetBrains Mono',
-                height: 1.2,
-              ),
-            ),
-          ],
         ),
       ),
     );

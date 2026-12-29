@@ -1,6 +1,7 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/free_limits.dart';
 import 'app_palette.dart';
 
 typedef OnboardingOpenPro = Future<void> Function(String? reason);
@@ -1046,7 +1047,7 @@ class _ExportWorkflowPreviewState extends State<_ExportWorkflowPreview> {
   static const List<(int value, bool pro)> _dpiChoices = [
     (72, false),
     (150, false),
-    (300, true),
+    (300, false),
     (600, true),
     (2400, true),
   ];
@@ -1155,7 +1156,7 @@ class _ExportWorkflowPreviewState extends State<_ExportWorkflowPreview> {
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
-                  'Free: up to 150 DPI',
+                  'Free: up to ${kFreeMaxExportDpi.round()} DPI',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.right,
@@ -1181,8 +1182,8 @@ class _ExportWorkflowPreviewState extends State<_ExportWorkflowPreview> {
                     onTap: () {
                       if (_dpiChoices[i].$2) {
                         widget.onOpenPro(
-                          'Export above 150 DPI (${_dpiChoices[i].$1} DPI) '
-                          'requires Arsiran Draw Pro.',
+                          'Export above ${kFreeMaxExportDpi.round()} DPI '
+                          '(${_dpiChoices[i].$1} DPI) requires Arsiran Draw Pro.',
                         );
                       } else {
                         setState(() => _dpi = _dpiChoices[i].$1);
@@ -1266,7 +1267,7 @@ class _ExportChoiceButton extends StatelessWidget {
         ? _accentSoft
         : (pro ? _pro : _textSecondary);
     return Opacity(
-      opacity: pro ? 0.6 : 1,
+      opacity: pro ? 0.55 : 1,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(10),

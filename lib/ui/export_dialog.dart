@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'app_palette.dart';
@@ -94,10 +96,15 @@ class _ExportDialogState extends State<_ExportDialog> {
   /// the editor always passes the controller so free-tier limits apply.
   bool get _unlimited => _controller == null || _proUnlocked;
 
+  bool get _pixelBased => isPixelBasedUnit(widget.doc.artboard.unit);
+
   double get _maxDpi => _unlimited ? kMaxExportDpi : kFreeMaxExportDpi;
 
   double get _effectiveProjectDpi {
     final projectDpi = sanitizeDpi(widget.doc.artboard.dpi);
+    // Pixel-unit documents export 1:1 with their pixel dimensions by default;
+    // project DPI is irrelevant to their export limit.
+    if (_pixelBased) return projectDpi;
     return projectDpi > _maxDpi ? _maxDpi : projectDpi;
   }
 
@@ -132,8 +139,16 @@ class _ExportDialogState extends State<_ExportDialog> {
   }
 
   bool get _dpiOverLimit {
+    if (_pixelBased) return false;
     final parsed = _parsedDpi;
     return parsed != null && parsed > _maxDpi;
+  }
+
+  bool get _pixelOverLimit {
+    if (!_pixelBased || _unlimited) return false;
+    final parsed = _parsedOutputSize;
+    if (parsed == null) return false;
+    return math.max(parsed.width, parsed.height) > kFreeMaxPixelOutputSide;
   }
 
   int? _parseOutputDimension(String raw) {
@@ -197,16 +212,17 @@ class _ExportDialogState extends State<_ExportDialog> {
   }
 
   Future<void> _chooseDpi(double value) async {
-    if (value > _maxDpi + 1e-6) {
+    if (!_pixelBased && value > _maxDpi + 1e-6) {
       if (!await _ensurePro(
-        'Free exports are limited to ${kFreeMaxExportDpi.round()} DPI. Unlock '
-        'higher export DPI with Arsiran Draw Pro.',
+        'Free physical-unit exports are limited to '
+        '${kFreeMaxExportDpi.round()} DPI. Unlock higher export DPI with '
+        'Arsiran Draw Pro.',
       )) {
         return;
       }
     }
     if (!mounted) return;
-    if (value > _maxDpi + 1e-6) return;
+    if (!_pixelBased && value > _maxDpi + 1e-6) return;
     _setDpi(value);
   }
 
@@ -358,9 +374,14 @@ class _ExportDialogState extends State<_ExportDialog> {
 
   bool get _canSubmit {
     if (_format == ExportFormat.json) return true;
-    if (_parsedDpi == null) return false;
-    if (_dpiOverLimit) return false;
-    if (_parsedOutputSize == null) return false;
+    if (_pixelBased) {
+      if (_parsedOutputSize == null) return false;
+      if (_pixelOverLimit) return false;
+    } else {
+      if (_parsedDpi == null) return false;
+      if (_dpiOverLimit) return false;
+      if (_parsedOutputSize == null) return false;
+    }
     if (_format == ExportFormat.pdf && _printReadyPdf) {
       if (!_usesTrimGuides && _parsedBleedMm == null) return false;
     }
@@ -396,7 +417,10 @@ class _ExportDialogState extends State<_ExportDialog> {
     if (!await _ensurePro('Save export presets and unlock Pro production tools.')) return;
     if (!mounted) return;
     final currentDpi = _parsedDpi ?? sanitizeDpi(widget.doc.artboard.dpi);
-    final initialName = '${_formatLabel(_format)} ${currentDpi.round()} DPI';
+    final currentSize = _parsedOutputSize;
+    final initialName = _pixelBased && currentSize != null
+        ? '${_formatLabel(_format)} ${currentSize.width}x${currentSize.height}'
+        : '${_formatLabel(_format)} ${currentDpi.round()} DPI';
     final name = await showRenameDialog(
       context,
       title: 'Save Export Preset',
@@ -465,10 +489,13 @@ class _ExportDialogState extends State<_ExportDialog> {
 
   void _submit(ExportAction action) {
     final dpi = _parsedDpi ?? _effectiveProjectDpi;
+    final resolvedDpi = _pixelBased
+        ? (dpi > kMaxExportDpi ? kMaxExportDpi : dpi)
+        : (dpi > _maxDpi ? _maxDpi : dpi);
     Navigator.of(context).pop(
       ExportRequest(
         format: _format,
-        dpi: dpi > _maxDpi ? _maxDpi : dpi,
+        dpi: resolvedDpi,
         action: action,
         options: action == ExportAction.print
             ? _effectiveOptions(ExportFormat.pdf)
@@ -485,6 +512,16 @@ class _ExportDialogState extends State<_ExportDialog> {
     final dims = parsedOutput == null
         ? exportPixelDimensions(artboard, dpi)
         : (width: parsedOutput.width, height: parsedOutput.height);
+    final resolutionLabel =
+        resolutionLabelForPixels(dims.width, dims.height);
+    final resolutionSuffix =
+        resolutionLabel == null ? '' : ' ($resolutionLabel)';
+    final artboardResolutionLabel = _pixelBased
+        ? resolutionLabelForPixels(
+            artboard.width.round(),
+            artboard.height.round(),
+          )
+        : null;
     final physical = formatPhysicalDimensions(artboard);
     final canSubmit = _canSubmit;
     final locked = !_proUnlocked;
@@ -493,26 +530,32 @@ class _ExportDialogState extends State<_ExportDialog> {
     if (_format == ExportFormat.json) {
       summary = 'Arsiran Draw project data · layers, objects, styles, and templates';
     } else if (_format == ExportFormat.pdf) {
-      summary =
-          'Page $physical · embedded raster ${dims.width} × ${dims.height} px';
+      summary = _pixelBased
+          ? 'Embedded raster ${dims.width} × ${dims.height} px$resolutionSuffix'
+          : 'Page $physical · embedded raster ${dims.width} × ${dims.height} px$resolutionSuffix';
     } else if (_format == ExportFormat.svg) {
-      summary = '${dims.width} × ${dims.height} px viewport · vector output';
+      summary =
+          '${dims.width} × ${dims.height} px$resolutionSuffix viewport · vector output';
     } else if (_format == ExportFormat.html) {
       summary =
-          '${dims.width} × ${dims.height} px viewport · HTML + CSS styled vector output';
+          '${dims.width} × ${dims.height} px$resolutionSuffix viewport · HTML + CSS styled vector output';
     } else {
-      summary = '${dims.width} × ${dims.height} px · $physical · ${dpi.round()} DPI';
+      summary = _pixelBased
+          ? '${dims.width} × ${dims.height} px$resolutionSuffix'
+          : '${dims.width} × ${dims.height} px$resolutionSuffix · $physical · ${dpi.round()} DPI';
     }
     if (_format != ExportFormat.json && _batchAllPages) {
       summary = _format == ExportFormat.pdf
-          ? 'All pages · one multi-page PDF · ${dims.width} × ${dims.height} px per page'
-          : 'All pages · one ZIP archive · ${_formatLabel(_format)} files · ${dims.width} × ${dims.height} px';
+          ? 'All pages · one multi-page PDF · ${dims.width} × ${dims.height} px$resolutionSuffix per page'
+          : 'All pages · one ZIP archive · ${_formatLabel(_format)} files · ${dims.width} × ${dims.height} px$resolutionSuffix';
     }
     if (_action == ExportAction.print) {
       final pages = widget.doc.pages.length;
       summary = _batchAllPages
-          ? 'All $pages ${pages == 1 ? 'page' : 'pages'} · one multi-page PDF · ${dims.width} × ${dims.height} px per page'
-          : 'Current page · PDF · ${dims.width} × ${dims.height} px · ${dpi.round()} DPI';
+          ? 'All $pages ${pages == 1 ? 'page' : 'pages'} · one multi-page PDF · ${dims.width} × ${dims.height} px$resolutionSuffix per page'
+          : _pixelBased
+          ? 'Current page · PDF · ${dims.width} × ${dims.height} px$resolutionSuffix'
+          : 'Current page · PDF · ${dims.width} × ${dims.height} px$resolutionSuffix · ${dpi.round()} DPI';
     }
 
     final contentColumn = Column(
@@ -545,7 +588,10 @@ class _ExportDialogState extends State<_ExportDialog> {
                     ),
                     SizedBox(height: 2),
                     Text(
-                      '$physical · project ${sanitizeDpi(artboard.dpi).round()} DPI',
+                      _pixelBased
+                          ? '${artboard.width.round()} × ${artboard.height.round()} px${artboardResolutionLabel == null ? '' : ' · $artboardResolutionLabel'}'
+                          : '$physical · project ${sanitizeDpi(artboard.dpi).round()} DPI',
+                      key: const ValueKey('export-document-info'),
                       style: TextStyle(
                         fontSize: 11.5,
                         color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
@@ -617,9 +663,10 @@ class _ExportDialogState extends State<_ExportDialog> {
               ),
               SizedBox(height: 16),
               if (_format != ExportFormat.json) ...[
-                Row(
-                  children: [
-                    Expanded(child: _sectionLabel('Export DPI')),
+                if (!_pixelBased) ...[
+                  Row(
+                    children: [
+                      Expanded(child: _sectionLabel('Export DPI')),
                     SizedBox(
                       width: 108,
                       height: 38,
@@ -739,10 +786,78 @@ class _ExportDialogState extends State<_ExportDialog> {
                       ),
                     ),
                   ),
-                if (arsiranProPackage) ...[
+                ],
+                if (_pixelBased || arsiranProPackage) ...[
                   SizedBox(height: 10),
                   _outputSizeSection(),
-                  if (_format == ExportFormat.pdf ||
+                  if (_pixelBased) ...[
+                    if (!_unlimited) ...[
+                      if (_pixelOverLimit)
+                        Padding(
+                          padding: EdgeInsets.only(top: 6),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Free px/dp exports are limited to '
+                                '$kFreeMaxPixelOutputSide px on the longest '
+                                'side. Upgrade to Arsiran Draw Pro for 4K/8K.',
+                                key: ValueKey('export-pixel-limit-message'),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: ArsiranPalette.adapt(
+                                    Color(0xFFFDA4AF),
+                                  ),
+                                  fontFamily: 'Plus Jakarta Sans',
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              TextButton.icon(
+                                key: const ValueKey('export-pixel-unlock'),
+                                onPressed: () => _ensurePro(
+                                  'Unlock 4K/8K px/dp exports and higher '
+                                  'output sizes with Arsiran Draw Pro.',
+                                ),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: ArsiranPalette.accentSoft,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                    vertical: 2,
+                                  ),
+                                  minimumSize: const Size(0, 28),
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                icon: const Icon(LucideIcons.crown, size: 12),
+                                label: const Text(
+                                  'Unlock 4K/8K with Pro',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w600,
+                                    fontFamily: 'Plus Jakarta Sans',
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else
+                        Padding(
+                          padding: EdgeInsets.only(top: 6),
+                          child: Text(
+                            'Free: up to $kFreeMaxPixelOutputSide px '
+                            'longest side · Pro: up to 8K (8192 px)',
+                            key: ValueKey('export-pixel-limit-hint'),
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
+                              fontFamily: 'Plus Jakarta Sans',
+                            ),
+                          ),
+                        ),
+                    ],
+                  ] else if (_format == ExportFormat.pdf ||
                       _format == ExportFormat.png ||
                       _format == ExportFormat.jpg)
                     Padding(
@@ -1414,7 +1529,7 @@ class _ExportDialogState extends State<_ExportDialog> {
               ),
               SizedBox(width: 8),
               Opacity(
-                opacity: controller != null && locked ? 0.65 : 1,
+                opacity: controller != null && locked ? 0.55 : 1,
                 child: TextButton.icon(
                   key: ValueKey('export-preset-save'),
                   onPressed: controller != null && dpiValid
@@ -1456,7 +1571,14 @@ class _ExportDialogState extends State<_ExportDialog> {
               spacing: 8,
               runSpacing: 8,
               children: [
-                for (final preset in presets) _presetChip(preset),
+                for (final preset in presets)
+                  Opacity(
+                    opacity: locked &&
+                            preset.options.usesProFeatures
+                        ? 0.55
+                        : 1,
+                    child: _presetChip(preset),
+                  ),
               ],
             ),
           ],
@@ -1825,6 +1947,9 @@ class _ExportDialogState extends State<_ExportDialog> {
   Widget _outputSizeSection() {
     final parsed = _parsedOutputSize;
     final invalid = parsed == null;
+    final resolutionLabel = parsed == null
+        ? null
+        : resolutionLabelForPixels(parsed.width, parsed.height);
     final labelStyle = TextStyle(
       fontSize: 10.5,
       fontWeight: FontWeight.w600,
@@ -1845,7 +1970,34 @@ class _ExportDialogState extends State<_ExportDialog> {
           Row(
             children: [
               Expanded(child: _sectionLabel('Output Size')),
-              if (_customOutputSize)
+              if (resolutionLabel != null) ...[
+                Container(
+                  key: const ValueKey('export-resolution-label'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: ArsiranPalette.adapt(Color(0x264F7DF3)),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(
+                      color: ArsiranPalette.adapt(Color(0x664F7DF3)),
+                    ),
+                  ),
+                  child: Text(
+                    resolutionLabel,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: ArsiranPalette.accentSoft,
+                      fontFamily: 'Plus Jakarta Sans',
+                      letterSpacing: 0.3,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
+              if (_customOutputSize && !_pixelBased)
                 TextButton(
                   key: const ValueKey('export-size-follow-dpi'),
                   onPressed: () => _chooseDpi(_effectiveProjectDpi),
@@ -1955,7 +2107,9 @@ class _ExportDialogState extends State<_ExportDialog> {
             Padding(
               padding: EdgeInsets.only(top: 6),
               child: Text(
-                '${parsed.width} × ${parsed.height} px output · editing size updates DPI; selecting a DPI resets size.',
+                _pixelBased
+                    ? '${parsed.width} × ${parsed.height} px${resolutionLabel == null ? '' : ' · $resolutionLabel'} output · enter width and height in pixels.'
+                    : '${parsed.width} × ${parsed.height} px${resolutionLabel == null ? '' : ' · $resolutionLabel'} output · editing size updates DPI; selecting a DPI resets size.',
                 style: TextStyle(
                   fontSize: 10,
                   height: 1.35,

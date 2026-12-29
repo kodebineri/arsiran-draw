@@ -569,9 +569,10 @@ class StudioController extends ChangeNotifier {
   /// Whether the active store entitlement removes all free-tier caps.
   bool get isProUnlocked => brushBundleUnlocked;
 
-  /// Maximum canvas side in pixels for the active tier.
+  /// Maximum canvas side in pixels for the active tier (Pro ceiling;
+  /// Free limits are unit-aware via [fitsFreeCanvasLimits]).
   double get maxCanvasPixels =>
-      brushBundleUnlocked ? maxArtboardPixels : kFreeMaxCanvasPixels;
+      brushBundleUnlocked ? maxArtboardPixels : kFreeMaxPixelSize.toDouble();
 
   /// Maximum export DPI for the active tier.
   double get maxExportDpi =>
@@ -1571,22 +1572,32 @@ class StudioController extends ChangeNotifier {
     }
     final tierDefaultDpi = brushBundleUnlocked
         ? defaultDpi
-        : kFreeMaxExportDpi;
+        : kFreeDefaultDpi;
     final requestedDpi =
         dpi != null && dpi.isFinite && dpi > 0 ? sanitizeDpi(dpi) : sanitizeDpi(tierDefaultDpi);
+    final pixelBased = isPixelBasedUnit(unit);
     final needsCanvasPro =
-        width > kFreeMaxCanvasPixels || height > kFreeMaxCanvasPixels;
-    final needsDpiPro = requestedDpi > kFreeMaxExportDpi;
+        !fitsFreeCanvasLimits(
+          widthPx: width,
+          heightPx: height,
+          unit: unit,
+          dpi: requestedDpi,
+        );
+    final needsDpiPro = !pixelBased && requestedDpi > kFreeMaxExportDpi;
     if ((needsCanvasPro || needsDpiPro) && !brushBundleUnlocked) {
-      final reason = needsCanvasPro && needsDpiPro
-          ? 'Free canvases are limited to ${kFreeMaxCanvasPixels.round()} px '
-                'per side and ${kFreeMaxExportDpi.round()} DPI. Unlock larger '
-                'canvases and higher resolution with Arsiran Draw Pro.'
-          : needsCanvasPro
-          ? 'Free canvases are limited to ${kFreeMaxCanvasPixels.round()} px per '
-                'side. Unlock larger canvas sizes with Arsiran Draw Pro.'
-          : 'Free resolution is limited to ${kFreeMaxExportDpi.round()} DPI. '
-                'Unlock higher resolution with Arsiran Draw Pro.';
+      final String reason;
+      if (needsCanvasPro && needsDpiPro) {
+        reason = 'Free canvases are limited to '
+            '${freeCanvasSizeLimitSummary(unit)} at up to '
+            '${kFreeMaxExportDpi.round()} DPI. Unlock larger canvases and '
+            'higher resolution with Arsiran Draw Pro.';
+      } else if (needsCanvasPro) {
+        reason = freeCanvasLimitReason(unit);
+      } else {
+        reason =
+            'Free resolution is limited to ${kFreeMaxExportDpi.round()} DPI. '
+            'Unlock higher resolution with Arsiran Draw Pro.';
+      }
       if (!await ensureProFeatureUnlocked(reason)) return;
     }
     final base = createBlankDocument(width, height);
@@ -1628,14 +1639,24 @@ class StudioController extends ChangeNotifier {
         )) {
       return false;
     }
-    if ((width > kFreeMaxCanvasPixels || height > kFreeMaxCanvasPixels) &&
+    final pixelBased = isPixelBasedUnit(synced.artboard.unit);
+    final needsDpiPro =
+        !pixelBased && synced.artboard.dpi > kFreeMaxExportDpi;
+    final needsCanvasPro = !fitsFreeCanvasLimits(
+      widthPx: width,
+      heightPx: height,
+      unit: synced.artboard.unit,
+      dpi: synced.artboard.dpi,
+    );
+    if ((needsCanvasPro || needsDpiPro) &&
         !await ensureProFeatureUnlocked(
-          'Free canvases are limited to ${kFreeMaxCanvasPixels.round()} px per '
-          'side. Unlock larger canvas sizes with Arsiran Draw Pro.',
+          needsDpiPro
+              ? 'Free resolution is limited to ${kFreeMaxExportDpi.round()} DPI. Unlock higher resolution with Arsiran Draw Pro.'
+              : freeCanvasLimitReason(synced.artboard.unit),
         )) {
       return false;
     }
-    final maxSide = maxCanvasPixels;
+    final maxSide = maxArtboardPixels;
     final safeWidth = width.clamp(minArtboardPixels, maxSide).toDouble();
     final safeHeight = height.clamp(minArtboardPixels, maxSide).toDouble();
     final layerId = uid('layer');
@@ -1659,6 +1680,87 @@ class StudioController extends ChangeNotifier {
       synced.copyWith(
         pages: pages,
         activePageIndex: pages.length - 1,
+        artboard: page.artboard,
+        layers: page.layers,
+        objects: page.objects,
+        guides: page.guides,
+      ),
+      recordHistory: false,
+    );
+    fitToScreen(doc);
+    showToast('${page.name} created');
+    return true;
+  }
+
+  /// Inserts a copy of [pageId] immediately after the source page and selects
+  /// it. Copies the page artboard, layers, objects, and guides with fresh IDs
+  /// and respects the Free page limit.
+  Future<bool> duplicatePage(String pageId) async {
+    final synced = doc.syncActivePage();
+    final sourceIndex = synced.pages.indexWhere((p) => p.id == pageId);
+    if (sourceIndex < 0) return false;
+    if (synced.pages.length >= kFreeMaxPages &&
+        !await ensureProFeatureUnlocked(
+          'Free projects support up to $kFreeMaxPages pages. Unlock unlimited '
+          'pages with Arsiran Draw Pro.',
+        )) {
+      return false;
+    }
+    final source = synced.pages[sourceIndex];
+    final layerIdMap = {
+      for (final layer in source.layers) layer.id: uid('layer'),
+    };
+    final newLayers = source.layers
+        .map((layer) => layer.copyWith(id: layerIdMap[layer.id]))
+        .toList();
+    if (newLayers.isEmpty) {
+      newLayers.add(Layer(id: uid('layer'), name: 'Layer 1'));
+    }
+    final objectIdMap = {
+      for (final object in source.objects)
+        object.id: uid(object is GroupObject ? 'grp' : 'obj'),
+    };
+    final newObjects = source.objects.map((object) {
+      final clone = VectorObject.fromJson(
+        Map<String, dynamic>.from(object.toJson()),
+      );
+      final mappedClip = object.clipParentId == null
+          ? null
+          : objectIdMap[object.clipParentId];
+      final mappedGroup = object.groupParentId == null
+          ? null
+          : objectIdMap[object.groupParentId];
+      return clone.copyBase(
+        id: objectIdMap[object.id],
+        layerId: layerIdMap[object.layerId] ?? newLayers.first.id,
+        clipParentId: mappedClip,
+        groupParentId: mappedGroup,
+        clearClipParent:
+            object.clipParentId == null || mappedClip == null,
+        clearGroupParent:
+            object.groupParentId == null || mappedGroup == null,
+      );
+    }).toList();
+    final newGuides = source.guides
+        .map((guide) => guide.copyWith(id: uid('guide')))
+        .toList();
+    final page = DocumentPage(
+      id: uid('page'),
+      name: '${source.name} Copy',
+      artboard: source.artboard,
+      layers: newLayers,
+      objects: newObjects,
+      guides: newGuides,
+    );
+    final insertIndex = sourceIndex + 1;
+    final pages = [...synced.pages]..insert(insertIndex, page);
+    _resetPageInteractionState();
+    activeTool = ToolId.select;
+    activeLayerId = newLayers.last.id;
+    _setDoc(
+      synced.copyWith(
+        pages: pages,
+        activePageIndex: insertIndex,
         artboard: page.artboard,
         layers: page.layers,
         objects: page.objects,
@@ -2506,9 +2608,11 @@ class StudioController extends ChangeNotifier {
       );
       if (!unlocked) return false;
     }
-    final exportDpi = _effectiveExportDpi(dpi);
+    final effective = _effectiveExportParams(dpi, options);
+    final exportDpi = effective.dpi;
+    final effectiveOptions = effective.options;
     final label = _effectiveExportLabel(format, options);
-    final batch = options.batchAllPages && format != ExportFormat.json;
+    final batch = effectiveOptions.batchAllPages && format != ExportFormat.json;
     final pageCount = _exportPageCountLabel();
     final bool saved;
     try {
@@ -2516,7 +2620,7 @@ class StudioController extends ChangeNotifier {
         doc,
         format,
         exportDpi: exportDpi,
-        options: options,
+        options: effectiveOptions,
       );
     } catch (_) {
       showToast('Could not export $label');
@@ -2535,8 +2639,10 @@ class StudioController extends ChangeNotifier {
     return true;
   }
 
-  /// Free: print the current page via the system print dialog (PDF capped at
-  /// the free 150 DPI limit). Pro: print-ready options / all pages as one PDF.
+  /// Free: print the current page via the system print dialog (physical-unit
+  /// PDFs capped at [kFreeMaxExportDpi]; px/dp PDFs capped at
+  /// [kFreeMaxPixelOutputSide] longest side). Pro: print-ready options / all
+  /// pages as one PDF.
   Future<bool> printArtwork({
     double? dpi,
     ExportOptions options = const ExportOptions(),
@@ -2552,15 +2658,16 @@ class StudioController extends ChangeNotifier {
       showToast('Printing is available in the Android and iOS apps');
       return false;
     }
-    final exportDpi = _effectiveExportDpi(dpi);
-    final batch = options.batchAllPages;
+    final effective = _effectiveExportParams(dpi, options);
+    final exportDpi = effective.dpi;
+    final batch = effective.options.batchAllPages;
     final ExportPayload payload;
     try {
       payload = await _files.buildExportPayload(
         doc,
         ExportFormat.pdf,
         exportDpi: exportDpi,
-        options: options,
+        options: effective.options,
       );
     } catch (_) {
       showToast('Could not prepare PDF for printing');
@@ -2618,9 +2725,10 @@ class StudioController extends ChangeNotifier {
       showToast('Google Drive is available in the Android and iOS apps');
       return false;
     }
-    final exportDpi = _effectiveExportDpi(dpi);
+    final effective = _effectiveExportParams(dpi, options);
+    final exportDpi = effective.dpi;
     final label = _effectiveExportLabel(format, options);
-    final batch = options.batchAllPages && format != ExportFormat.json;
+    final batch = effective.options.batchAllPages && format != ExportFormat.json;
     final pageCount = _exportPageCountLabel();
     final ExportPayload payload;
     try {
@@ -2628,7 +2736,7 @@ class StudioController extends ChangeNotifier {
         doc,
         format,
         exportDpi: exportDpi,
-        options: options,
+        options: effective.options,
       );
     } catch (_) {
       showToast('Could not export $label');
@@ -2664,13 +2772,46 @@ class StudioController extends ChangeNotifier {
     return true;
   }
 
-  /// Caps free exports at [kFreeMaxExportDpi]; Pro keeps the requested DPI.
-  double? _effectiveExportDpi(double? dpi) {
-    if (brushBundleUnlocked) return dpi;
-    final requested = dpi ?? doc.artboard.dpi;
-    final safe = sanitizeDpi(requested);
-    if (safe <= kFreeMaxExportDpi) return safe;
-    return kFreeMaxExportDpi;
+  /// Applies the Free-tier export limits:
+  /// - Physical units (cm/mm/in): export/print DPI is capped at
+  ///   [kFreeMaxExportDpi].
+  /// - Pixel units (px/dp): DPI is ignored; the output pixel dimensions are
+  ///   capped so the longest side is at most [kFreeMaxPixelOutputSide]
+  ///   (3200 px).
+  /// Pro keeps the requested DPI and output dimensions (within app caps).
+  ({double? dpi, ExportOptions options}) _effectiveExportParams(
+    double? dpi,
+    ExportOptions options,
+  ) {
+    if (brushBundleUnlocked) return (dpi: dpi, options: options);
+    final artboard = doc.artboard;
+    final requested = sanitizeDpi(dpi ?? artboard.dpi);
+    if (!isPixelBasedUnit(artboard.unit)) {
+      final capped = requested <= kFreeMaxExportDpi
+          ? requested
+          : kFreeMaxExportDpi;
+      return (dpi: capped, options: options);
+    }
+    final dims = resolveExportPixelDimensions(
+      artboard,
+      requested,
+      outputWidth: options.outputWidth,
+      outputHeight: options.outputHeight,
+    );
+    final longest = math.max(dims.width, dims.height);
+    if (longest <= kFreeMaxPixelOutputSide) {
+      return (dpi: requested, options: options);
+    }
+    final scale = kFreeMaxPixelOutputSide / longest;
+    final cappedWidth = math.max(1, (dims.width * scale).round());
+    final cappedHeight = math.max(1, (dims.height * scale).round());
+    return (
+      dpi: sanitizeDpi(requested * scale),
+      options: options.copyWith(
+        outputWidth: cappedWidth,
+        outputHeight: cappedHeight,
+      ),
+    );
   }
 
   Future<bool> shareArtwork(
@@ -2684,16 +2825,17 @@ class StudioController extends ChangeNotifier {
       );
       if (!unlocked) return false;
     }
-    final exportDpi = _effectiveExportDpi(dpi);
+    final effective = _effectiveExportParams(dpi, options);
+    final exportDpi = effective.dpi;
     final label = _effectiveExportLabel(format, options);
-    final batch = options.batchAllPages && format != ExportFormat.json;
+    final batch = effective.options.batchAllPages && format != ExportFormat.json;
     final pageCount = _exportPageCountLabel();
     try {
       await _files.shareDocument(
         doc,
         format,
         exportDpi: exportDpi,
-        options: options,
+        options: effective.options,
       );
     } catch (_) {
       showToast('Could not share $label');

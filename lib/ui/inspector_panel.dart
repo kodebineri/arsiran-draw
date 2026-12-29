@@ -1072,6 +1072,8 @@ class _InspectorPanelState extends State<InspectorPanel> {
                     trailingIconFor: (label) => label == 'Pattern'
                         ? LucideIcons.crown
                         : null,
+                    lockedFor: (label) =>
+                        label == 'Pattern' && !c.brushBundleUnlocked,
                   ),
                   SizedBox(height: 12),
                   if (fillType == FillType.solid)
@@ -4939,6 +4941,7 @@ class _SegmentedGrid extends StatelessWidget {
     this.outerRadius = 8,
     this.iconFor,
     this.trailingIconFor,
+    this.lockedFor,
   });
 
   final int columns;
@@ -4948,6 +4951,7 @@ class _SegmentedGrid extends StatelessWidget {
   final double outerRadius;
   final IconData? Function(String)? iconFor;
   final IconData? Function(String)? trailingIconFor;
+  final bool Function(String)? lockedFor;
 
   @override
   Widget build(BuildContext context) {
@@ -4962,65 +4966,73 @@ class _SegmentedGrid extends StatelessWidget {
         final (label, selected, onTap) = items[i + col];
         final icon = iconFor?.call(label);
         final trailingIcon = trailingIconFor?.call(label);
+        final locked = lockedFor?.call(label) ?? false;
         final activeBg = neutralSelected && selected
             ? ArsiranPalette.adapt(Color(0x26FFFFFF))
             : _accent;
         final activeFg = neutralSelected && selected ? ArsiranPalette.adapt(Color(0xFFE2E8F0)) : ArsiranPalette.onAccent;
         cells.add(
           Expanded(
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: BorderRadius.circular(6),
-              child: Container(
-                constraints: BoxConstraints(minHeight: 34),
-                padding: EdgeInsets.symmetric(horizontal: 4),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: selected ? activeBg : Colors.transparent,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: icon != null
-                    ? Icon(icon, size: 16, color: selected ? activeFg : _slate400)
-                    : trailingIcon != null
-                    ? Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: selectedLabelStyle ? 12 : 12,
-                                fontWeight: selectedLabelStyle
-                                    ? FontWeight.w600
-                                    : FontWeight.w500,
-                                color: selected ? activeFg : _slate400,
-                                fontFamily: 'Plus Jakarta Sans',
+            child: Opacity(
+              opacity: locked ? 0.55 : 1,
+              child: InkWell(
+                onTap: onTap,
+                borderRadius: BorderRadius.circular(6),
+                child: Container(
+                  constraints: BoxConstraints(minHeight: 34),
+                  padding: EdgeInsets.symmetric(horizontal: 4),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: selected ? activeBg : Colors.transparent,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: icon != null
+                      ? Icon(icon, size: 16, color: selected ? activeFg : _slate400)
+                      : trailingIcon != null
+                      ? Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: selectedLabelStyle ? 12 : 12,
+                                  fontWeight: selectedLabelStyle
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                                  color: selected ? activeFg : _slate400,
+                                  fontFamily: 'Plus Jakarta Sans',
+                                ),
                               ),
                             ),
+                            SizedBox(width: 3),
+                            Icon(
+                              trailingIcon,
+                              size: 11,
+                              color: locked
+                                  ? _slate400
+                                  : (selected
+                                        ? activeFg
+                                        : ArsiranPalette.pro),
+                            ),
+                          ],
+                        )
+                      : Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: selectedLabelStyle ? 12 : 12,
+                            fontWeight: selectedLabelStyle
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            color: selected ? activeFg : _slate400,
+                            fontFamily: 'Plus Jakarta Sans',
                           ),
-                          SizedBox(width: 3),
-                          Icon(
-                            trailingIcon,
-                            size: 11,
-                            color: selected ? activeFg : ArsiranPalette.pro,
-                          ),
-                        ],
-                      )
-                    : Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: selectedLabelStyle ? 12 : 12,
-                          fontWeight: selectedLabelStyle
-                              ? FontWeight.w600
-                              : FontWeight.w500,
-                          color: selected ? activeFg : _slate400,
-                          fontFamily: 'Plus Jakarta Sans',
                         ),
-                      ),
+                ),
               ),
             ),
           ),

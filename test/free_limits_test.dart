@@ -4,6 +4,7 @@ import 'package:arsiran_draw/core/file_service.dart';
 import 'package:arsiran_draw/core/font_manager.dart';
 import 'package:arsiran_draw/core/free_limits.dart';
 import 'package:arsiran_draw/core/project_store.dart';
+import 'package:arsiran_draw/core/units.dart';
 import 'package:arsiran_draw/core/sample_document.dart';
 import 'package:arsiran_draw/models/vector.dart';
 import 'package:arsiran_draw/pro_bridge/pro_api.dart';
@@ -91,6 +92,7 @@ class _FakeBillingService extends BillingService {
 
 class _FakeExportFileService extends ProjectFileService {
   final List<(ExportFormat, double?)> saved = [];
+  final List<ExportOptions> savedOptions = [];
   final List<(ExportFormat, double?)> shared = [];
 
   @override
@@ -101,6 +103,7 @@ class _FakeExportFileService extends ProjectFileService {
     ExportOptions options = const ExportOptions(),
   }) async {
     saved.add((format, exportDpi));
+    savedOptions.add(options);
     return true;
   }
 
@@ -162,8 +165,10 @@ void main() {
       await free.createPage(name: 'Over Limit', width: 800, height: 600),
       isFalse,
     );
+    final duplicatePaywallStart = freeBilling.paywallCalls;
+    expect(await free.duplicatePage(free.doc.pages.first.id), isFalse);
     expect(free.doc.pages.length, kFreeMaxPages);
-    expect(freeBilling.paywallCalls, greaterThan(0));
+    expect(freeBilling.paywallCalls, greaterThan(duplicatePaywallStart));
 
     final proBilling = _FakeBillingService(brushBundleUnlocked: true);
     final pro = await _controller(proBilling);
@@ -183,6 +188,9 @@ void main() {
     }
     expect(pro.doc.pages.length, 6);
     expect(pro.canAddPage, isTrue);
+    expect(await pro.duplicatePage(pro.doc.pages.first.id), isTrue);
+    expect(pro.doc.pages.length, 7);
+    expect(pro.doc.pages[1].name, 'Page 1 Copy');
   });
 
   test('free tier caps custom palettes at 3 while Pro is unlimited', () async {
@@ -222,39 +230,123 @@ void main() {
     expect(pro.canAddPalette, isTrue);
   });
 
-  test('free tier caps canvas at 4096 px while Pro offers larger sizes',
+  test('free tier caps px/dp canvas at 3200 px and physical canvas at A4/Letter 300 DPI',
       () async {
     final freeBilling = _FakeBillingService();
     final free = await _controller(freeBilling);
     addTearDown(free.dispose);
     await free.createCustomProject(
-      name: 'At Limit',
-      width: kFreeMaxCanvasPixels,
-      height: kFreeMaxCanvasPixels,
+      name: 'Pixel 2K',
+      width: 2560,
+      height: 1440,
       backgroundColor: '#FFFFFF',
       transparentBackground: false,
     );
-    expect(free.doc.artboard.width, kFreeMaxCanvasPixels);
-    expect(free.doc.artboard.height, kFreeMaxCanvasPixels);
+    expect(free.doc.artboard.width, 2560);
+    expect(free.doc.artboard.height, 1440);
 
-    final beforeId = free.doc.id;
+    // QHD+ phone wallpaper 1440x3200 fits within the 3200 px longest-side cap.
+    await free.returnToWelcome();
     await free.createCustomProject(
-      name: 'Too Large',
-      width: kFreeMaxCanvasPixels + 1,
-      height: 1000,
+      name: 'Phone Wallpaper',
+      width: 1440,
+      height: 3200,
       backgroundColor: '#FFFFFF',
       transparentBackground: false,
     );
-    expect(free.doc.id, beforeId);
-    expect(freeBilling.paywallCalls, greaterThan(0));
-    expect(
-      await free.createPage(
-        name: 'Large Page',
-        width: kFreeMaxCanvasPixels + 1,
-        height: 1000,
-      ),
-      isFalse,
+    expect(free.doc.name, 'Phone Wallpaper');
+
+    // 4K canvas exceeds the free px/dp 3200 px limit.
+    final before4k = free.doc.id;
+    await free.returnToWelcome();
+    await free.createCustomProject(
+      name: 'Pixel 4K',
+      width: 3840,
+      height: 2160,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
     );
+    expect(free.doc.id, before4k);
+    expect(free.showWelcome, isTrue);
+    expect(freeBilling.paywallCalls, greaterThan(0));
+    expect(await free.createPage(name: '4K Page', width: 3840, height: 2160),
+        isFalse);
+
+    // A4 (210 x 297 mm) at 300 DPI fits Free.
+    final a4W = pxFromUnit(210, LengthUnit.mm, dpi: 300);
+    final a4H = pxFromUnit(297, LengthUnit.mm, dpi: 300);
+    await free.returnToWelcome();
+    await free.createCustomProject(
+      name: 'A4 300',
+      width: a4W,
+      height: a4H,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+      unit: LengthUnit.mm,
+      dpi: 300,
+    );
+    expect(free.doc.name, 'A4 300');
+    expect(free.doc.artboard.width, closeTo(a4W, 1));
+    expect(free.doc.artboard.height, closeTo(a4H, 1));
+
+    // US Letter at 300 DPI also fits Free.
+    await free.returnToWelcome();
+    await free.createCustomProject(
+      name: 'Letter 300',
+      width: pxFromUnit(215.9, LengthUnit.mm, dpi: 300),
+      height: pxFromUnit(279.4, LengthUnit.mm, dpi: 300),
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+      unit: LengthUnit.mm,
+      dpi: 300,
+    );
+    expect(free.doc.name, 'Letter 300');
+
+    // A3 at 150 DPI exceeds the A4/Letter physical limit.
+    final beforeA3 = free.doc.id;
+    final paywallBeforeA3 = freeBilling.paywallCalls;
+    await free.returnToWelcome();
+    await free.createCustomProject(
+      name: 'A3 150',
+      width: pxFromUnit(297, LengthUnit.mm, dpi: 150),
+      height: pxFromUnit(420, LengthUnit.mm, dpi: 150),
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+      unit: LengthUnit.mm,
+      dpi: 150,
+    );
+    expect(free.doc.id, beforeA3);
+    expect(freeBilling.paywallCalls, greaterThan(paywallBeforeA3));
+
+    // A4 above 300 DPI (e.g. 600 DPI) requires Pro.
+    final paywallBeforeDpi = freeBilling.paywallCalls;
+    await free.returnToWelcome();
+    await free.createCustomProject(
+      name: 'A4 600',
+      width: pxFromUnit(210, LengthUnit.mm, dpi: 600),
+      height: pxFromUnit(297, LengthUnit.mm, dpi: 600),
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+      unit: LengthUnit.mm,
+      dpi: 600,
+    );
+    expect(free.doc.id, beforeA3);
+    expect(freeBilling.paywallCalls, greaterThan(paywallBeforeDpi));
+
+    // A2 at 300 DPI is larger than A4/Letter and requires Pro.
+    final paywallBeforeA2 = freeBilling.paywallCalls;
+    await free.returnToWelcome();
+    await free.createCustomProject(
+      name: 'A2 300',
+      width: pxFromUnit(420, LengthUnit.mm, dpi: 300),
+      height: pxFromUnit(594, LengthUnit.mm, dpi: 300),
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+      unit: LengthUnit.mm,
+      dpi: 300,
+    );
+    expect(free.doc.id, beforeA3);
+    expect(freeBilling.paywallCalls, greaterThan(paywallBeforeA2));
 
     final proBilling = _FakeBillingService(brushBundleUnlocked: true);
     final pro = await _controller(proBilling);
@@ -268,6 +360,16 @@ void main() {
     );
     expect(pro.doc.artboard.width, 6000);
     expect(pro.doc.artboard.height, 5000);
+    await pro.createCustomProject(
+      name: 'Pro A2 300',
+      width: pxFromUnit(420, LengthUnit.mm, dpi: 300),
+      height: pxFromUnit(594, LengthUnit.mm, dpi: 300),
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+      unit: LengthUnit.mm,
+      dpi: 300,
+    );
+    expect(pro.doc.name, 'Pro A2 300');
   });
 
   test('existing large documents stay openable and editable in free tier',
@@ -280,7 +382,7 @@ void main() {
     expect(free.doc.artboard.height, 5000);
   });
 
-  test('free tier custom projects default to 150 DPI and gate 300 DPI',
+  test('free physical projects default to 150 DPI and allow up to 300 DPI',
       () async {
     final freeBilling = _FakeBillingService();
     final free = await _controller(freeBilling);
@@ -291,44 +393,82 @@ void main() {
       height: 600,
       backgroundColor: '#FFFFFF',
       transparentBackground: false,
+      unit: LengthUnit.cm,
     );
-    expect(free.doc.artboard.dpi, kFreeMaxExportDpi);
+    expect(free.doc.artboard.dpi, kFreeDefaultDpi);
 
     await free.returnToWelcome();
     await free.createCustomProject(
       name: 'Free 300 DPI',
-      width: 800,
-      height: 600,
+      width: pxFromUnit(210, LengthUnit.mm, dpi: 300),
+      height: pxFromUnit(297, LengthUnit.mm, dpi: 300),
       backgroundColor: '#FFFFFF',
       transparentBackground: false,
+      unit: LengthUnit.mm,
       dpi: 300,
     );
+    expect(free.doc.name, 'Free 300 DPI');
+    expect(free.doc.artboard.dpi, 300);
+
+    await free.returnToWelcome();
+    await free.createCustomProject(
+      name: 'Free 600 DPI',
+      width: pxFromUnit(210, LengthUnit.mm, dpi: 600),
+      height: pxFromUnit(297, LengthUnit.mm, dpi: 600),
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+      unit: LengthUnit.mm,
+      dpi: 600,
+    );
     expect(freeBilling.paywallCalls, greaterThan(0));
-    expect(free.doc.name, 'Free Default');
+    expect(free.doc.name, 'Free 300 DPI');
     expect(free.showWelcome, isTrue);
+
+    // px/dp documents ignore DPI; 2K canvas size still fits at 600 DPI.
+    await free.createCustomProject(
+      name: 'Free PX 600 DPI',
+      width: 2560,
+      height: 1440,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+      unit: LengthUnit.px,
+      dpi: 600,
+    );
+    expect(free.doc.name, 'Free PX 600 DPI');
+    expect(free.doc.artboard.dpi, 600);
 
     final proBilling = _FakeBillingService(brushBundleUnlocked: true);
     final pro = await _controller(proBilling);
     addTearDown(pro.dispose);
     await pro.createCustomProject(
-      name: 'Pro 300 DPI',
+      name: 'Pro 600 DPI',
       width: 800,
       height: 600,
       backgroundColor: '#FFFFFF',
       transparentBackground: false,
-      dpi: 300,
+      unit: LengthUnit.cm,
+      dpi: 600,
     );
-    expect(pro.doc.name, 'Pro 300 DPI');
-    expect(pro.doc.artboard.dpi, 300);
+    expect(pro.doc.name, 'Pro 600 DPI');
+    expect(pro.doc.artboard.dpi, 600);
   });
 
-  test('free tier caps export DPI at 150 while Pro allows more', () async {
+  test('free tier caps physical export DPI at 300 while Pro allows more',
+      () async {
     final freeFiles = _FakeExportFileService();
     final free = await _controller(
       _FakeBillingService(),
       fileService: freeFiles,
     );
     addTearDown(free.dispose);
+    await free.createCustomProject(
+      name: 'Physical Export',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+      unit: LengthUnit.cm,
+    );
     await free.exportArtwork(
       ExportFormat.png,
       dpi: 600,
@@ -339,12 +479,14 @@ void main() {
       dpi: 300,
       action: ExportAction.share,
     );
-    expect(freeFiles.saved, [(ExportFormat.png, 150.0)]);
-    expect(freeFiles.shared, [(ExportFormat.pdf, 150.0)]);
+    expect(freeFiles.saved, [(ExportFormat.png, 300.0)]);
+    expect(freeFiles.shared, [(ExportFormat.pdf, 300.0)]);
     expect(free.maxExportDpi, kFreeMaxExportDpi);
 
-    await free.setDefaultDpi(300);
+    await free.setDefaultDpi(600);
     expect(free.settings.defaultDpi, isNull);
+    await free.setDefaultDpi(300);
+    expect(free.settings.defaultDpi, 300);
     await free.setDefaultDpi(150);
     expect(free.settings.defaultDpi, 150);
 
@@ -352,15 +494,90 @@ void main() {
     final proFiles = _FakeExportFileService();
     final pro = await _controller(proBilling, fileService: proFiles);
     addTearDown(pro.dispose);
+    await pro.createCustomProject(
+      name: 'Pro Physical Export',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+      unit: LengthUnit.cm,
+    );
     await pro.exportArtwork(
       ExportFormat.png,
       dpi: 600,
       action: ExportAction.save,
     );
-    await pro.setDefaultDpi(300);
+    await pro.setDefaultDpi(600);
     expect(proFiles.saved, [(ExportFormat.png, 600.0)]);
-    expect(pro.settings.defaultDpi, 300);
+    expect(pro.settings.defaultDpi, 600);
     expect(pro.maxExportDpi, kMaxExportDpi);
+  });
+
+  test('free tier caps px/dp exports at 3200 px longest side', () async {
+    final freeFiles = _FakeExportFileService();
+    final free = await _controller(
+      _FakeBillingService(),
+      fileService: freeFiles,
+    );
+    addTearDown(free.dispose);
+    await free.createCustomProject(
+      name: 'Pixel Export',
+      width: 1280,
+      height: 800,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+
+    // DPI is ignored for px/dp; high requested DPI scales down to 3200 px.
+    await free.exportArtwork(
+      ExportFormat.png,
+      dpi: 600,
+      action: ExportAction.save,
+    );
+    expect(freeFiles.saved.last, (ExportFormat.png, 375.0));
+    expect(freeFiles.savedOptions.last.outputWidth, 3200);
+    expect(freeFiles.savedOptions.last.outputHeight, 2000);
+
+    // Explicit 4K output is capped to 3200 px longest side for Free.
+    await free.exportArtwork(
+      ExportFormat.png,
+      dpi: 600,
+      action: ExportAction.save,
+      options: const ExportOptions(outputWidth: 3840, outputHeight: 2160),
+    );
+    expect(freeFiles.savedOptions.last.outputWidth, 3200);
+    expect(freeFiles.savedOptions.last.outputHeight, 1800);
+
+    // Output already within 3200 px is allowed at its native pixel size.
+    await free.exportArtwork(
+      ExportFormat.png,
+      dpi: 300,
+      action: ExportAction.save,
+    );
+    expect(freeFiles.saved.last, (ExportFormat.png, 300.0));
+    expect(freeFiles.savedOptions.last.hasExplicitOutputSize, isFalse);
+
+    final proFiles = _FakeExportFileService();
+    final pro = await _controller(
+      _FakeBillingService(brushBundleUnlocked: true),
+      fileService: proFiles,
+    );
+    addTearDown(pro.dispose);
+    await pro.createCustomProject(
+      name: 'Pro Pixel Export',
+      width: 1280,
+      height: 800,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await pro.exportArtwork(
+      ExportFormat.png,
+      dpi: 600,
+      action: ExportAction.save,
+      options: const ExportOptions(outputWidth: 3840, outputHeight: 2160),
+    );
+    expect(proFiles.savedOptions.last.outputWidth, 3840);
+    expect(proFiles.savedOptions.last.outputHeight, 2160);
   });
 
   test('free tier limits custom font imports to 1 while Pro is unlimited',
@@ -431,7 +648,7 @@ void main() {
     expect(find.byKey(const ValueKey('header-pro-badge')), findsNothing);
   });
 
-  testWidgets('export dialog defaults free exports to 150 DPI and blocks higher',
+  testWidgets('export dialog caps free physical-unit exports at 300 DPI',
       (tester) async {
     tester.view.physicalSize = const Size(1400, 1100);
     tester.view.devicePixelRatio = 1;
@@ -446,6 +663,7 @@ void main() {
         height: 400,
         backgroundColor: '#FFFFFF',
         transparentBackground: false,
+        unit: LengthUnit.cm,
         dpi: 300,
       ),
     );
@@ -479,13 +697,13 @@ void main() {
           .widget<TextField>(find.byKey(const ValueKey('export-dpi-field')))
           .controller!
           .text,
-      '150',
+      '300',
     );
     expect(find.byKey(const ValueKey('export-dpi-limit-hint')), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const ValueKey('export-dpi-field')),
-      '300',
+      '600',
     );
     await tester.pump();
     expect(
@@ -497,7 +715,7 @@ void main() {
     );
     expect(confirm.onPressed, isNull);
 
-    await tester.tap(find.byKey(const ValueKey('export-dpi-card-300')));
+    await tester.tap(find.byKey(const ValueKey('export-dpi-card-600')));
     await tester.pumpAndSettle();
     expect(billing.paywallCalls, greaterThan(0));
     expect(
@@ -505,15 +723,173 @@ void main() {
           .widget<TextField>(find.byKey(const ValueKey('export-dpi-field')))
           .controller!
           .text,
-      '300',
+      '600',
     );
 
     // Restore a valid free DPI and submit.
-    await tester.tap(find.byKey(const ValueKey('export-dpi-card-150')));
+    await tester.tap(find.byKey(const ValueKey('export-dpi-card-300')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('export-confirm')));
     await tester.pumpAndSettle();
     expect(request, isNotNull);
-    expect(request!.dpi, 150);
+    expect(request!.dpi, 300);
+  });
+
+  testWidgets('free px export allows FHD/2K/QHD+ and caps at 3200 px', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final billing = _FakeBillingService();
+    final controller = await _controller(billing);
+    addTearDown(controller.dispose);
+    await controller.createCustomProject(
+      name: 'Full HD Export',
+      width: 1280,
+      height: 800,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    ExportRequest? request;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                key: const ValueKey('open-hd-export'),
+                onPressed: () async {
+                  request = await showExportDialog(
+                    context,
+                    doc: controller.doc,
+                    controller: controller,
+                  );
+                },
+                child: const Text('Open HD Export'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('open-hd-export')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('export-dpi-field')), findsNothing);
+    expect(find.byKey(const ValueKey('export-pixel-limit-hint')), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('export-width-field')))
+          .controller!
+          .text,
+      '1280',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('export-width-field')),
+      '1920',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('export-aspect-lock')));
+    await tester.pump();
+    await tester.enterText(
+      find.byKey(const ValueKey('export-height-field')),
+      '1080',
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('export-pixel-limit-message')), findsNothing);
+    final resolutionBadge = find.byKey(
+      const ValueKey('export-resolution-label'),
+    );
+    expect(resolutionBadge, findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(
+            find.descendant(of: resolutionBadge, matching: find.byType(Text)),
+          )
+          .data,
+      'FHD',
+    );
+    expect(find.textContaining('(FHD)'), findsOneWidget);
+    var confirm = tester.widget<FilledButton>(
+      find.byKey(const ValueKey('export-confirm')),
+    );
+    expect(confirm.onPressed, isNotNull);
+
+    // 2K (2560x1440) is still allowed on Free.
+    await tester.enterText(
+      find.byKey(const ValueKey('export-width-field')),
+      '2560',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('export-height-field')),
+      '1440',
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('export-pixel-limit-message')), findsNothing);
+    expect(
+      tester
+          .widget<Text>(
+            find.descendant(of: resolutionBadge, matching: find.byType(Text)),
+          )
+          .data,
+      '2K',
+    );
+    confirm = tester.widget<FilledButton>(
+      find.byKey(const ValueKey('export-confirm')),
+    );
+    expect(confirm.onPressed, isNotNull);
+
+    // QHD+ phone wallpaper 1440x3200 is still allowed on Free.
+    await tester.enterText(
+      find.byKey(const ValueKey('export-width-field')),
+      '1440',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('export-height-field')),
+      '3200',
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('export-pixel-limit-message')), findsNothing);
+    confirm = tester.widget<FilledButton>(
+      find.byKey(const ValueKey('export-confirm')),
+    );
+    expect(confirm.onPressed, isNotNull);
+
+    // 4K requires Pro.
+    await tester.enterText(
+      find.byKey(const ValueKey('export-width-field')),
+      '3840',
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('export-pixel-limit-message')), findsOneWidget);
+    confirm = tester.widget<FilledButton>(
+      find.byKey(const ValueKey('export-confirm')),
+    );
+    expect(confirm.onPressed, isNull);
+    await tester.tap(find.byKey(const ValueKey('export-pixel-unlock')));
+    await tester.pumpAndSettle();
+    expect(billing.paywallCalls, greaterThan(0));
+
+    // Back to FHD and submit.
+    await tester.enterText(
+      find.byKey(const ValueKey('export-width-field')),
+      '1920',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('export-height-field')),
+      '1080',
+    );
+    await tester.pump();
+    confirm = tester.widget<FilledButton>(
+      find.byKey(const ValueKey('export-confirm')),
+    );
+    expect(confirm.onPressed, isNotNull);
+    await tester.tap(find.byKey(const ValueKey('export-confirm')));
+    await tester.pumpAndSettle();
+    expect(request, isNotNull);
+    expect(request!.options.outputWidth, 1920);
+    expect(request!.options.outputHeight, 1080);
   });
 }
