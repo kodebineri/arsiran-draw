@@ -1,3 +1,4 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'app_palette.dart';
 
@@ -22,6 +23,19 @@ class PreciseTransformPanel extends StatelessWidget {
     final selectionKey = c.selectedObjectIds.join(',');
     final x = c.selectedAnchorX;
     final y = c.selectedAnchorY;
+    final single = c.selectedObject;
+    final image = single is ImageObject ? single : null;
+    final ratioLocked =
+        image != null ? image.aspectLocked : c.keepAspectRatio;
+    void toggleRatioLock() {
+      final next = !ratioLocked;
+      if (image != null) {
+        c.commitObjectChange(image.copyWith(aspectLocked: next));
+      } else {
+        c.setKeepAspectRatio(next);
+      }
+    }
+
     final artboard = c.doc.artboard;
     final lengthUnit = artboard.unit;
     final rotationUnit = artboard.rotationUnit;
@@ -246,10 +260,56 @@ class PreciseTransformPanel extends StatelessWidget {
                     c.showToast('Width must be greater than 0');
                     return;
                   }
+                  final widthPx = pxFromUnit(v, lengthUnit, dpi: dpi);
                   c.setSelectedSize(
-                    width: pxFromUnit(v, lengthUnit, dpi: dpi),
+                    width: widthPx,
+                    height: ratioLocked && bounds.width > 0
+                        ? widthPx * bounds.height / bounds.width
+                        : null,
                   );
                 },
+              ),
+              SizedBox(width: 8),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: 16),
+                  Tooltip(
+                    message:
+                        ratioLocked
+                            ? 'Unlock aspect ratio'
+                            : 'Lock aspect ratio',
+                    child: InkWell(
+                      key: const ValueKey('transform-ratio-lock'),
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: toggleRatioLock,
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: ratioLocked
+                              ? ArsiranPalette.adapt(Color(0x334F7DF3))
+                              : ArsiranPalette.adapt(Color(0x0DFFFFFF)),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: ratioLocked
+                                ? _transformAccentSoft
+                                : ArsiranPalette.adapt(Color(0x1AFFFFFF)),
+                          ),
+                        ),
+                        child: Icon(
+                          ratioLocked
+                              ? LucideIcons.lock
+                              : LucideIcons.lockOpen,
+                          size: 14,
+                          color: ratioLocked
+                              ? _transformAccentSoft
+                              : _transformMuted,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
               SizedBox(width: 8),
               field(
@@ -262,8 +322,12 @@ class PreciseTransformPanel extends StatelessWidget {
                     c.showToast('Height must be greater than 0');
                     return;
                   }
+                  final heightPx = pxFromUnit(v, lengthUnit, dpi: dpi);
                   c.setSelectedSize(
-                    height: pxFromUnit(v, lengthUnit, dpi: dpi),
+                    width: ratioLocked && bounds.height > 0
+                        ? heightPx * bounds.width / bounds.height
+                        : null,
+                    height: heightPx,
                   );
                 },
               ),

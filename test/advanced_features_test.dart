@@ -33,6 +33,7 @@ import 'package:arsiran_draw/ui/studio_canvas.dart';
 import 'package:arsiran_draw/ui/trace_image_dialog.dart';
 import 'package:arsiran_draw/ui/transform_panel.dart';
 import 'package:arsiran_draw/ui/studio_screen.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _UnlockedTestBillingService extends DisabledBillingService {
@@ -2923,6 +2924,165 @@ binary-private-data''';
       controller.selectedShear,
       closeTo(degreesFromAngle(0.25, RotationUnit.rad), 0.001),
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('precise transform locks aspect ratio while resizing', (
+    tester,
+  ) async {
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      billingService: _UnlockedTestBillingService(),
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Ratio Lock Test',
+      width: 1200,
+      height: 800,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    controller.addObject(
+      RectObject(
+        id: 'ratio-rect',
+        name: 'Ratio Rect',
+        layerId: controller.activeLayerId,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(fillColor: '#4F7DF3'),
+        x: 100,
+        y: 100,
+        width: 200,
+        height: 100,
+      ),
+    );
+    controller.selectObjects(['ratio-rect']);
+    controller.setTransformAnchor(TransformAnchor.topLeft);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ListenableBuilder(
+              listenable: controller,
+              builder: (context, _) =>
+                  PreciseTransformPanel(controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    Future<void> submitField(int index, String value) async {
+      await tester.enterText(find.byType(TextFormField).at(index), value);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+    }
+
+    expect(controller.keepAspectRatio, isFalse);
+    expect(find.byKey(const ValueKey('transform-ratio-lock')), findsOneWidget);
+    expect(find.byIcon(LucideIcons.lockOpen), findsOneWidget);
+
+    // Unlocked: editing width leaves height untouched.
+    await submitField(2, '300');
+    expect(controller.selectedBounds!.width, closeTo(300, 0.01));
+    expect(controller.selectedBounds!.height, closeTo(100, 0.01));
+
+    // Lock ratio: editing width scales height proportionally.
+    await tester.tap(find.byKey(const ValueKey('transform-ratio-lock')));
+    await tester.pump();
+    expect(controller.keepAspectRatio, isTrue);
+    expect(find.byIcon(LucideIcons.lock), findsOneWidget);
+    await submitField(2, '150');
+    var bounds = controller.selectedBounds!;
+    expect(bounds.width, closeTo(150, 0.01));
+    expect(bounds.height, closeTo(50, 0.01));
+    expect(bounds.x, closeTo(100, 0.01));
+    expect(bounds.y, closeTo(100, 0.01));
+
+    // Editing height scales width proportionally around the anchor.
+    await submitField(3, '200');
+    bounds = controller.selectedBounds!;
+    expect(bounds.width, closeTo(600, 0.01));
+    expect(bounds.height, closeTo(200, 0.01));
+    expect(bounds.x, closeTo(100, 0.01));
+    expect(bounds.y, closeTo(100, 0.01));
+
+    // Unlock: width and height are independent again.
+    await tester.tap(find.byKey(const ValueKey('transform-ratio-lock')));
+    await tester.pump();
+    expect(controller.keepAspectRatio, isFalse);
+    expect(find.byIcon(LucideIcons.lockOpen), findsOneWidget);
+    await submitField(2, '400');
+    bounds = controller.selectedBounds!;
+    expect(bounds.width, closeTo(400, 0.01));
+    expect(bounds.height, closeTo(200, 0.01));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('precise transform ratio lock uses image aspect lock', (
+    tester,
+  ) async {
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      billingService: _UnlockedTestBillingService(),
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Image Ratio Test',
+      width: 1200,
+      height: 800,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final image = ImageObject(
+      id: 'ratio-image',
+      name: 'Ratio Image',
+      layerId: controller.activeLayerId,
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(fillEnabled: false, strokeEnabled: false),
+      src: 'data:image/png;base64,AA==',
+      naturalWidth: 400,
+      naturalHeight: 200,
+      x: 100,
+      y: 100,
+      width: 200,
+      height: 100,
+    );
+    controller.addObject(image);
+    controller.selectObjects([image.id]);
+    controller.setTransformAnchor(TransformAnchor.topLeft);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ListenableBuilder(
+              listenable: controller,
+              builder: (context, _) =>
+                  PreciseTransformPanel(controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byIcon(LucideIcons.lock), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('transform-ratio-lock')));
+    await tester.pump();
+    expect((controller.selectedObject! as ImageObject).aspectLocked, isFalse);
+    expect(find.byIcon(LucideIcons.lockOpen), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).at(2), '300');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    final resized = controller.selectedObject! as ImageObject;
+    expect(resized.width, closeTo(300, 0.01));
+    expect(resized.height, closeTo(100, 0.01));
     expect(tester.takeException(), isNull);
   });
 
