@@ -12,7 +12,7 @@ Future<void> showProAssetLicenseDialog(BuildContext context) {
       content: Text(
         '$proAssetLicenseSummary\n\n'
         'Pro templates, vector packs, pattern fills, and curated palettes are '
-        'available with Arsiran Pro.',
+        'available with Arsiran Draw Pro.',
       ),
       actions: [
         TextButton(

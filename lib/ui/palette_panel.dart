@@ -73,7 +73,7 @@ class PaletteManagerPanel extends StatelessWidget {
     if (!controller.canAddPalette &&
         !await controller.ensureProFeatureUnlocked(
           'Free projects include up to $kFreeMaxPalettes custom palettes. '
-          'Unlock unlimited palettes with Arsiran Pro.',
+          'Unlock unlimited palettes with Arsiran Draw Pro.',
         )) {
       return;
     }

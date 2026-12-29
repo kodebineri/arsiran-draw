@@ -2232,7 +2232,7 @@ void main() {
     expect(controller.settings.accessCodeUnlocked, isTrue);
     expect(settingsStore.settings.accessCodeUnlocked, isTrue);
     expect(service.requests, ['WRONG', 'REVIEW-2026']);
-    expect(controller.toast, 'Access code accepted · Arsiran Pro unlocked');
+    expect(controller.toast, 'Access code accepted · Arsiran Draw Pro unlocked');
     expect(controller.toastCelebrate, isTrue);
 
     final restored = AppSettings.fromJson(settingsStore.settings.toJson());
@@ -7258,7 +7258,7 @@ void main() {
     final fake = _FakeBillingService()
       ..restoreResult = const BillingActionResult(
         BillingActionStatus.success,
-        message: 'Arsiran Pro restored.',
+        message: 'Arsiran Draw Pro restored.',
         brushBundleUnlocked: true,
       );
     final controller = StudioController(
@@ -7271,7 +7271,7 @@ void main() {
     final restored = await controller.restoreBrushBundlePurchases();
     expect(restored.isSuccess, isTrue);
     expect(controller.brushBundleUnlocked, isTrue);
-    expect(controller.toast, 'Arsiran Pro restored.');
+    expect(controller.toast, 'Arsiran Draw Pro restored.');
     expect(controller.toastCelebrate, isTrue);
   });
 
@@ -7298,7 +7298,7 @@ void main() {
 
       fake.simulateExternalUnlock();
       expect(controller.brushBundleUnlocked, isTrue);
-      expect(controller.toast, 'Arsiran Pro unlocked.');
+      expect(controller.toast, 'Arsiran Draw Pro unlocked.');
       expect(controller.toastCelebrate, isTrue);
     },
   );
@@ -7385,9 +7385,9 @@ void main() {
         find.byKey(const ValueKey('settings-brush-bundle-status')),
         findsOneWidget,
       );
-      expect(find.text('Arsiran Pro Locked'), findsOneWidget);
+      expect(find.text('Arsiran Draw Pro Locked'), findsOneWidget);
       expect(find.text('One-time purchase · \$9.99'), findsOneWidget);
-      expect(find.text('Get Arsiran Pro · \$9.99'), findsOneWidget);
+      expect(find.text('Get Arsiran Draw Pro · \$9.99'), findsOneWidget);
 
       await tester.tap(buyButton);
       await tester.pumpAndSettle();
@@ -7427,7 +7427,7 @@ void main() {
       expect(fake.paywallCalls, 0);
       expect(controller.brushBundleUnlocked, isTrue);
       expect(find.byKey(const ValueKey('pro-upgrade-sheet')), findsNothing);
-      expect(find.text('Arsiran Pro Owned'), findsOneWidget);
+      expect(find.text('Arsiran Draw Pro Owned'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('settings-brush-bundle-buy')),
         findsNothing,
@@ -7673,7 +7673,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      find.text('Arsiran Pro is active on this store account.'),
+      find.text('Arsiran Draw Pro is active on this store account.'),
       findsOneWidget,
     );
     final ownedMascot = find.byKey(const ValueKey('pro-owned-mascot'));

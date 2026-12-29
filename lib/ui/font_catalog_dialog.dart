@@ -81,13 +81,13 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
         setState(() {
           _importError =
               'Free version supports $kFreeMaxCustomFonts custom font. '
-              'Upgrade to Arsiran Pro for unlimited custom fonts.';
+              'Upgrade to Arsiran Draw Pro for unlimited custom fonts.';
         });
         return;
       }
       final unlocked = await controller.ensureProFeatureUnlocked(
         'Free version supports up to $kFreeMaxCustomFonts custom font. '
-        'Unlock unlimited custom fonts with Arsiran Pro.',
+        'Unlock unlimited custom fonts with Arsiran Draw Pro.',
       );
       if (!unlocked || !mounted) return;
     }
@@ -415,7 +415,7 @@ class _FontCatalogDialogState extends State<_FontCatalogDialog> {
                           Expanded(
                             child: Text(
                               'Free: $kFreeMaxCustomFonts custom font · '
-                              'Upgrade to Arsiran Pro for unlimited custom fonts',
+                              'Upgrade to Arsiran Draw Pro for unlimited custom fonts',
                               style: TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w600,

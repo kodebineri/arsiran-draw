@@ -1,5 +1,6 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+
 import 'app_palette.dart';
 import 'phone_sheet.dart';
 
@@ -17,10 +18,7 @@ Future<void> showPrivacyPolicyDialog(
 }
 
 class _PrivacyPolicyDialog extends StatelessWidget {
-  const _PrivacyPolicyDialog({
-    required this.attributions,
-    this.sheet = false,
-  });
+  const _PrivacyPolicyDialog({required this.attributions, this.sheet = false});
 
   final List<AssetAttribution> attributions;
   final bool sheet;
@@ -101,7 +99,7 @@ class _PrivacyPolicyDialog extends StatelessWidget {
                     ),
                     SizedBox(height: 6),
                     _BodyText(
-                      'There are no Arsiran Draw accounts and no Arsiran-controlled cloud sync. There is no third-party advertising and no analytics or crash-reporting uploads. Arsiran Pro and optional add-on packs are own in-app purchases, not third-party ads. Your artwork and projects are never sent to Arsiran Draw servers; there is no Arsiran Draw server. Optional push notifications are off unless you enable Push Notifications in Settings.',
+                      'There are no Arsiran Draw accounts and no Arsiran-controlled cloud sync. There is no third-party advertising and no analytics or crash-reporting uploads. Arsiran Draw Pro and optional add-on packs are own in-app purchases, not third-party ads. Your artwork and projects are never sent to Arsiran Draw servers; there is no Arsiran Draw server. Optional push notifications are off unless you enable Push Notifications in Settings.',
                     ),
                     SizedBox(height: 6),
                     _BodyText(
@@ -120,44 +118,37 @@ class _PrivacyPolicyDialog extends StatelessWidget {
                     SizedBox(height: 7),
                     _Bullet(
                       label: 'Free Assets',
-                      text:
-                          'Searches and downloads use Iconify (icons), Openverse and source hosts such as Wikimedia (vector designs and Creative Commons photos), and Picsum/Unsplash (photos). Your search terms and standard connection data such as your IP address are sent to those providers to return results.',
+                      text: 'Searches and downloads use Iconify (icons), Openverse and source hosts such as Wikimedia (vector designs and Creative Commons photos), and Picsum/Unsplash (photos). Your search terms and standard connection data such as your IP address are sent to those providers to return results.',
                     ),
                     SizedBox(height: 6),
                     _Bullet(
                       label: 'Font Library',
-                      text:
-                          'Google Fonts is contacted for catalog metadata, previews, and font downloads. Downloaded fonts are cached locally in arsiran_fonts/.',
+                      text: 'Google Fonts is contacted for catalog metadata, previews, and font downloads. Downloaded fonts are cached locally in arsiran_fonts/.',
                     ),
                     SizedBox(height: 6),
                     _Bullet(
                       label: 'Google Drive',
-                      text:
-                          'When you choose Open from Google Drive, Insert Image → Google Drive, or Action → Save to Drive, Google Sign-In authenticates your Google account and the Google Drive API lists, downloads, or uploads only the files you select. Google receives your Google account identity, file names/metadata and contents you choose, and connection data such as your IP address. Files move directly between this device and your Google Drive; there is no Arsiran Draw server. Access uses drive.readonly for browsing/opening files and drive.file for uploading exports to an "Arsiran Draw" folder. Google Sign-In may cache authorization tokens on this device; Settings → Google Drive shows the linked account and provides Unlink Google Drive Account (also available as Unlink account in the Drive picker) to sign out and revoke the app authorization, or revoke it in your Google Account permissions.',
+                      text: 'When you choose Open from Google Drive, Insert Image → Google Drive, or Action → Save to Drive, Google Sign-In authenticates your Google account and the Google Drive API lists, downloads, or uploads only the files you select. Google receives your Google account identity, file names/metadata and contents you choose, and connection data such as your IP address. Files move directly between this device and your Google Drive; there is no Arsiran Draw server. Access uses drive.readonly for browsing/opening files and drive.file for uploading exports to an "Arsiran Draw" folder. Google Sign-In may cache authorization tokens on this device; Settings → Google Drive shows the linked account and provides Unlink Google Drive Account (also available as Unlink account in the Drive picker) to sign out and revoke the app authorization, or revoke it in your Google Account permissions.',
                     ),
                     SizedBox(height: 6),
                     _Bullet(
                       label: 'Print',
-                      text:
-                          'Choosing Print renders a PDF locally and hands it to the device system print service and the printer you choose (Android Print Services / iOS AirPrint). Arsiran Draw does not send print jobs to its own servers.',
+                      text: 'Choosing Print renders a PDF locally and hands it to the device system print service and the printer you choose (Android Print Services / iOS AirPrint). Arsiran Draw does not send print jobs to its own servers.',
                     ),
                     SizedBox(height: 6),
                     _Bullet(
                       label: 'Access codes',
-                      text:
-                          'If you enter an access code in About, Firebase Cloud Firestore (Google Firebase) receives the code and standard connection data such as your IP address to verify whether the code is active. No artwork or project data is sent. Access codes are optional and used only to unlock features locally on the device.',
+                      text: 'If you enter an access code in About, Firebase Cloud Firestore (Google Firebase) receives the code and standard connection data such as your IP address to verify whether the code is active. No artwork or project data is sent. Access codes are optional and used only to unlock features locally on the device.',
                     ),
                     SizedBox(height: 6),
                     _Bullet(
                       label: 'Push notifications',
-                      text:
-                          'Optional and off by default. When you enable Push Notifications in Settings, the app requests notification permission and subscribes to Arsiran Draw announcement topics through Firebase Cloud Messaging (Google Firebase): arsiran_updates for general announcements, plus arsiran_pro when Arsiran Pro is active and arsiran_pack_collectors when you own at least three add-on packs. Firebase receives a device messaging token/identifier, app/device/platform details, and connection data such as your IP address so announcements can be delivered. No third-party ads, no analytics, and no artwork or project data are sent. Arsiran Pro and optional add-on packs are own in-app purchases, not third-party ads. Disable Push Notifications to unsubscribe all topics; Reset All Settings also disables it.',
+                      text: 'Optional and off by default. When you enable Push Notifications in Settings, the app requests notification permission and subscribes to Arsiran Draw announcement topics through Firebase Cloud Messaging (Google Firebase): arsiran_updates for general announcements, plus arsiran_draw_pro when Arsiran Draw Pro is active and arsiran_pack_collectors when you own at least three add-on packs. Firebase receives a device messaging token/identifier, app/device/platform details, and connection data such as your IP address so announcements can be delivered. No third-party ads, no analytics, and no artwork or project data are sent. Arsiran Draw Pro and optional add-on packs are own in-app purchases, not third-party ads. Disable Push Notifications to unsubscribe all topics; Reset All Settings also disables it.',
                     ),
                     SizedBox(height: 6),
                     _Bullet(
-                      label: 'Arsiran Pro in-app purchase',
-                      text:
-                          'Google Play (Android) or the App Store (iOS) processes payments. RevenueCat validates purchases, restores entitlements, and reports entitlement status using an anonymous app user ID, purchase and entitlement data, app/device/platform details, and standard connection data such as your IP address. Your artwork, projects, and payment card details are not sent to RevenueCat. Restore Purchases and Purchase Support use the same RevenueCat service.',
+                      label: 'Arsiran Draw Pro in-app purchase',
+                      text: 'Google Play (Android) or the App Store (iOS) processes payments. RevenueCat validates purchases, restores entitlements, and reports entitlement status using an anonymous app user ID, purchase and entitlement data, app/device/platform details, and standard connection data such as your IP address. Your artwork, projects, and payment card details are not sent to RevenueCat. Restore Purchases and Purchase Support use the same RevenueCat service.',
                     ),
                     SizedBox(height: 7),
                     _BodyText(
@@ -244,7 +235,11 @@ class _PrivacyPolicyDialog extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(icon, size: 15, color: ArsiranPalette.adapt(Color(0xFF7DA2FF))),
+              Icon(
+                icon,
+                size: 15,
+                color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
+              ),
               SizedBox(width: 7),
               Expanded(
                 child: Text(

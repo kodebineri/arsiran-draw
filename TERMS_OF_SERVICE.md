@@ -5,7 +5,7 @@
 
 **Summary:** Arsiran Draw is a local-first vector drawing app. Your projects stay on your device unless you explicitly use a network feature such as Google Drive. Optional purchases are handled by Google Play or the App Store.
 
-These Terms of Service (the **"Terms"**) govern your use of the Arsiran Draw application, its websites, and its features (the **"App"**). They work together with the App's [Privacy & Network Policy](PRIVACY.md). If you purchase or use Arsiran Pro, the [Pro Terms of Service](PRO_TERMS_OF_SERVICE.md) and [Pro Asset License](PRO_ASSET_LICENSE.md) also apply.
+These Terms of Service (the **"Terms"**) govern your use of the Arsiran Draw application, its websites, and its features (the **"App"**). They work together with the App's [Privacy & Network Policy](PRIVACY.md). If you purchase or use Arsiran Draw Pro, the [Pro Terms of Service](PRO_TERMS_OF_SERVICE.md) and [Pro Asset License](PRO_ASSET_LICENSE.md) also apply.
 
 ## 1. Acceptance
 
@@ -13,7 +13,7 @@ By downloading, installing, accessing, or using the App, you agree to these Term
 
 ## 2. The App
 
-Arsiran Draw is a vector drawing and design application that works primarily on your device. It provides drawing, editing, export, print, and optional network features such as Google Drive integration, font downloads, Free Assets, access codes, push notifications, and in-app purchases. Features, platforms, and limits may differ between the free version and Arsiran Pro, and may change over time.
+Arsiran Draw is a vector drawing and design application that works primarily on your device. It provides drawing, editing, export, print, and optional network features such as Google Drive integration, font downloads, Free Assets, access codes, push notifications, and in-app purchases. Features, platforms, and limits may differ between the free version and Arsiran Draw Pro, and may change over time.
 
 The App is provided as software; it is not a storage, backup, or sync service. You are responsible for keeping your own backups of important projects and exported files.
 
@@ -59,7 +59,7 @@ The App may use or link to third-party services and content, including Google Dr
 
 ## 7. Free features and purchases
 
-The free version of Arsiran Draw provides the editor with the usage limits described in the App. Optional Arsiran Pro is a one-time in-app purchase, not a subscription, and is processed by Google Play or the App Store. RevenueCat validates purchases and entitlement status. The [Pro Terms of Service](PRO_TERMS_OF_SERVICE.md) apply to Pro purchases and Pro features. Optional add-on packs are separate purchases governed by the applicable store terms and the [Pro Asset License](PRO_ASSET_LICENSE.md).
+The free version of Arsiran Draw provides the editor with the usage limits described in the App. Optional Arsiran Draw Pro is a one-time in-app purchase, not a subscription, and is processed by Google Play or the App Store. RevenueCat validates purchases and entitlement status. The [Pro Terms of Service](PRO_TERMS_OF_SERVICE.md) apply to Pro purchases and Pro features. Optional add-on packs are separate purchases governed by the applicable store terms and the [Pro Asset License](PRO_ASSET_LICENSE.md).
 
 Refunds, cancellations, and billing disputes are handled by the store that processed your purchase under its policies. Nothing in these Terms limits mandatory rights you have under consumer law.
 

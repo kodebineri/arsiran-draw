@@ -74,7 +74,7 @@ class _FakeBillingService extends BillingService {
       notifyListeners();
       return const BillingActionResult(
         BillingActionStatus.success,
-        message: 'Arsiran Pro unlocked.',
+        message: 'Arsiran Draw Pro unlocked.',
         brushBundleUnlocked: true,
       );
     }

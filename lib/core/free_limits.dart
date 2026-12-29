@@ -1,4 +1,4 @@
-/// Resource limits applied when Arsiran Pro is not unlocked.
+/// Resource limits applied when Arsiran Draw Pro is not unlocked.
 ///
 /// Pro removes these caps. Existing content created on a Pro device is never
 /// deleted or locked when the entitlement is inactive; the caps only block

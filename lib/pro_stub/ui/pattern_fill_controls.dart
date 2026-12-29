@@ -39,7 +39,7 @@ class PatternFillControls extends StatelessWidget {
           const SizedBox(width: 5),
           Expanded(
             child: Text(
-              'Pattern fills are part of Arsiran Pro.',
+              'Pattern fills are part of Arsiran Draw Pro.',
               style: TextStyle(
                 fontSize: compact ? 10.5 : 11,
                 color: ArsiranPalette.mutedText,

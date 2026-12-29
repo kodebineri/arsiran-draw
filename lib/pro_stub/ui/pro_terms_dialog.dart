@@ -8,7 +8,7 @@ Future<void> showProTermsDialog(BuildContext context) {
       key: const ValueKey('pro-terms-dialog'),
       title: const Text('Pro Terms of Service'),
       content: const Text(
-        'Arsiran Pro is a one-time purchase that unlocks Pro brushes, '
+        'Arsiran Draw Pro is a one-time purchase that unlocks Pro brushes, '
         'patterns, templates, vector packs, and production export tools. '
         'Purchases are handled by Google Play or the App Store.',
       ),

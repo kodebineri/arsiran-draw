@@ -30,7 +30,7 @@ Use this order when designing onboarding or deciding what to emphasize first.
 | 2 | **Built for stylus and touch on phone and tablet** | Pressure/speed-aware brush strokes, stylus-only drawing mode, pinch zoom/pan, smart snapping, guides, rulers, and touch-friendly controls. | Feature 1 of 3 |
 | 3 | **Complete finish-to-file workflow** | Import images, SVG, EPS, PDF, AI, and PSD; trace images; export SVG, PDF, PNG, JPG, HTML, and editable JSON with DPI control. | Feature 3 of 3 |
 | 4 | **Offline, local, and private by default** | Projects and settings stay on-device. No sign-up required; no forced cloud. Network is used only for user-chosen features like Google Fonts or Free Assets. | Intro / trust line |
-| 5 | **Arsiran Pro turns it into a production toolkit** | Removes free-tier limits and adds Pro brushes, patterns, templates, packs, palettes, and print/production export tools. | Pro slide + upgrade prompts |
+| 5 | **Arsiran Draw Pro turns it into a production toolkit** | Removes free-tier limits and adds Pro brushes, patterns, templates, packs, palettes, and print/production export tools. | Pro slide + upgrade prompts |
 
 ### What makes Arsiran Draw different
 
@@ -82,7 +82,7 @@ The implemented onboarding is a swipeable `PageView` with 5 slides. It is shown 
 | 2 | `feature-1` | FEATURE 1 OF 3 | **Draw naturally, edit precisely** | Natural stylus strokes plus clean shapes, text, and smart snapping. | Pen, pencil & brush strokes · Shapes, text & connectors · Snapping, guides & rulers |
 | 3 | `feature-2` | FEATURE 2 OF 3 | **Every curve stays editable** | Refine nodes, combine shapes, and organize layers across pages. | Nodes, Bezier handles & perspective · Booleans, masks, groups & layers · Multi-page projects & custom palettes |
 | 4 | `feature-3` | FEATURE 3 OF 3 | **From import to finished export** | Trace images, open design files, and export crisp vector artwork. | Image trace & SVG/PDF/AI/PSD import · Export SVG, PDF, PNG, JPG, HTML & JSON · Choose DPI and share from your phone or tablet |
-| 5 | `pro` | ARSIRAN DRAW PRO | **Go further with Arsiran Pro** | Optional one-time upgrade. No subscription or sign-up. | Unlimited pages, palettes & custom fonts · Canvases up to 65536 px & exports up to 2400 DPI · Pro brushes, templates & print-ready tools · Optional **Enable notifications** push suggestion card on supported platforms |
+| 5 | `pro` | ARSIRAN DRAW PRO | **Go further with Arsiran Draw Pro** | Optional one-time upgrade. No subscription or sign-up. | Unlimited pages, palettes & custom fonts · Canvases up to 65536 px & exports up to 2400 DPI · Pro brushes, templates & print-ready tools · Optional **Enable notifications** push suggestion card on supported platforms |
 
 ### Mascot speech lines
 
@@ -222,7 +222,7 @@ The phone layout uses a compact horizontal mascot row (bubble beside the mascot 
 
 The app currently enforces these free-tier caps (`lib/core/free_limits.dart`):
 
-| Feature | Free | Arsiran Pro |
+| Feature | Free | Arsiran Draw Pro |
 |---|---|---|
 | Pages per project | **3** | Unlimited |
 | Custom palettes | **3** | Unlimited |
@@ -238,11 +238,11 @@ The app currently enforces these free-tier caps (`lib/core/free_limits.dart`):
 ### Important UX rules for limits
 
 1. **Show caps early** where they apply, not only at the last step.
-   - Pages: “Free: 3 pages · Upgrade to Arsiran Pro for unlimited pages”
+   - Pages: “Free: 3 pages · Upgrade to Arsiran Draw Pro for unlimited pages”
    - Palettes: “Free: 3 palettes · x/3 used · Upgrade to Pro for unlimited”
-   - Fonts: “Free: 1 custom font · Upgrade to Arsiran Pro for unlimited custom fonts”
+   - Fonts: “Free: 1 custom font · Upgrade to Arsiran Draw Pro for unlimited custom fonts”
    - Canvas: “Free max per side: 4096 px · Upgrade to Pro for larger canvases”
-   - DPI: “Free: up to 150 DPI · Upgrade to Arsiran Pro for up to 2400 DPI”
+   - DPI: “Free: up to 150 DPI · Upgrade to Arsiran Draw Pro for up to 2400 DPI”
 2. **Never delete or lock existing content.** Projects created earlier/on Pro with more pages, palettes, custom fonts, or large canvases stay openable and editable. Only creating new content beyond the free cap is blocked.
 3. **Use the crown icon, not a padlock, for Pro.**
 4. **Blocked controls still open the Pro upgrade sheet when tapped** and show a disabled look while locked.
@@ -251,7 +251,7 @@ The app currently enforces these free-tier caps (`lib/core/free_limits.dart`):
 
 ---
 
-## 7. Arsiran Pro details (for the Pro slide and paywall)
+## 7. Arsiran Draw Pro details (for the Pro slide and paywall)
 
 ### Pro value pillars
 
@@ -522,7 +522,7 @@ Before handoff, provide:
 
 **Slide 5**
 - Eyebrow: ARSIRAN DRAW PRO
-- Title: Go further with Arsiran Pro
+- Title: Go further with Arsiran Draw Pro
 - Body: Optional one-time upgrade. No subscription or sign-up.
 - Mascot bubble: "One unlock. Every Pro tool included."
 - Bullets:

@@ -23,7 +23,7 @@ Vector illustration studio built with Flutter for Android and iOS phones and tab
 - Undo/redo history and automatic local project persistence
 - Themes: Liquid Glass Dark (default), Liquid Glass Light, System, Dark, and Light, with optional custom accent colors and reduced-effects mode
 
-## Free vs Arsiran Pro
+## Free vs Arsiran Draw Pro
 
 The full vector editor, local project saving, imports, Free Assets, font library, and watermark-free SVG/PDF/PNG/JPG/HTML/JSON export are available free. Free projects have these limits:
 
@@ -34,9 +34,9 @@ The full vector editor, local project saving, imports, Free Assets, font library
 - Current-page printing through the system print dialog at up to 150 DPI (Pro adds batch printing and print-ready bleed/crop-mark PDF)
 - Basic Google Drive actions: Open from Google Drive, Insert Image → Google Drive, and single-export Save to Drive (Pro adds batch Drive export)
 
-Arsiran Pro is an optional one-time purchase that removes those limits (up to the 65536 px app ceiling and 2400 DPI, with raster exports capped at 8192 px per side) and adds 40 Pro brushes, 20 pattern fills, 48 job templates, 12 vector packs, 12 palettes, Pro export/production tools (batch export, batch printing, print-ready PDF), and batch Save to Drive. Pro-locked controls use crown markers, and the Studio header shows a PRO badge while Pro is active. Existing content never becomes locked or deleted when the entitlement is inactive.
+Arsiran Draw Pro is an optional one-time purchase that removes those limits (up to the 65536 px app ceiling and 2400 DPI, with raster exports capped at 8192 px per side) and adds 40 Pro brushes, 20 pattern fills, 48 job templates, 12 vector packs, 12 palettes, Pro export/production tools (batch export, batch printing, print-ready PDF), and batch Save to Drive. Pro-locked controls use crown markers, and the Studio header shows a PRO badge while Pro is active. Existing content never becomes locked or deleted when the entitlement is inactive.
 
-**Using Arsiran Pro on a second device:** Pro is tied to the store account (Google Play account), not an Arsiran Draw account — the app has no Arsiran sign-in. On another Android phone/tablet signed in to the **same Google Play account**, install Arsiran Draw, open the Arsiran Pro sheet or Settings, and tap **Restore Purchases**; the store receipt is restored and Pro unlocks locally (then works offline). If you tap **Purchase** again instead on a device signed in to that same Google Play account, Google Play refuses the duplicate (no second charge) and the app restores the existing purchase automatically, falling back to a "tap Restore Purchases" message if the restore cannot complete. There is no automatic cross-device account sync, and Android and iOS purchases are not linked.
+**Using Arsiran Draw Pro on a second device:** Pro is tied to the store account (Google Play account), not an Arsiran Draw account — the app has no Arsiran sign-in. On another Android phone/tablet signed in to the **same Google Play account**, install Arsiran Draw, open the Arsiran Draw Pro sheet or Settings, and tap **Restore Purchases**; the store receipt is restored and Pro unlocks locally (then works offline). If you tap **Purchase** again instead on a device signed in to that same Google Play account, Google Play refuses the duplicate (no second charge) and the app restores the existing purchase automatically, falling back to a "tap Restore Purchases" message if the restore cannot complete. There is no automatic cross-device account sync, and Android and iOS purchases are not linked.
 
 ## Standalone free build
 
@@ -109,7 +109,7 @@ See [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) for the full Play Store release
 
 - [Terms of Service](TERMS_OF_SERVICE.md)
 - [Privacy & Network Policy](PRIVACY.md)
-- [Arsiran Pro Terms of Service](PRO_TERMS_OF_SERVICE.md)
+- [Arsiran Draw Pro Terms of Service](PRO_TERMS_OF_SERVICE.md)
 - [Pro Asset License](PRO_ASSET_LICENSE.md)
 - [App license](LICENSE)
 
@@ -117,7 +117,7 @@ Public GitHub copies for store listings:
 
 - [Terms of Service](https://github.com/kodebineri/arsiran-draw/blob/main/TERMS_OF_SERVICE.md)
 - [Privacy & Network Policy](https://github.com/kodebineri/arsiran-draw/blob/main/PRIVACY.md)
-- [Arsiran Pro Terms of Service](https://github.com/kodebineri/arsiran-draw/blob/main/PRO_TERMS_OF_SERVICE.md)
+- [Arsiran Draw Pro Terms of Service](https://github.com/kodebineri/arsiran-draw/blob/main/PRO_TERMS_OF_SERVICE.md)
 - [Pro Asset License](https://github.com/kodebineri/arsiran-draw/blob/main/PRO_ASSET_LICENSE.md)
 
 ## Project structure

@@ -522,7 +522,7 @@ class StudioController extends ChangeNotifier {
       _awaitingUnlockConfirmation = false;
       _syncFontEntitlement();
       notifyListeners();
-      showToast('Arsiran Pro unlocked.', celebrate: true);
+      showToast('Arsiran Draw Pro unlocked.', celebrate: true);
       _lastKnownProUnlocked = unlocked;
       _refreshPushSegmentTopics();
       return;
@@ -610,13 +610,13 @@ class StudioController extends ChangeNotifier {
 
   Future<BillingActionResult> purchaseBrushBundle() => _runBillingAction(
         _billing.purchaseBrushBundle,
-        successMessage: 'Arsiran Pro unlocked.',
+        successMessage: 'Arsiran Draw Pro unlocked.',
         celebrateUnlock: true,
       );
 
   Future<BillingActionResult> presentBrushBundlePaywall() => _runBillingAction(
         _billing.presentBrushBundlePaywall,
-        successMessage: 'Arsiran Pro unlocked.',
+        successMessage: 'Arsiran Draw Pro unlocked.',
         celebrateUnlock: true,
       );
 
@@ -664,7 +664,7 @@ class StudioController extends ChangeNotifier {
     return result;
   }
 
-  /// Returns true when the Arsiran Pro entitlement is active. When locked,
+  /// Returns true when the Arsiran Draw Pro entitlement is active. When locked,
   /// presents the branded Pro sheet and reports the resulting access state.
   Future<bool> ensureBrushBundleUnlocked({String? reason}) async {
     if (brushBundleUnlocked) return true;
@@ -720,7 +720,7 @@ class StudioController extends ChangeNotifier {
         message = result.message ?? 'Purchase pending approval.';
       case BillingActionStatus.noPurchaseFound:
         message =
-            result.message ?? 'No previous Arsiran Pro purchase was found.';
+            result.message ?? 'No previous Arsiran Draw Pro purchase was found.';
       case BillingActionStatus.unavailable:
         message = result.message ?? 'Purchases are not available.';
       case BillingActionStatus.error:
@@ -1075,7 +1075,7 @@ class StudioController extends ChangeNotifier {
   }
 
   /// Verifies an access code through [AccessCodeService] and, when active,
-  /// unlocks Arsiran Pro locally (persisted in app settings).
+  /// unlocks Arsiran Draw Pro locally (persisted in app settings).
   Future<AccessCodeResult> redeemAccessCode(String code) async {
     if (_disposed) {
       return const AccessCodeResult.unavailable(
@@ -1090,7 +1090,7 @@ class StudioController extends ChangeNotifier {
       if (!_disposed) notifyListeners();
       _refreshPushSegmentTopics();
     }
-    showToast('Access code accepted · Arsiran Pro unlocked', celebrate: true);
+    showToast('Access code accepted · Arsiran Draw Pro unlocked', celebrate: true);
     return result;
   }
 
@@ -1114,7 +1114,7 @@ class StudioController extends ChangeNotifier {
         dpi > kFreeMaxExportDpi &&
         !await ensureProFeatureUnlocked(
           'Free resolution is limited to ${kFreeMaxExportDpi.round()} DPI. '
-          'Unlock higher resolution with Arsiran Pro.',
+          'Unlock higher resolution with Arsiran Draw Pro.',
         )) {
       return;
     }
@@ -1166,7 +1166,7 @@ class StudioController extends ChangeNotifier {
   }
 
   /// Saves or updates the named export preset. Pro-gated through the
-  /// Arsiran Pro entitlement; returns false if the sheet was dismissed.
+  /// Arsiran Draw Pro entitlement; returns false if the sheet was dismissed.
   Future<bool> saveExportPreset({
     required String name,
     required ExportFormat format,
@@ -1215,7 +1215,7 @@ class StudioController extends ChangeNotifier {
   }
 
   /// Saves or updates a custom canvas size preset. Pro-gated through the
-  /// Arsiran Pro entitlement; returns false if the sheet was dismissed.
+  /// Arsiran Draw Pro entitlement; returns false if the sheet was dismissed.
   Future<bool> saveCustomSizePreset({
     required String name,
     required double width,
@@ -1224,7 +1224,7 @@ class StudioController extends ChangeNotifier {
     double dpi = defaultDpi,
   }) async {
     final unlocked = await _ensureExportProAccess(
-      'Save custom canvas size presets with Arsiran Pro.',
+      'Save custom canvas size presets with Arsiran Draw Pro.',
     );
     if (!unlocked) return false;
     final trimmed = normalizePresetName(name, fallback: 'Custom Size');
@@ -1581,12 +1581,12 @@ class StudioController extends ChangeNotifier {
       final reason = needsCanvasPro && needsDpiPro
           ? 'Free canvases are limited to ${kFreeMaxCanvasPixels.round()} px '
                 'per side and ${kFreeMaxExportDpi.round()} DPI. Unlock larger '
-                'canvases and higher resolution with Arsiran Pro.'
+                'canvases and higher resolution with Arsiran Draw Pro.'
           : needsCanvasPro
           ? 'Free canvases are limited to ${kFreeMaxCanvasPixels.round()} px per '
-                'side. Unlock larger canvas sizes with Arsiran Pro.'
+                'side. Unlock larger canvas sizes with Arsiran Draw Pro.'
           : 'Free resolution is limited to ${kFreeMaxExportDpi.round()} DPI. '
-                'Unlock higher resolution with Arsiran Pro.';
+                'Unlock higher resolution with Arsiran Draw Pro.';
       if (!await ensureProFeatureUnlocked(reason)) return;
     }
     final base = createBlankDocument(width, height);
@@ -1624,14 +1624,14 @@ class StudioController extends ChangeNotifier {
     if (synced.pages.length >= kFreeMaxPages &&
         !await ensureProFeatureUnlocked(
           'Free projects support up to $kFreeMaxPages pages. Unlock unlimited '
-          'pages with Arsiran Pro.',
+          'pages with Arsiran Draw Pro.',
         )) {
       return false;
     }
     if ((width > kFreeMaxCanvasPixels || height > kFreeMaxCanvasPixels) &&
         !await ensureProFeatureUnlocked(
           'Free canvases are limited to ${kFreeMaxCanvasPixels.round()} px per '
-          'side. Unlock larger canvas sizes with Arsiran Pro.',
+          'side. Unlock larger canvas sizes with Arsiran Draw Pro.',
         )) {
       return false;
     }
@@ -2944,7 +2944,7 @@ class StudioController extends ChangeNotifier {
     if (doc.palettes.length >= kFreeMaxPalettes &&
         !await ensureProFeatureUnlocked(
           'Free projects include up to $kFreeMaxPalettes custom palettes. '
-          'Unlock unlimited palettes with Arsiran Pro.',
+          'Unlock unlimited palettes with Arsiran Draw Pro.',
         )) {
       return false;
     }

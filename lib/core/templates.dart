@@ -62,7 +62,7 @@ class ProjectTemplate {
   final String? paletteId;
 
   /// Non-null for templates from a downloaded add-on pack. Add-on packs are
-  /// separate one-time products, not part of Arsiran Pro.
+  /// separate one-time products, not part of Arsiran Draw Pro.
   final String? packKey;
 
   /// Display title of the add-on pack that owns this template.

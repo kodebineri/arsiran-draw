@@ -165,7 +165,7 @@ class ArsiranPalette {
   static Color get accentSoft =>
       accentSoftForTheme(dark: isDark, liquid: isLiquid);
 
-  /// Warm gold used for Arsiran Pro markers, cards, and primary CTA.
+  /// Warm gold used for Arsiran Draw Pro markers, cards, and primary CTA.
   static Color get pro {
     switch (_preference) {
       case AppThemePreference.liquidDark:

@@ -16,8 +16,8 @@ const MethodChannel _pushAvailabilityChannel = MethodChannel(
 /// Firebase Console or your backend.
 const String arsiranPushUpdatesTopic = 'arsiran_updates';
 
-/// Segment topic for customers with Arsiran Pro active.
-const String arsiranPushProTopic = 'arsiran_pro';
+/// Segment topic for customers with Arsiran Draw Pro active.
+const String arsiranPushProTopic = 'arsiran_draw_pro';
 
 /// Segment topic for customers who own at least
 /// [arsiranPushPackCollectorMinPacks] add-on packs.
@@ -133,8 +133,9 @@ class FirebasePushNotificationService implements PushNotificationService {
     bool? hasPlayServices;
     if (supported && defaultTargetPlatform == TargetPlatform.android) {
       try {
-        hasPlayServices = await _pushAvailabilityChannel
-            .invokeMethod<bool>('isGooglePlayServicesAvailable');
+        hasPlayServices = await _pushAvailabilityChannel.invokeMethod<bool>(
+          'isGooglePlayServicesAvailable',
+        );
         supported = hasPlayServices == true;
       } catch (error) {
         debugPrint('Google Play services availability check failed: $error');
@@ -146,8 +147,7 @@ class FirebasePushNotificationService implements PushNotificationService {
     debugPrint(
       'Push notifications availability: $supported'
       '${defaultTargetPlatform == TargetPlatform.android ? ' '
-                '(Google Play services: ${hasPlayServices ?? false})'
-          : ''}',
+                '(Google Play services: ${hasPlayServices ?? false})' : ''}',
     );
     _available = supported;
     _detectedAvailability = supported;
@@ -226,7 +226,9 @@ class FirebasePushNotificationService implements PushNotificationService {
     final plugin = _localNotifications;
     if (plugin == null) return;
     try {
-      _notificationId = _notificationId >= 0x7ffffffe ? 1000 : _notificationId + 1;
+      _notificationId = _notificationId >= 0x7ffffffe
+          ? 1000
+          : _notificationId + 1;
       await plugin.show(
         id: _notificationId,
         title: title.trim().isEmpty ? 'Arsiran Draw' : title,

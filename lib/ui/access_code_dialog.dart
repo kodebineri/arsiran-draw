@@ -104,7 +104,7 @@ class _AccessCodeDialogState extends State<_AccessCodeDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Enter an active access code to unlock Arsiran Pro on this device.',
+              'Enter an active access code to unlock Arsiran Draw Pro on this device.',
               style: TextStyle(
                 color: muted,
                 fontSize: 11.5,

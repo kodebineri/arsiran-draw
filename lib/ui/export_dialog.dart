@@ -200,7 +200,7 @@ class _ExportDialogState extends State<_ExportDialog> {
     if (value > _maxDpi + 1e-6) {
       if (!await _ensurePro(
         'Free exports are limited to ${kFreeMaxExportDpi.round()} DPI. Unlock '
-        'higher export DPI with Arsiran Pro.',
+        'higher export DPI with Arsiran Draw Pro.',
       )) {
         return;
       }
@@ -295,7 +295,7 @@ class _ExportDialogState extends State<_ExportDialog> {
     final next = !_batchAllPages;
     if (next &&
         !await _ensurePro(
-          'Unlock batch export for all pages with Arsiran Pro.',
+          'Unlock batch export for all pages with Arsiran Draw Pro.',
         )) {
       return;
     }
@@ -423,7 +423,7 @@ class _ExportDialogState extends State<_ExportDialog> {
 
   Future<void> _applyPreset(ExportPreset preset) async {
     if (preset.options.usesProFeatures &&
-        !await _ensurePro('Unlock Pro export options with Arsiran Pro.')) {
+        !await _ensurePro('Unlock Pro export options with Arsiran Draw Pro.')) {
       return;
     }
     if (!mounted) return;
@@ -684,7 +684,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                       Expanded(
                         child: Text(
                           'Free: up to ${kFreeMaxExportDpi.round()} DPI · '
-                          'Upgrade to Arsiran Pro for up to '
+                          'Upgrade to Arsiran Draw Pro for up to '
                           '${kMaxExportDpi.round()} DPI',
                           key: ValueKey('export-dpi-limit-hint'),
                           style: TextStyle(
@@ -729,7 +729,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                     padding: EdgeInsets.only(top: 6),
                     child: Text(
                       'Free exports are limited to '
-                      '${kFreeMaxExportDpi.round()} DPI. Upgrade to Arsiran Pro '
+                      '${kFreeMaxExportDpi.round()} DPI. Upgrade to Arsiran Draw Pro '
                       'for higher export DPI.',
                       key: ValueKey('export-dpi-limit-message'),
                       style: TextStyle(

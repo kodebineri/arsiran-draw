@@ -1182,7 +1182,7 @@ class _ExportWorkflowPreviewState extends State<_ExportWorkflowPreview> {
                       if (_dpiChoices[i].$2) {
                         widget.onOpenPro(
                           'Export above 150 DPI (${_dpiChoices[i].$1} DPI) '
-                          'requires Arsiran Pro.',
+                          'requires Arsiran Draw Pro.',
                         );
                       } else {
                         setState(() => _dpi = _dpiChoices[i].$1);

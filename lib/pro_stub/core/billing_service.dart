@@ -86,14 +86,14 @@ abstract class BillingService extends ChangeNotifier {
   }) async =>
       BillingActionResult(
         BillingActionStatus.unavailable,
-        message: 'Arsiran Pro is not included in this build.',
+        message: 'Arsiran Draw Pro is not included in this build.',
         brushBundleUnlocked: brushBundleUnlocked,
       );
 }
 
 class DisabledBillingService extends BillingService {
   static const String _unavailableMessage =
-      'Arsiran Pro is not included in this build.';
+      'Arsiran Draw Pro is not included in this build.';
 
   @override
   bool get isPlatformSupported => false;

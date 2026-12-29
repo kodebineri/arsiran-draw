@@ -432,7 +432,7 @@ class SettingsPage extends StatelessWidget {
                                                             '${kFreeMaxExportDpi.round()} DPI. '
                                                             'Unlock higher '
                                                             'resolution with '
-                                                            'Arsiran Pro.',
+                                                            'Arsiran Draw Pro.',
                                                           );
                                                   if (!unlocked) return;
                                                 }
@@ -461,7 +461,7 @@ class SettingsPage extends StatelessWidget {
                                           child: Text(
                                             'Free: up to '
                                             '${kFreeMaxExportDpi.round()} DPI '
-                                            '· Upgrade to Arsiran Pro for up '
+                                            '· Upgrade to Arsiran Draw Pro for up '
                                             'to ${kMaxExportDpi.round()} DPI',
                                             key: const ValueKey(
                                               'settings-dpi-limit-hint',
@@ -486,8 +486,8 @@ class SettingsPage extends StatelessWidget {
                                 panel: panel,
                                 border: border,
                                 icon: LucideIcons.crown,
-                                title: 'Arsiran Pro',
-                                subtitle: 'Unlock Arsiran Pro with a one-time purchase, including special Pro pricing on add-on packs. Purchases are handled by Google Play or the App Store and can be restored on any device signed in to the same store account.',
+                                title: 'Arsiran Draw Pro',
+                                subtitle: 'Unlock Arsiran Draw Pro with a one-time purchase, including special Pro pricing on add-on packs. Purchases are handled by Google Play or the App Store and can be restored on any device signed in to the same store account.',
                                 child: _ProSettingsPanel(
                                   controller: controller,
                                 ),
@@ -1152,7 +1152,7 @@ class _ProSettingsPanel extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      unlocked ? 'Arsiran Pro Owned' : 'Arsiran Pro Locked',
+                      unlocked ? 'Arsiran Draw Pro Owned' : 'Arsiran Draw Pro Locked',
                       key: const ValueKey('settings-brush-bundle-status'),
                       style: TextStyle(
                         color: text,
@@ -1191,8 +1191,8 @@ class _ProSettingsPanel extends StatelessWidget {
                 label: busy
                     ? 'Opening…'
                     : (price == null
-                          ? 'Get Arsiran Pro'
-                          : 'Get Arsiran Pro · $price'),
+                          ? 'Get Arsiran Draw Pro'
+                          : 'Get Arsiran Draw Pro · $price'),
                 selected: true,
                 onTap: busy
                     ? () {}

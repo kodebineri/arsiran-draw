@@ -108,7 +108,7 @@ final List<_OnboardingSlideData> _onboardingSlides = [
     id: 'pro',
     icon: LucideIcons.crown,
     eyebrow: 'Arsiran Draw Pro',
-    title: 'Go further with Arsiran Pro',
+    title: 'Go further with Arsiran Draw Pro',
     description: 'Optional one-time upgrade. No subscription or sign-up.',
     mascotLine: 'One unlock. Every Pro tool included.',
     mascotAsset: 'assets/branding/onboarding_fox_celebrate.png',
@@ -193,7 +193,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Future<void> _openPro(String? reason) async {
     await widget.controller.ensureProFeatureUnlocked(
       reason ??
-          'Unlock Pro brushes, patterns, templates, and the full production toolkit with Arsiran Pro.',
+          'Unlock Pro brushes, patterns, templates, and the full production toolkit with Arsiran Draw Pro.',
     );
   }
 

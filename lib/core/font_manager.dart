@@ -770,7 +770,7 @@ class FontManager extends ChangeNotifier {
     }
     if (!_proUnlocked && _customFonts.length >= kFreeMaxCustomFonts) {
       throw const FormatException(
-        'Free version supports 1 custom font. Upgrade to Arsiran Pro for '
+        'Free version supports 1 custom font. Upgrade to Arsiran Draw Pro for '
         'unlimited custom fonts.',
       );
     }

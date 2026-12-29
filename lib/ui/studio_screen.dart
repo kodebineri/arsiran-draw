@@ -909,7 +909,7 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
         !controller.isProUnlocked) {
       final unlocked = await controller.ensureProFeatureUnlocked(
         'Free resolution is limited to ${kFreeMaxExportDpi.round()} DPI. '
-        'Unlock higher resolution with Arsiran Pro.',
+        'Unlock higher resolution with Arsiran Draw Pro.',
       );
       if (!unlocked || !mounted) return;
     }
@@ -919,7 +919,7 @@ class _DocumentSettingsDialogState extends State<_DocumentSettingsDialog> {
         !controller.isProUnlocked) {
       final unlocked = await controller.ensureProFeatureUnlocked(
         'Free canvases are limited to ${kFreeMaxCanvasPixels.round()} px per '
-        'side. Unlock larger canvas sizes with Arsiran Pro.',
+        'side. Unlock larger canvas sizes with Arsiran Draw Pro.',
       );
       if (!unlocked || !mounted) return;
     }
@@ -1295,7 +1295,7 @@ class _HeaderProBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final pro = ArsiranPalette.pro;
     return Tooltip(
-      message: 'Arsiran Pro active',
+      message: 'Arsiran Draw Pro active',
       child: Container(
         key: const ValueKey('header-pro-badge'),
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),

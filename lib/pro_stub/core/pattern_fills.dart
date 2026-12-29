@@ -77,7 +77,7 @@ const VectorPatternPreset _fallbackPattern = VectorPatternPreset(
   id: 'none',
   name: 'No pattern',
   category: PatternCategory.geometric,
-  description: 'Pattern fills are part of Arsiran Pro.',
+  description: 'Pattern fills are part of Arsiran Draw Pro.',
   marks: [],
 );
 

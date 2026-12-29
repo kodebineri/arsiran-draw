@@ -235,7 +235,7 @@ Future<void> showNewPageDialog(
   if (!controller.canAddPage &&
       !await controller.ensureProFeatureUnlocked(
         'Free projects support up to $kFreeMaxPages pages. Unlock unlimited '
-        'pages with Arsiran Pro.',
+        'pages with Arsiran Draw Pro.',
       )) {
     return;
   }
@@ -343,7 +343,7 @@ class _NewPageDialogState extends State<_NewPageDialog> {
         !widget.controller.isProUnlocked) {
       final unlocked = await widget.controller.ensureProFeatureUnlocked(
         'Free canvases are limited to ${kFreeMaxCanvasPixels.round()} px per '
-        'side. Unlock larger canvas sizes with Arsiran Pro.',
+        'side. Unlock larger canvas sizes with Arsiran Draw Pro.',
       );
       if (!unlocked || !mounted) return;
     }

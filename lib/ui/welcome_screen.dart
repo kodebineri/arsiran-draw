@@ -258,7 +258,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       return;
     }
     final unlocked = await c.ensureBrushBundleUnlocked(
-      reason: 'Save custom canvas size presets with Arsiran Pro.',
+      reason: 'Save custom canvas size presets with Arsiran Draw Pro.',
     );
     if (!unlocked || !mounted) return;
     if (widthPxRaw > c.maxCanvasPixels || heightPxRaw > c.maxCanvasPixels) {
@@ -1830,7 +1830,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       final unlocked = await c.ensureProFeatureUnlocked(
                         'Free canvases are limited to '
                         '${kFreeMaxCanvasPixels.round()} px per side. Unlock '
-                        'larger canvas sizes with Arsiran Pro.',
+                        'larger canvas sizes with Arsiran Draw Pro.',
                       );
                       if (!unlocked || !mounted) return;
                     }

@@ -135,7 +135,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('onboarding-next')));
     await tester.pumpAndSettle();
     expect(find.text('ARSIRAN DRAW PRO'), findsOneWidget);
-    expect(find.text('Go further with Arsiran Pro'), findsOneWidget);
+    expect(find.text('Go further with Arsiran Draw Pro'), findsOneWidget);
     expect(find.text('One unlock. Every Pro tool included.'), findsOneWidget);
     expect(
       find.text('Optional one-time upgrade. No subscription or sign-up.'),

@@ -7,7 +7,7 @@ Arsiran Draw supports **optional, opt-in push announcements** through Firebase C
 | Enable push | **Settings → Push Notifications → Announcements** toggle, or the final onboarding slide's **Enable notifications** card |
 | Notification permission | Requested from the OS only when the user turns push on (Android 13+ `POST_NOTIFICATIONS`, iOS alert/badge/sound) |
 | Topic `arsiran_updates` | Subscribed whenever push is enabled |
-| Topic `arsiran_pro` | Subscribed while Arsiran Pro is active (purchase, restore, or access code) |
+| Topic `arsiran_pro` | Subscribed while Arsiran Draw Pro is active (purchase, restore, or access code) |
 | Topic `arsiran_pack_collectors` | Subscribed when the device owns at least **3** add-on packs from the remote pack catalog |
 | Foreground Android notification | Local notification on channel `arsiran_updates`, icon `ic_stat_notify` |
 | Background/terminated notification | Standard FCM notification using default icon/channel metadata |
@@ -125,7 +125,7 @@ These topics are **group broadcasts**, not single-device sends.
 | Audience | Topic |
 |---|---|
 | Everyone with push enabled | `arsiran_updates` |
-| Arsiran Pro customers only | `arsiran_pro` |
+| Arsiran Draw Pro customers only | `arsiran_pro` |
 | Customers owning 3+ add-on packs | `arsiran_pack_collectors` |
 
 5. Select the Android app (and iOS app later) and send or schedule the campaign.
@@ -175,7 +175,7 @@ Manual device checks:
 - [ ] Settings → Push Notifications → **Announcements**; grant permission; toggle shows On.
 - [ ] Enable on a slow first Play services registration: toast says finishing setup, toggle stays On, and background retry completes without another tap (final toast `"Push notifications enabled"`).
 - [ ] Send a Firebase Console campaign to `arsiran_updates`; verify foreground, background, and terminated delivery.
-- [ ] Activate/unlock/restore Arsiran Pro → verify `arsiran_pro` subscription is added; lose Pro/disable → verify `arsiran_pro` unsubscribes while `arsiran_updates` stays.
+- [ ] Activate/unlock/restore Arsiran Draw Pro → verify `arsiran_pro` subscription is added; lose Pro/disable → verify `arsiran_pro` unsubscribes while `arsiran_updates` stays.
 - [ ] Own at least 3 catalog packs → verify `arsiran_pack_collectors` is added; below 3 → removed.
 - [ ] Disable the toggle or Reset All Settings → verify all topics unsubscribe and setting is off.
 - [ ] On a device/emulator without Google Play services → Settings push section and onboarding suggestion are hidden.

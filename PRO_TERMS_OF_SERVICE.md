@@ -1,15 +1,15 @@
 # Pro Terms of Service - Arsiran Draw
 
-**Version:** 1.1  
-**Effective date:** 27 December 2026
+**Version:** 1.2  
+**Effective date:** 29 December 2026
 
 **Summary:** One-time purchase. No subscription. Pro features stay available offline once unlocked.
 
-These Pro Terms apply to the Arsiran Pro purchase and the Pro-only features and assets supplied inside Arsiran Draw (the **"App"**). They work together with the App's Privacy & Network Policy, the Pro Asset License, and the Google Play or App Store terms that apply to the store account used for your purchase.
+These Pro Terms apply to the Arsiran Draw Pro purchase and the Pro-only features and assets supplied inside Arsiran Draw (the **"App"**). They work together with the App's Privacy & Network Policy, the Pro Asset License, and the Google Play or App Store terms that apply to the store account used for your purchase.
 
 ## 1. Acceptance
 
-By purchasing or using Arsiran Pro, you agree to these Pro Terms. If you do not agree, do not purchase or use Pro. If you are using the App for an organisation, you confirm that you have authority to accept these terms for that organisation.
+By purchasing or using Arsiran Draw Pro, you agree to these Pro Terms. If you do not agree, do not purchase or use Pro. If you are using the App for an organisation, you confirm that you have authority to accept these terms for that organisation.
 
 ## 2. What Pro includes
 
@@ -65,4 +65,4 @@ These terms, together with the Privacy & Network Policy, Pro Asset License, and 
 
 ---
 
-*Last updated: 23 December 2026.*
+*Last updated: 29 December 2026.*
