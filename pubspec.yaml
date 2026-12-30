@@ -1,7 +1,7 @@
 name: arsiran_draw
 description: "Phone & tablet vector illustration studio for stylus and touch."
 publish_to: 'none'
-version: 1.0.1+2
+version: 1.0.2+2
 
 environment:
   sdk: ^3.14.0
