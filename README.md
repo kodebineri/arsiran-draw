@@ -101,6 +101,18 @@ Push notifications require Google Play services (`com.google.android.gms`) on An
 
 **Push notifications (Firebase Cloud Messaging):** Android uses the committed `android/app/google-services.json`. The in-app **Settings → Push Notifications** toggle is off by default; enabling it requests OS notification permission and subscribes to the matching announcement topics: `arsiran_updates` (everyone opted in), `arsiran_pro` (Pro unlocked), and `arsiran_pack_collectors` (3+ add-on packs owned). Send announcements from Firebase Console → Messaging → New campaign → choose the target topic (`arsiran_updates` for everyone opted in, `arsiran_pro` for Pro members, or `arsiran_pack_collectors` for owners of 3+ add-on packs; topic membership updates automatically when Pro/pack ownership changes or purchases are restored; these are group broadcasts — per-device targeting needs a backend). iOS additionally requires adding `ios/Runner/GoogleService-Info.plist` to the Runner target, enabling the **Push Notifications** capability, and uploading an APNs auth key to Firebase before notifications work on a Mac-built iOS app. See [PUSH_NOTIFICATION_SETUP.md](PUSH_NOTIFICATION_SETUP.md) for full Firebase/Android/iOS setup, topic segments, sending campaigns from Firebase Console, and verification.
 
+## GitHub Actions releases
+
+Android release builds (debug APK, release APK, and release AAB) are built and published as GitHub Releases in the private `kodebineri/arsiran-draw-pro` repository. Its `Android Release` workflow checks out this public app repository, mounts the private Pro overlay, builds the full Pro app, and attaches these files to the private repository's release:
+
+- `arsiran-draw-<tag>-debug.apk`
+- `arsiran-draw-<tag>-release.apk`
+- `arsiran-draw-<tag>-release.aab`
+
+Because the release lives in the private repository, the assets are visible only to repository collaborators. See `arsiran-draw-pro/README.md` for triggers, the optional `app_ref` input, and the required signing/RevenueCat secrets.
+
+The public repository itself does not publish GitHub Releases.
+
 ## Quality checks
 
 ```bash
