@@ -562,6 +562,11 @@ class _InspectorPanelState extends State<InspectorPanel> {
   final Set<String> _collapsedLayers = {};
   final Set<String> _collapsedContainers = {};
   final GlobalKey _panelStackKey = GlobalKey();
+  final Map<String, GlobalKey> _layerRowKeys = {};
+  static const Offset _layerDragAnchor = Offset(12, 16);
+  String? _layerDropTargetId;
+  bool _layerDropAbove = false;
+  bool _layerDropIsMask = false;
   Timer? _layerPulseTimer;
   int? _layerPulsePointer;
   Offset? _layerPulseStartGlobal;
@@ -591,6 +596,83 @@ class _InspectorPanelState extends State<InspectorPanel> {
       _layerPulseLocal = null;
       if (mounted) setState(() {});
     }
+  }
+
+  GlobalKey _layerRowKey(String objectId) => _layerRowKeys.putIfAbsent(
+    objectId,
+    () => GlobalKey(debugLabel: 'layer-row-$objectId'),
+  );
+
+  ({bool mask, bool above}) _layerDropZoneFor(
+    String rowObjectId,
+    Offset feedbackOffset,
+  ) {
+    final pointerGlobal = feedbackOffset + _layerDragAnchor;
+    final box =
+        _layerRowKeys[rowObjectId]?.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || box.size.height <= 0) {
+      return (mask: true, above: false);
+    }
+    final local = box.globalToLocal(pointerGlobal);
+    final ratio = (local.dy / box.size.height).clamp(0.0, 1.0);
+    if (ratio <= 0.28) return (mask: false, above: true);
+    if (ratio >= 0.72) return (mask: false, above: false);
+    return (mask: true, above: false);
+  }
+
+  ({bool mask, bool above, bool reorder}) _layerRowDropPlan(
+    _LayerDragPayload payload,
+    VectorObject target,
+    List<VectorObject> layerObjs,
+    Offset feedbackOffset,
+  ) {
+    final source = layerObjs
+        .where((o) => o.id == payload.objectId)
+        .firstOrNull;
+    final sameParent =
+        source != null &&
+        getHierarchyParent(layerObjs, source)?.id ==
+            getHierarchyParent(layerObjs, target)?.id;
+    final zone = _layerDropZoneFor(target.id, feedbackOffset);
+    final canClip =
+        canActAsClipMask(target) &&
+        !wouldCreateClipCycle(c.doc.objects, payload.objectId, target.id);
+    if (sameParent) {
+      if (!zone.mask) {
+        return (mask: false, above: zone.above, reorder: true);
+      }
+      if (canClip) return (mask: true, above: false, reorder: false);
+      return (mask: false, above: false, reorder: true);
+    }
+    if (canClip) return (mask: true, above: false, reorder: false);
+    return (mask: false, above: false, reorder: false);
+  }
+
+  void _updateLayerDropHint(
+    String rowObjectId, {
+    required bool mask,
+    required bool above,
+  }) {
+    if (_layerDropTargetId == rowObjectId &&
+        _layerDropIsMask == mask &&
+        _layerDropAbove == above) {
+      return;
+    }
+    setState(() {
+      _layerDropTargetId = rowObjectId;
+      _layerDropIsMask = mask;
+      _layerDropAbove = above;
+    });
+  }
+
+  void _clearLayerDropHint(String rowObjectId) {
+    if (_layerDropTargetId != rowObjectId) return;
+    if (!mounted) return;
+    setState(() {
+      _layerDropTargetId = null;
+      _layerDropIsMask = false;
+      _layerDropAbove = false;
+    });
   }
 
   void _onLayerRowPointerDown(PointerDownEvent e) {
@@ -4110,7 +4192,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
               SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  "Drag a component's grip onto another layer to move it, or onto an item in the same layer to mask it.",
+                  "Drag a component's grip onto another layer to move it, above or below a sibling in the same layer to reorder it, or onto an item's center to mask it.",
                   style: TextStyle(
                     fontSize: 11,
                     height: 1.4,
@@ -4409,6 +4491,8 @@ class _InspectorPanelState extends State<InspectorPanel> {
                 layerId: obj.layerId,
               ),
               rootOverlay: true,
+              dragAnchorStrategy: (draggable, context, position) =>
+                  _layerDragAnchor,
               feedback: _buildLayerDragFeedback(obj),
               onDragStarted: _clearLayerPulse,
               childWhenDragging: Opacity(
@@ -4550,6 +4634,10 @@ class _InspectorPanelState extends State<InspectorPanel> {
       ),
     );
 
+    final keyedRow = KeyedSubtree(
+      key: _layerRowKey(obj.id),
+      child: row,
+    );
     final dragPayload = _LayerDragPayload(
       objectId: obj.id,
       layerId: obj.layerId,
@@ -4557,6 +4645,8 @@ class _InspectorPanelState extends State<InspectorPanel> {
     final holdDraggable = LongPressDraggable<_LayerDragPayload>(
       data: dragPayload,
       rootOverlay: true,
+      dragAnchorStrategy: (draggable, context, position) =>
+          _layerDragAnchor,
       feedback: _buildLayerDragFeedback(obj),
       onDragStarted: _clearLayerPulse,
       childWhenDragging: Opacity(opacity: 0.35, child: row),
@@ -4565,7 +4655,7 @@ class _InspectorPanelState extends State<InspectorPanel> {
         onPointerMove: _onLayerRowPointerMove,
         onPointerUp: _onLayerRowPointerUp,
         onPointerCancel: _onLayerRowPointerCancel,
-        child: row,
+        child: keyedRow,
       ),
     );
 
@@ -4574,24 +4664,80 @@ class _InspectorPanelState extends State<InspectorPanel> {
         final payload = details.data;
         if (payload.objectId == obj.id) return false;
         if (payload.layerId != obj.layerId) return false;
-        if (!canActAsClipMask(obj)) return false;
-        if (wouldCreateClipCycle(c.doc.objects, payload.objectId, obj.id)) {
-          return false;
-        }
+        final plan = _layerRowDropPlan(payload, obj, layerObjs, details.offset);
+        if (!plan.mask && !plan.reorder) return false;
+        _updateLayerDropHint(obj.id, mask: plan.mask, above: plan.above);
         return true;
       },
+      onMove: (details) {
+        final plan = _layerRowDropPlan(
+          details.data,
+          obj,
+          layerObjs,
+          details.offset,
+        );
+        if (!plan.mask && !plan.reorder) return;
+        _updateLayerDropHint(obj.id, mask: plan.mask, above: plan.above);
+      },
+      onLeave: (data) => _clearLayerDropHint(obj.id),
       onAcceptWithDetails: (details) {
-        c.clipObjectToTarget(details.data.objectId, obj.id);
+        final plan = _layerRowDropPlan(
+          details.data,
+          obj,
+          layerObjs,
+          details.offset,
+        );
+        if (plan.mask) {
+          c.clipObjectToTarget(details.data.objectId, obj.id);
+        } else if (plan.reorder) {
+          c.reorderObjectWithinLayer(
+            details.data.objectId,
+            obj.id,
+            above: plan.above,
+          );
+        }
+        _clearLayerDropHint(obj.id);
       },
       builder: (context, candidateData, rejectedData) {
-        if (candidateData.isEmpty) return holdDraggable;
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            color: ArsiranPalette.adapt(Color(0x2622D3EE)),
-            border: Border.all(color: ArsiranPalette.adapt(Color(0xFF22D3EE))),
-          ),
-          child: holdDraggable,
-        );
+        final hovering =
+            candidateData.isNotEmpty && _layerDropTargetId == obj.id;
+        if (hovering && _layerDropIsMask) {
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              color: ArsiranPalette.adapt(Color(0x2622D3EE)),
+              border: Border.all(color: ArsiranPalette.adapt(Color(0xFF22D3EE))),
+            ),
+            child: holdDraggable,
+          );
+        }
+        if (hovering) {
+          final above = _layerDropAbove;
+          return Stack(
+            children: [
+              holdDraggable,
+              Positioned(
+                left: 0,
+                right: 0,
+                top: above ? 0 : null,
+                bottom: above ? null : 0,
+                height: 3,
+                child: IgnorePointer(
+                  child: Container(
+                    key: ValueKey(
+                      'layer-reorder-indicator-${above ? 'above' : 'below'}-${obj.id}',
+                    ),
+                    margin: EdgeInsets.symmetric(horizontal: 6),
+                    decoration: BoxDecoration(
+                      color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
+        return holdDraggable;
       },
     );
 

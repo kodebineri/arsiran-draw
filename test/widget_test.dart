@@ -2053,6 +2053,196 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
+  test(
+    'rotated viewport maps coordinates and keeps zoom/fit focused on center',
+    () async {
+      final controller = StudioController(
+        store: _MemoryProjectStore(),
+        settingsStore: _MemorySettingsStore(),
+      );
+      addTearDown(controller.dispose);
+      await controller.init();
+      await controller.createCustomProject(
+        name: 'Rotation Math',
+        width: 800,
+        height: 600,
+        backgroundColor: '#FFFFFF',
+        transparentBackground: false,
+      );
+      controller.setCanvasSize(const Size(1000, 800));
+      controller.setViewport(
+        const ViewportState(
+          panX: 40,
+          panY: 60,
+          zoom: 0.75,
+          rotation: math.pi / 3,
+        ),
+      );
+      final vp = controller.viewport;
+      final world = vp.screenToWorld(const Point(321, 222));
+      final screen = vp.worldToScreen(world);
+      expect(screen.x, closeTo(321, 0.001));
+      expect(screen.y, closeTo(222, 0.001));
+
+      const center = Point(500, 400);
+      final worldBeforeZoom = vp.screenToWorld(center);
+      controller.zoomBy(1.5);
+      final worldAfterZoom = controller.viewport.screenToWorld(center);
+      expect(worldAfterZoom.x, closeTo(worldBeforeZoom.x, 0.001));
+      expect(worldAfterZoom.y, closeTo(worldBeforeZoom.y, 0.001));
+      expect(controller.viewport.rotation, closeTo(vp.rotation, 1e-6));
+      expect(
+        controller.viewport.zoom,
+        closeTo(
+          (vp.zoom * 1.5).clamp(minViewportZoom, maxViewportZoom),
+          1e-6,
+        ),
+      );
+
+      controller.fitToScreen();
+      expect(controller.viewport.rotation, closeTo(vp.rotation, 1e-6));
+      final centerScreen = controller.viewport.worldToScreen(
+        const Point(400, 300),
+      );
+      expect(centerScreen.x, closeTo(500, 0.01));
+      expect(centerScreen.y, closeTo(400, 0.01));
+
+      final zoomBeforeReset = controller.viewport.zoom;
+      final centerWorld = controller.viewport.screenToWorld(center);
+      controller.resetViewRotation();
+      expect(controller.viewport.rotation, 0);
+      expect(controller.viewport.zoom, closeTo(zoomBeforeReset, 1e-6));
+      final centerAfterReset = controller.viewport.screenToWorld(center);
+      expect(centerAfterReset.x, closeTo(centerWorld.x, 0.001));
+      expect(centerAfterReset.y, closeTo(centerWorld.y, 0.001));
+    },
+  );
+
+  testWidgets('two-finger twist rotates the canvas and reset restores it', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Rotate Gesture',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    controller.setShowRulers(true);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final canvasRect = tester.getRect(find.byType(StudioCanvas));
+    final localCenter = Offset(
+      canvasRect.width / 2,
+      canvasRect.height / 2,
+    );
+    final initial = controller.viewport;
+    final worldAtCenter = initial.screenToWorld(
+      Point(localCenter.dx, localCenter.dy),
+    );
+    expect(find.byKey(const ValueKey('reset-view-rotation')), findsNothing);
+
+    final first = await tester.startGesture(
+      canvasRect.center - const Offset(100, 0),
+      pointer: 11,
+      kind: PointerDeviceKind.touch,
+    );
+    final second = await tester.startGesture(
+      canvasRect.center + const Offset(100, 0),
+      pointer: 12,
+      kind: PointerDeviceKind.touch,
+    );
+    await tester.pump(const Duration(milliseconds: 20));
+    // Twist the two fingers 90° around the pinch midpoint while keeping the
+    // spacing equal so the zoom stays the same.
+    await first.moveTo(canvasRect.center - const Offset(0, 100));
+    await tester.pump(const Duration(milliseconds: 20));
+    await second.moveTo(canvasRect.center + const Offset(0, 100));
+    await tester.pump(const Duration(milliseconds: 20));
+    await tester.pump();
+
+    expect(controller.viewport.rotation, closeTo(math.pi / 2, 0.05));
+    expect(controller.viewport.zoom, closeTo(initial.zoom, 0.001));
+    final rotatedCenter = controller.viewport.screenToWorld(
+      Point(localCenter.dx, localCenter.dy),
+    );
+    expect(rotatedCenter.x, closeTo(worldAtCenter.x, 0.5));
+    expect(rotatedCenter.y, closeTo(worldAtCenter.y, 0.5));
+    expect(tester.takeException(), isNull);
+
+    await first.up();
+    await second.up();
+    await tester.pumpAndSettle();
+    expect(controller.viewport.rotation, closeTo(math.pi / 2, 0.05));
+
+    final resetButton = find.byKey(const ValueKey('reset-view-rotation'));
+    expect(resetButton, findsOneWidget);
+    await tester.tap(resetButton);
+    await tester.pumpAndSettle();
+    expect(controller.viewport.rotation, 0);
+    expect(controller.viewport.zoom, closeTo(initial.zoom, 0.001));
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('rotated header fits tablet width and offers rotation reset', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(900, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Tablet Rotation',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    controller.setViewport(
+      controller.viewport.copyWith(rotation: math.pi / 6),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('reset-view-rotation')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'palm rejection beta lets stylus draw while palm touches are ignored and touch pans when stylus is up',
     (tester) async {
@@ -2408,6 +2598,7 @@ void main() {
     expect(controller.contextMenu, isNotNull);
     expect(find.text('Copy'), findsOneWidget);
     expect(find.text('Paste'), findsOneWidget);
+    expect(find.text('Export Selection…'), findsOneWidget);
     expect(find.text('Menu Rect'), findsWidgets);
     await gesture.up();
     await tester.pumpAndSettle();
@@ -2416,6 +2607,72 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.clipboardObjects.length, 1);
     expect(controller.contextMenu, isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('context menu Export Selection opens pre-scoped export dialog', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Sticker Sheet',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    controller.addObject(
+      RectObject(
+        id: 'menu-sticker',
+        name: 'Fox Sticker',
+        layerId: controller.activeLayerId,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(strokeEnabled: false),
+        x: 300,
+        y: 200,
+        width: 200,
+        height: 150,
+      ),
+    );
+    controller.clearSelection();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final canvasRect = tester.getRect(find.byType(StudioCanvas));
+    final gesture = await tester.startGesture(canvasRect.center);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(controller.contextMenu, isNotNull);
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Export Selection…'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('export-selection-scope')), findsOneWidget);
+    expect(
+      find.text('1 object · 200 × 150 px · transparent background'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Selection ·'), findsWidgets);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 2));
   });
 
@@ -5120,6 +5377,186 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
+  test('reorderObjectWithinLayer reorders siblings only', () async {
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Reorder Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final layerId = controller.activeLayerId;
+    VectorObject rect(String id, {String? groupParentId}) => RectObject(
+      id: id,
+      name: id,
+      layerId: layerId,
+      visible: true,
+      locked: false,
+      groupParentId: groupParentId,
+      style: const ObjectStyle(strokeEnabled: false),
+      x: 10,
+      y: 10,
+      width: 40,
+      height: 40,
+    );
+    controller.addObject(rect('a'), select: false);
+    controller.addObject(rect('b'), select: false);
+    controller.addObject(rect('c'), select: false);
+    expect(controller.doc.objects.map((o) => o.id), ['a', 'b', 'c']);
+
+    expect(
+      controller.reorderObjectWithinLayer('a', 'b', above: true),
+      isTrue,
+    );
+    expect(controller.doc.objects.map((o) => o.id), ['b', 'a', 'c']);
+    expect(
+      controller.reorderObjectWithinLayer('a', 'b', above: false),
+      isTrue,
+    );
+    expect(controller.doc.objects.map((o) => o.id), ['a', 'b', 'c']);
+
+    // Group children can reorder among siblings, but not relative to a
+    // top-level object or an object in another layer.
+    controller.addObject(
+      GroupObject(
+        id: 'g',
+        name: 'Group',
+        layerId: layerId,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(fillEnabled: false, strokeEnabled: false),
+      ),
+      select: false,
+    );
+    controller.addObject(rect('c1', groupParentId: 'g'), select: false);
+    controller.addObject(rect('c2', groupParentId: 'g'), select: false);
+    expect(
+      controller.reorderObjectWithinLayer('c1', 'c2', above: true),
+      isTrue,
+    );
+    final ids = controller.doc.objects.map((o) => o.id).toList();
+    expect(ids.indexOf('c1'), greaterThan(ids.indexOf('c2')));
+    expect(
+      controller.reorderObjectWithinLayer('a', 'c1', above: true),
+      isFalse,
+    );
+    controller.addLayer();
+    final layer2 = controller.activeLayerId;
+    controller.addObject(
+      RectObject(
+        id: 'other-layer',
+        name: 'Other Layer',
+        layerId: layer2,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(strokeEnabled: false),
+        x: 10,
+        y: 10,
+        width: 40,
+        height: 40,
+      ),
+      select: false,
+    );
+    expect(
+      controller.reorderObjectWithinLayer('a', 'other-layer', above: true),
+      isFalse,
+    );
+  });
+
+  testWidgets('layers view reorders siblings by dragging to row edges', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = StudioController(store: _MemoryProjectStore());
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Layer Reorder Test',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final layerId = controller.activeLayerId;
+    for (final id in ['a', 'b', 'c']) {
+      controller.addObject(
+        RectObject(
+          id: id,
+          name: 'Layer $id',
+          layerId: layerId,
+          visible: true,
+          locked: false,
+          style: const ObjectStyle(),
+          x: 40,
+          y: 40,
+          width: 80,
+          height: 80,
+        ),
+        select: false,
+      );
+    }
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => StudioScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Layers').first);
+    await tester.pumpAndSettle();
+
+    final gripA = find.byKey(const ValueKey('layer-drag-grip-a'));
+    await tester.ensureVisible(gripA);
+    await tester.pumpAndSettle();
+    final rowB = find.byKey(const ValueKey('layer-row-b'));
+    await tester.ensureVisible(rowB);
+    await tester.pumpAndSettle();
+    final rowBRect = tester.getRect(rowB);
+    final gripCenter = tester.getCenter(gripA);
+    final dropPoint = Offset(
+      rowBRect.center.dx,
+      rowBRect.top + rowBRect.height * 0.12,
+    );
+    final gesture = await tester.startGesture(gripCenter);
+    await tester.pump(const Duration(milliseconds: 60));
+    await gesture.moveTo(Offset.lerp(gripCenter, dropPoint, 0.5)!);
+    await tester.pump(const Duration(milliseconds: 40));
+    await gesture.moveTo(dropPoint);
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(
+      find.byKey(const ValueKey('layer-reorder-indicator-above-b')),
+      findsOneWidget,
+    );
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(
+      controller.doc.objects.map((o) => o.id),
+      ['b', 'a', 'c'],
+    );
+    final rowARect = tester.getRect(find.byKey(const ValueKey('layer-row-a')));
+    final rowBRectAfter = tester.getRect(
+      find.byKey(const ValueKey('layer-row-b')),
+    );
+    final rowCRect = tester.getRect(find.byKey(const ValueKey('layer-row-c')));
+    expect(rowARect.top, lessThan(rowBRectAfter.top));
+    expect(rowCRect.top, lessThan(rowARect.top));
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('fill transparency readout updates live while dragging', (
     tester,
   ) async {
@@ -6249,6 +6686,94 @@ void main() {
     await tester.pumpAndSettle();
     expect(request!.action, ExportAction.share);
     expect(request!.format, ExportFormat.png);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('export dialog offers free selection-only cropped export', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = StudioController(
+      store: _MemoryProjectStore(),
+      settingsStore: _MemorySettingsStore(),
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.createCustomProject(
+      name: 'Sticker Sheet',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final layerId = controller.doc.layers.first.id;
+    controller.addObject(
+      RectObject(
+        id: 'sticker',
+        name: 'Fox Sticker',
+        layerId: layerId,
+        visible: true,
+        locked: false,
+        style: const ObjectStyle(strokeEnabled: false),
+        x: 100,
+        y: 120,
+        width: 80,
+        height: 50,
+      ),
+    );
+    ExportRequest? request;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                key: const ValueKey('open-selection-export'),
+                onPressed: () async {
+                  request = await showExportDialog(
+                    context,
+                    doc: controller.doc,
+                    controller: controller,
+                  );
+                },
+                child: const Text('Open Selection Export'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('open-selection-export')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('export-selection-scope')), findsOneWidget);
+    expect(
+      find.text('1 object · 80 × 50 px · transparent background'),
+      findsOneWidget,
+    );
+    // Selection-only export does not apply to project JSON; switching to
+    // selection mode falls back to PNG and disables the JSON card.
+    await tester.tap(find.byKey(const ValueKey('export-format-json')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('export-selection-only')));
+    await tester.pump();
+    expect(find.textContaining('Selection ·'), findsWidgets);
+    expect(
+      find.textContaining('80 × 50 px'),
+      findsWidgets,
+    );
+    final jsonCard = tester.widget<InkWell>(
+      find.byKey(const ValueKey('export-format-json')),
+    );
+    expect(jsonCard.onTap, isNull);
+    await tester.tap(find.byKey(const ValueKey('export-confirm')));
+    await tester.pumpAndSettle();
+    expect(request, isNotNull);
+    expect(request!.format, ExportFormat.png);
+    expect(request!.selectionOnly, isTrue);
     expect(tester.takeException(), isNull);
   });
 

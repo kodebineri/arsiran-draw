@@ -23,7 +23,7 @@ class PackManager extends ChangeNotifier {
     PackCatalogService? catalogService,
     http.Client? httpClient,
     Future<dynamic> Function()? directoryProvider,
-    String appVersion = kArsiranPackAppVersion,
+    String? appVersion,
   });
 
   final BillingService billing;
@@ -55,10 +55,9 @@ class PackManager extends ChangeNotifier {
   Future<BillingActionResult> purchasePack(
     RemotePack pack, {
     required bool isPro,
-  }) async =>
-      BillingActionResult(
-        BillingActionStatus.unavailable,
-        message: 'Add-on packs are not included in this build.',
-        brushBundleUnlocked: billing.brushBundleUnlocked,
-      );
+  }) async => BillingActionResult(
+    BillingActionStatus.unavailable,
+    message: 'Add-on packs are not included in this build.',
+    brushBundleUnlocked: billing.brushBundleUnlocked,
+  );
 }

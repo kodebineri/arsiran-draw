@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 
 import '../pro_bridge/pro_api.dart';
+import '../core/app_info.dart';
 import '../core/boolean_ops.dart';
 import '../core/access_code_service.dart';
 import '../core/connector.dart';
@@ -71,12 +72,11 @@ class PenDraft {
     Point? hoverPoint,
     bool clearHover = false,
     bool? closingHover,
-  }) =>
-      PenDraft(
-        nodes: nodes ?? this.nodes,
-        hoverPoint: clearHover ? null : (hoverPoint ?? this.hoverPoint),
-        closingHover: closingHover ?? this.closingHover,
-      );
+  }) => PenDraft(
+    nodes: nodes ?? this.nodes,
+    hoverPoint: clearHover ? null : (hoverPoint ?? this.hoverPoint),
+    closingHover: closingHover ?? this.closingHover,
+  );
 }
 
 class StudioController extends ChangeNotifier {
@@ -91,19 +91,20 @@ class StudioController extends ChangeNotifier {
     AccessCodeService? accessCodeService,
     PushNotificationService? pushNotificationService,
     PackManager? packManager,
+    AppInfo? appInfo,
     Duration pushSubscriptionRetryDelay = const Duration(seconds: 10),
-  })  : _store = store ?? ProjectStore(),
-        _files = fileService ?? ProjectFileService(),
-        _assets = assetService ?? FreeAssetService(),
-        _settingsStore = settingsStore ?? SettingsStore(),
-        _billing = billingService ?? createDefaultBillingService(),
-        _googleDrive =
-            googleDriveService ?? createDefaultGoogleDriveService(),
-        _printService = printService ?? createDefaultPrintService(),
-        _accessCode = accessCodeService ?? createDefaultAccessCodeService(),
-        _push =
-            pushNotificationService ?? createDefaultPushNotificationService(),
-        _pushRetryDelay = pushSubscriptionRetryDelay {
+  }) : _store = store ?? ProjectStore(),
+       _files = fileService ?? ProjectFileService(),
+       _assets = assetService ?? FreeAssetService(),
+       _settingsStore = settingsStore ?? SettingsStore(),
+       _billing = billingService ?? createDefaultBillingService(),
+       _googleDrive = googleDriveService ?? createDefaultGoogleDriveService(),
+       _printService = printService ?? createDefaultPrintService(),
+       _accessCode = accessCodeService ?? createDefaultAccessCodeService(),
+       _push =
+           pushNotificationService ?? createDefaultPushNotificationService(),
+       _pushRetryDelay = pushSubscriptionRetryDelay {
+    _appInfo = appInfo ?? AppInfo.current;
     _packs = packManager ?? PackManager(billing: _billing);
     _packs.addListener(_handlePacksChanged);
     _billing.addListener(_handleBillingChanged);
@@ -120,6 +121,7 @@ class StudioController extends ChangeNotifier {
   final AccessCodeService _accessCode;
   final PushNotificationService _push;
   final Duration _pushRetryDelay;
+  late AppInfo _appInfo;
   late final PackManager _packs;
   static const int _kPushRetryMaxAttempts = 6;
   bool pushNotificationsBusy = false;
@@ -135,8 +137,9 @@ class StudioController extends ChangeNotifier {
   bool _lastKnownProUnlocked = false;
   bool _awaitingUnlockConfirmation = false;
   ProUpgradePresenter? _proUpgradePresenter;
-  final ValueNotifier<AppSettings> settingsNotifier =
-      ValueNotifier(const AppSettings());
+  final ValueNotifier<AppSettings> settingsNotifier = ValueNotifier(
+    const AppSettings(),
+  );
 
   AppSettings settings = const AppSettings();
   bool _previewActive = false;
@@ -199,6 +202,7 @@ class StudioController extends ChangeNotifier {
   final ValueNotifier<int> canvasRepaint = ValueNotifier<int>(0);
   final ValueNotifier<int> documentRepaint = ValueNotifier<int>(0);
   final ValueNotifier<double> zoomNotifier = ValueNotifier<double>(0.75);
+  final ValueNotifier<double> rotationNotifier = ValueNotifier<double>(0);
   Timer? _toastTimer;
   Timer? _autosaveTimer;
 
@@ -221,9 +225,11 @@ class StudioController extends ChangeNotifier {
 
   bool get canReleaseSelectedClips {
     final selectedIds = selectedObjectIds.toSet();
-    return doc.objects.any((o) =>
-        (selectedIds.contains(o.id) && o.clipParentId != null) ||
-        (o.clipParentId != null && selectedIds.contains(o.clipParentId)));
+    return doc.objects.any(
+      (o) =>
+          (selectedIds.contains(o.id) && o.clipParentId != null) ||
+          (o.clipParentId != null && selectedIds.contains(o.clipParentId)),
+    );
   }
 
   bool _canBreakApartPath(PathObject obj) {
@@ -233,14 +239,146 @@ class StudioController extends ChangeNotifier {
   }
 
   bool get canBreakApartSelectedCurves => selectedObjects.any(
-        (obj) => obj is PathObject && _canBreakApartPath(obj),
-      );
+    (obj) => obj is PathObject && _canBreakApartPath(obj),
+  );
 
   BoundingBox? get selectedBounds {
     if (selectedObjects.isEmpty) return null;
     final bounds = _combinedBounds(selectedObjects);
     if (!bounds.x.isFinite || !bounds.width.isFinite) return null;
     return bounds;
+  }
+
+  /// Bounding box of the current selection including stroke width, outer
+  /// effects, and blur overflow. Used by the free Export Selection feature to
+  /// crop the temporary export artboard so strokes are not clipped.
+  BoundingBox? get exportSelectionBounds {
+    final selected = selectedObjects;
+    if (selected.isEmpty) return null;
+    final included = _collectWithDescendants(selected.map((o) => o.id));
+    final leaves = included.where((o) => o is! GroupObject).toList();
+    if (leaves.isEmpty) {
+      final fallback = _combinedBounds(selected);
+      if (!fallback.x.isFinite || !fallback.width.isFinite) return null;
+      return fallback;
+    }
+    var minX = double.infinity;
+    var minY = double.infinity;
+    var maxX = -double.infinity;
+    var maxY = -double.infinity;
+    for (final leaf in leaves) {
+      final box = _objectVisualBounds(leaf);
+      if (box.x < minX) minX = box.x;
+      if (box.y < minY) minY = box.y;
+      if (box.right > maxX) maxX = box.right;
+      if (box.bottom > maxY) maxY = box.bottom;
+    }
+    if (!minX.isFinite || !minY.isFinite) return null;
+    return BoundingBox(
+      minX,
+      minY,
+      math.max(1.0, maxX - minX),
+      math.max(1.0, maxY - minY),
+    );
+  }
+
+  BoundingBox _objectVisualBounds(VectorObject obj) {
+    final base = getEffectiveObjectBounds(obj, doc.objects);
+    var left = base.x;
+    var top = base.y;
+    var right = base.right;
+    var bottom = base.bottom;
+    final style = obj.style;
+    if (style.strokeEnabled && style.strokeWidth > 0) {
+      final half = style.strokeWidth / 2;
+      left -= half;
+      top -= half;
+      right += half;
+      bottom += half;
+    }
+    if (style.shadowEnabled) {
+      final blur = style.shadowBlur.abs();
+      left -= blur + math.max(0, -style.shadowOffsetX);
+      right += blur + math.max(0, style.shadowOffsetX);
+      top -= blur + math.max(0, -style.shadowOffsetY);
+      bottom += blur + math.max(0, style.shadowOffsetY);
+    }
+    for (final effect in style.effects) {
+      if (effect.isInner) continue;
+      final radius = effect.radius.abs();
+      if (effect.isOuter) {
+        left -= radius + math.max(0, -effect.offsetX);
+        right += radius + math.max(0, effect.offsetX);
+        top -= radius + math.max(0, -effect.offsetY);
+        bottom += radius + math.max(0, effect.offsetY);
+      } else if (effect.kind == EffectKind.blurGaussian) {
+        left -= radius;
+        right += radius;
+        top -= radius;
+        bottom += radius;
+      } else if (effect.kind == EffectKind.blurMotion) {
+        final reach = radius / 2;
+        final angle = effect.angle * math.pi / 180;
+        final dx = (math.cos(angle) * reach).abs();
+        final dy = (math.sin(angle) * reach).abs();
+        left -= dx;
+        right += dx;
+        top -= dy;
+        bottom += dy;
+      }
+    }
+    return BoundingBox(
+      left,
+      top,
+      math.max(1.0, right - left),
+      math.max(1.0, bottom - top),
+    );
+  }
+
+  /// Builds a single-page document containing only the current selection,
+  /// translated to the origin and cropped to [exportSelectionBounds] with a
+  /// transparent background. Returns null when nothing is selected.
+  VectorDocument? _selectionExportDocument() {
+    final roots = selectedObjects;
+    if (roots.isEmpty) return null;
+    final bounds = exportSelectionBounds;
+    if (bounds == null) return null;
+    final included = _collectWithDescendants(roots.map((o) => o.id));
+    if (included.isEmpty) return null;
+    final ids = included.map((o) => o.id).toSet();
+    final dx = -bounds.x;
+    final dy = -bounds.y;
+    final translated = included.map((o) {
+      final moved = translateObject(o, dx, dy);
+      final missingClip =
+          o.clipParentId != null && !ids.contains(o.clipParentId);
+      final missingGroup =
+          o.groupParentId != null && !ids.contains(o.groupParentId);
+      if (!missingClip && !missingGroup) return moved;
+      return moved.copyBase(
+        clearClipParent: missingClip,
+        clearGroupParent: missingGroup,
+      );
+    }).toList();
+    final singleName = roots.length == 1 ? roots.first.name.trim() : '';
+    final exportName = singleName.isNotEmpty
+        ? singleName
+        : '${doc.name} Selection';
+    final width = math.max(1.0, bounds.width.ceilToDouble());
+    final height = math.max(1.0, bounds.height.ceilToDouble());
+    final artboard = doc.artboard.copyWith(
+      width: width,
+      height: height,
+      transparentBackground: true,
+    );
+    return VectorDocument(
+      id: doc.id,
+      name: exportName,
+      artboard: artboard,
+      layers: doc.layers,
+      objects: translated,
+      attributions: doc.attributions,
+    );
   }
 
   double get selectedRotation {
@@ -266,9 +404,9 @@ class StudioController extends ChangeNotifier {
   }
 
   Point anchorPointForBounds(BoundingBox bounds) => Point(
-        bounds.x + bounds.width * anchorFractionX(transformAnchor),
-        bounds.y + bounds.height * anchorFractionY(transformAnchor),
-      );
+    bounds.x + bounds.width * anchorFractionX(transformAnchor),
+    bounds.y + bounds.height * anchorFractionY(transformAnchor),
+  );
 
   double get selectedAnchorX =>
       selectedBounds == null ? 0 : anchorPointForBounds(selectedBounds!).x;
@@ -294,9 +432,9 @@ class StudioController extends ChangeNotifier {
       for (final o in objects)
         if (o is! GroupObject) o.id: translateObject(o, dx, dy),
     };
-    _setDoc(doc.copyWith(
-      objects: doc.objects.map((o) => byId[o.id] ?? o).toList(),
-    ));
+    _setDoc(
+      doc.copyWith(objects: doc.objects.map((o) => byId[o.id] ?? o).toList()),
+    );
   }
 
   void setSelectedSize({double? width, double? height}) {
@@ -320,12 +458,11 @@ class StudioController extends ChangeNotifier {
     final objects = _collectWithDescendants(selectedObjectIds);
     final byId = <String, VectorObject>{
       for (final o in objects)
-        if (o is! GroupObject)
-          o.id: scaleObjectInBounds(o, bounds, nextBounds),
+        if (o is! GroupObject) o.id: scaleObjectInBounds(o, bounds, nextBounds),
     };
-    _setDoc(doc.copyWith(
-      objects: doc.objects.map((o) => byId[o.id] ?? o).toList(),
-    ));
+    _setDoc(
+      doc.copyWith(objects: doc.objects.map((o) => byId[o.id] ?? o).toList()),
+    );
   }
 
   void setSelectedRotation(double degrees) {
@@ -340,9 +477,9 @@ class StudioController extends ChangeNotifier {
       for (final o in objects)
         if (o is! GroupObject) o.id: rotateObjectBy(o, anchor, delta),
     };
-    _setDoc(doc.copyWith(
-      objects: doc.objects.map((o) => byId[o.id] ?? o).toList(),
-    ));
+    _setDoc(
+      doc.copyWith(objects: doc.objects.map((o) => byId[o.id] ?? o).toList()),
+    );
   }
 
   double _shearOfObject(VectorObject obj) {
@@ -355,11 +492,7 @@ class StudioController extends ChangeNotifier {
     return 0;
   }
 
-  VectorObject _shearObjectTo(
-    VectorObject obj,
-    double newShear,
-    Point anchor,
-  ) {
+  VectorObject _shearObjectTo(VectorObject obj, double newShear, Point anchor) {
     final oldShear = _shearOfObject(obj);
     if ((newShear - oldShear).abs() < 1e-6) return obj;
     final kDelta =
@@ -406,8 +539,10 @@ class StudioController extends ChangeNotifier {
     }
     if (obj is TextObject) {
       final layout = layoutTextObject(obj);
-      final center =
-          Point(obj.x + layout.boxWidth / 2, obj.y + layout.boxHeight / 2);
+      final center = Point(
+        obj.x + layout.boxWidth / 2,
+        obj.y + layout.boxHeight / 2,
+      );
       final moved = applyShearDelta(center, anchor, kDelta);
       return obj.copyWith(
         shear: newShear,
@@ -437,15 +572,14 @@ class StudioController extends ChangeNotifier {
     if (obj is PathObject) {
       Point shearHandle(Point h) => Point(h.x + kDelta * h.y, h.y);
       List<AnchorNode> mapNodes(List<AnchorNode> nodes) => nodes.map((n) {
-            final p = applyShearDelta(Point(n.x, n.y), anchor, kDelta);
-            return n.copyWith(
-              x: p.x,
-              y: p.y,
-              inHandle: n.inHandle == null ? null : shearHandle(n.inHandle!),
-              outHandle:
-                  n.outHandle == null ? null : shearHandle(n.outHandle!),
-            );
-          }).toList();
+        final p = applyShearDelta(Point(n.x, n.y), anchor, kDelta);
+        return n.copyWith(
+          x: p.x,
+          y: p.y,
+          inHandle: n.inHandle == null ? null : shearHandle(n.inHandle!),
+          outHandle: n.outHandle == null ? null : shearHandle(n.outHandle!),
+        );
+      }).toList();
       final spiral = obj.spiral;
       SpiralMeta? shearedSpiral;
       if (spiral != null) {
@@ -481,9 +615,9 @@ class StudioController extends ChangeNotifier {
       for (final o in objects)
         if (o is! GroupObject) o.id: _shearObjectTo(o, degrees, anchor),
     };
-    _setDoc(doc.copyWith(
-      objects: doc.objects.map((o) => byId[o.id] ?? o).toList(),
-    ));
+    _setDoc(
+      doc.copyWith(objects: doc.objects.map((o) => byId[o.id] ?? o).toList()),
+    );
   }
 
   int get selectedNodeIndex {
@@ -547,6 +681,9 @@ class StudioController extends ChangeNotifier {
   /// Whether optional push announcements can be enabled on this platform/build.
   bool get pushNotificationsAvailable => _push.isAvailable;
 
+  /// App version metadata sourced from the platform bundle (`pubspec.yaml`).
+  AppInfo get appInfo => _appInfo;
+
   /// Remote add-on pack catalog, downloads, and ownership checks.
   PackManager get packs => _packs;
 
@@ -579,15 +716,13 @@ class StudioController extends ChangeNotifier {
       brushBundleUnlocked ? kMaxExportDpi : kFreeMaxExportDpi;
 
   /// Maximum number of custom palettes in a document, or null for unlimited.
-  int? get customPaletteLimit =>
-      brushBundleUnlocked ? null : kFreeMaxPalettes;
+  int? get customPaletteLimit => brushBundleUnlocked ? null : kFreeMaxPalettes;
 
   /// Maximum number of pages in a document, or null for unlimited.
   int? get pageLimit => brushBundleUnlocked ? null : kFreeMaxPages;
 
   /// Maximum number of imported custom fonts, or null for unlimited.
-  int? get customFontLimit =>
-      brushBundleUnlocked ? null : kFreeMaxCustomFonts;
+  int? get customFontLimit => brushBundleUnlocked ? null : kFreeMaxCustomFonts;
 
   bool get canAddPage =>
       brushBundleUnlocked || doc.pages.length < kFreeMaxPages;
@@ -596,10 +731,7 @@ class StudioController extends ChangeNotifier {
       brushBundleUnlocked || doc.palettes.length < kFreeMaxPalettes;
 
   void _syncFontEntitlement() {
-    FontManager.instance.setProUnlocked(
-      brushBundleUnlocked,
-      owner: this,
-    );
+    FontManager.instance.setProUnlocked(brushBundleUnlocked, owner: this);
   }
 
   /// Registers the branded Pro sheet presenter (owned by the app shell).
@@ -610,22 +742,19 @@ class StudioController extends ChangeNotifier {
   Future<void> loadBrushBundleOffer() => _billing.loadOffer();
 
   Future<BillingActionResult> purchaseBrushBundle() => _runBillingAction(
-        _billing.purchaseBrushBundle,
-        successMessage: 'Arsiran Draw Pro unlocked.',
-        celebrateUnlock: true,
-      );
+    _billing.purchaseBrushBundle,
+    successMessage: 'Arsiran Draw Pro unlocked.',
+    celebrateUnlock: true,
+  );
 
   Future<BillingActionResult> presentBrushBundlePaywall() => _runBillingAction(
-        _billing.presentBrushBundlePaywall,
-        successMessage: 'Arsiran Draw Pro unlocked.',
-        celebrateUnlock: true,
-      );
+    _billing.presentBrushBundlePaywall,
+    successMessage: 'Arsiran Draw Pro unlocked.',
+    celebrateUnlock: true,
+  );
 
   Future<BillingActionResult> restoreBrushBundlePurchases() =>
-      _runBillingAction(
-        _billing.restorePurchases,
-        celebrateUnlock: true,
-      );
+      _runBillingAction(_billing.restorePurchases, celebrateUnlock: true);
 
   Future<BillingActionResult> openBrushBundleCustomerCenter() =>
       _runBillingAction(_billing.presentCustomerCenter);
@@ -721,7 +850,8 @@ class StudioController extends ChangeNotifier {
         message = result.message ?? 'Purchase pending approval.';
       case BillingActionStatus.noPurchaseFound:
         message =
-            result.message ?? 'No previous Arsiran Draw Pro purchase was found.';
+            result.message ??
+            'No previous Arsiran Draw Pro purchase was found.';
       case BillingActionStatus.unavailable:
         message = result.message ?? 'Purchases are not available.';
       case BillingActionStatus.error:
@@ -743,9 +873,8 @@ class StudioController extends ChangeNotifier {
     await _settingsStore.persistSettings(settings);
   }
 
-  Future<void> setGridSize(double size) => updateSettings(
-        settings.copyWith(gridSize: normalizeGridSize(size)),
-      );
+  Future<void> setGridSize(double size) =>
+      updateSettings(settings.copyWith(gridSize: normalizeGridSize(size)));
 
   Set<String> _desiredPushTopics() {
     final topics = <String>{arsiranPushUpdatesTopic};
@@ -762,9 +891,7 @@ class StudioController extends ChangeNotifier {
   }
 
   Future<void> _syncPushTopics() async {
-    if (_disposed ||
-        !settings.pushNotificationsEnabled ||
-        !_push.isAvailable) {
+    if (_disposed || !settings.pushNotificationsEnabled || !_push.isAvailable) {
       return;
     }
     final desired = _desiredPushTopics();
@@ -852,7 +979,9 @@ class StudioController extends ChangeNotifier {
     if (!_push.isAvailable) {
       await _cancelPushNotifications();
       if (!_disposed) {
-        await updateSettings(settings.copyWith(pushNotificationsEnabled: false));
+        await updateSettings(
+          settings.copyWith(pushNotificationsEnabled: false),
+        );
       }
       return;
     }
@@ -863,7 +992,9 @@ class StudioController extends ChangeNotifier {
     if (!granted) {
       await _cancelPushNotifications();
       if (!_disposed) {
-        await updateSettings(settings.copyWith(pushNotificationsEnabled: false));
+        await updateSettings(
+          settings.copyWith(pushNotificationsEnabled: false),
+        );
       }
       return;
     }
@@ -897,9 +1028,7 @@ class StudioController extends ChangeNotifier {
   }
 
   void _schedulePushRetry() {
-    if (_disposed ||
-        !settings.pushNotificationsEnabled ||
-        !_push.isAvailable) {
+    if (_disposed || !settings.pushNotificationsEnabled || !_push.isAvailable) {
       return;
     }
     if (_pushRetryAttempt >= _kPushRetryMaxAttempts) return;
@@ -913,9 +1042,7 @@ class StudioController extends ChangeNotifier {
   }
 
   Future<void> _retryPushSubscription() async {
-    if (_disposed ||
-        !settings.pushNotificationsEnabled ||
-        !_push.isAvailable) {
+    if (_disposed || !settings.pushNotificationsEnabled || !_push.isAvailable) {
       return;
     }
     try {
@@ -969,7 +1096,9 @@ class StudioController extends ChangeNotifier {
       final wasEnabled = settings.pushNotificationsEnabled || _pushActive;
       await _cancelPushNotifications();
       if (!_disposed) {
-        await updateSettings(settings.copyWith(pushNotificationsEnabled: false));
+        await updateSettings(
+          settings.copyWith(pushNotificationsEnabled: false),
+        );
       }
       if (wasEnabled && !_disposed) showToast('Push notifications disabled');
       return;
@@ -1017,7 +1146,9 @@ class StudioController extends ChangeNotifier {
       if (_disposed) return;
       if (_isRetryablePushError(error)) {
         if (!settings.pushNotificationsEnabled) {
-          await updateSettings(settings.copyWith(pushNotificationsEnabled: true));
+          await updateSettings(
+            settings.copyWith(pushNotificationsEnabled: true),
+          );
         }
         if (_disposed) return;
         _pushActive = false;
@@ -1029,7 +1160,9 @@ class StudioController extends ChangeNotifier {
         );
       } else {
         if (settings.pushNotificationsEnabled) {
-          await updateSettings(settings.copyWith(pushNotificationsEnabled: false));
+          await updateSettings(
+            settings.copyWith(pushNotificationsEnabled: false),
+          );
         }
         if (!_disposed) showToast(_pushEnableErrorMessage(error));
       }
@@ -1091,7 +1224,10 @@ class StudioController extends ChangeNotifier {
       if (!_disposed) notifyListeners();
       _refreshPushSegmentTopics();
     }
-    showToast('Access code accepted · Arsiran Draw Pro unlocked', celebrate: true);
+    showToast(
+      'Access code accepted · Arsiran Draw Pro unlocked',
+      celebrate: true,
+    );
     return result;
   }
 
@@ -1104,11 +1240,8 @@ class StudioController extends ChangeNotifier {
   }
 
   Future<void> setDefaultUnit(LengthUnit? unit) => updateSettings(
-        settings.copyWith(
-          defaultUnit: unit,
-          clearDefaultUnit: unit == null,
-        ),
-      );
+    settings.copyWith(defaultUnit: unit, clearDefaultUnit: unit == null),
+  );
 
   Future<void> setDefaultDpi(int? dpi) async {
     if (dpi != null &&
@@ -1120,10 +1253,7 @@ class StudioController extends ChangeNotifier {
       return;
     }
     await updateSettings(
-      settings.copyWith(
-        defaultDpi: dpi,
-        clearDefaultDpi: dpi == null,
-      ),
+      settings.copyWith(defaultDpi: dpi, clearDefaultDpi: dpi == null),
     );
   }
 
@@ -1144,8 +1274,8 @@ class StudioController extends ChangeNotifier {
       updateSettings(settings.copyWith(visualEffects: enabled));
 
   Future<void> setToolbarItems(Iterable<String> ids) => updateSettings(
-        settings.copyWith(toolbarItems: normalizeToolbarItemIds(ids)),
-      );
+    settings.copyWith(toolbarItems: normalizeToolbarItemIds(ids)),
+  );
 
   Future<void> setToolbarItemVisible(String id, bool visible) {
     if (!allToolbarItemIds.contains(id)) return Future<void>.value();
@@ -1184,9 +1314,7 @@ class StudioController extends ChangeNotifier {
       (preset) => preset.name.toLowerCase() == trimmed.toLowerCase(),
     );
     final preset = ExportPreset(
-      id: replaceIndex >= 0
-          ? existing[replaceIndex].id
-          : uid('export-preset'),
+      id: replaceIndex >= 0 ? existing[replaceIndex].id : uid('export-preset'),
       name: trimmed,
       format: format,
       dpi: sanitizeDpi(dpi),
@@ -1208,8 +1336,9 @@ class StudioController extends ChangeNotifier {
     if (!settings.exportPresets.any((preset) => preset.id == id)) return;
     await updateSettings(
       settings.copyWith(
-        exportPresets:
-            settings.exportPresets.where((preset) => preset.id != id).toList(),
+        exportPresets: settings.exportPresets
+            .where((preset) => preset.id != id)
+            .toList(),
       ),
     );
     if (!_disposed) showToast('Export preset removed');
@@ -1281,11 +1410,7 @@ class StudioController extends ChangeNotifier {
     );
   }
 
-  void showToast(
-    String message, {
-    bool celebrate = false,
-    Duration? duration,
-  }) {
+  void showToast(String message, {bool celebrate = false, Duration? duration}) {
     toast = message;
     toastCelebrate = celebrate;
     _toastTimer?.cancel();
@@ -1325,7 +1450,11 @@ class StudioController extends ChangeNotifier {
     super.notifyListeners();
   }
 
-  void _setDoc(VectorDocument next, {bool recordHistory = true, bool autosave = true}) {
+  void _setDoc(
+    VectorDocument next, {
+    bool recordHistory = true,
+    bool autosave = true,
+  }) {
     final synced = next.syncActivePage();
     if (_previewActive) {
       doc = synced;
@@ -1363,7 +1492,9 @@ class StudioController extends ChangeNotifier {
   void previewObject(VectorObject updated) {
     _batchSnapshot ??= doc;
     doc = doc.copyWith(
-      objects: doc.objects.map((o) => o.id == updated.id ? updated : o).toList(),
+      objects: doc.objects
+          .map((o) => o.id == updated.id ? updated : o)
+          .toList(),
     );
     _scheduleAutosave();
     _requestDocumentRepaint();
@@ -1416,7 +1547,9 @@ class StudioController extends ChangeNotifier {
   void commitObjectChange(VectorObject updated, {bool recordHistory = true}) {
     _setDoc(
       doc.copyWith(
-        objects: doc.objects.map((o) => o.id == updated.id ? updated : o).toList(),
+        objects: doc.objects
+            .map((o) => o.id == updated.id ? updated : o)
+            .toList(),
       ),
       recordHistory: recordHistory,
     );
@@ -1469,7 +1602,9 @@ class StudioController extends ChangeNotifier {
     historyPast = [];
     historyFuture = [];
     _batchSnapshot = null;
-    activeLayerId = normalized.layers.isNotEmpty ? normalized.layers.last.id : '';
+    activeLayerId = normalized.layers.isNotEmpty
+        ? normalized.layers.last.id
+        : '';
     selectedObjectIds = [];
     selectedNodeId = null;
     multiSelectMode = false;
@@ -1570,24 +1705,23 @@ class StudioController extends ChangeNotifier {
       );
       return;
     }
-    final tierDefaultDpi = brushBundleUnlocked
-        ? defaultDpi
-        : kFreeDefaultDpi;
-    final requestedDpi =
-        dpi != null && dpi.isFinite && dpi > 0 ? sanitizeDpi(dpi) : sanitizeDpi(tierDefaultDpi);
+    final tierDefaultDpi = brushBundleUnlocked ? defaultDpi : kFreeDefaultDpi;
+    final requestedDpi = dpi != null && dpi.isFinite && dpi > 0
+        ? sanitizeDpi(dpi)
+        : sanitizeDpi(tierDefaultDpi);
     final pixelBased = isPixelBasedUnit(unit);
-    final needsCanvasPro =
-        !fitsFreeCanvasLimits(
-          widthPx: width,
-          heightPx: height,
-          unit: unit,
-          dpi: requestedDpi,
-        );
+    final needsCanvasPro = !fitsFreeCanvasLimits(
+      widthPx: width,
+      heightPx: height,
+      unit: unit,
+      dpi: requestedDpi,
+    );
     final needsDpiPro = !pixelBased && requestedDpi > kFreeMaxExportDpi;
     if ((needsCanvasPro || needsDpiPro) && !brushBundleUnlocked) {
       final String reason;
       if (needsCanvasPro && needsDpiPro) {
-        reason = 'Free canvases are limited to '
+        reason =
+            'Free canvases are limited to '
             '${freeCanvasSizeLimitSummary(unit)} at up to '
             '${kFreeMaxExportDpi.round()} DPI. Unlock larger canvases and '
             'higher resolution with Arsiran Draw Pro.';
@@ -1640,8 +1774,7 @@ class StudioController extends ChangeNotifier {
       return false;
     }
     final pixelBased = isPixelBasedUnit(synced.artboard.unit);
-    final needsDpiPro =
-        !pixelBased && synced.artboard.dpi > kFreeMaxExportDpi;
+    final needsDpiPro = !pixelBased && synced.artboard.dpi > kFreeMaxExportDpi;
     final needsCanvasPro = !fitsFreeCanvasLimits(
       widthPx: width,
       heightPx: height,
@@ -1664,10 +1797,7 @@ class StudioController extends ChangeNotifier {
     final page = DocumentPage(
       id: uid('page'),
       name: trimmed.isEmpty ? 'Page ${synced.pages.length + 1}' : trimmed,
-      artboard: synced.artboard.copyWith(
-        width: safeWidth,
-        height: safeHeight,
-      ),
+      artboard: synced.artboard.copyWith(width: safeWidth, height: safeHeight),
       layers: [Layer(id: layerId, name: 'Layer 1')],
       objects: const [],
       guides: const [],
@@ -1735,10 +1865,8 @@ class StudioController extends ChangeNotifier {
         layerId: layerIdMap[object.layerId] ?? newLayers.first.id,
         clipParentId: mappedClip,
         groupParentId: mappedGroup,
-        clearClipParent:
-            object.clipParentId == null || mappedClip == null,
-        clearGroupParent:
-            object.groupParentId == null || mappedGroup == null,
+        clearClipParent: object.clipParentId == null || mappedClip == null,
+        clearGroupParent: object.groupParentId == null || mappedGroup == null,
       );
     }).toList();
     final newGuides = source.guides
@@ -1882,7 +2010,8 @@ class StudioController extends ChangeNotifier {
     try {
       final imported = await _files.pickImportProject();
       if (imported == null) return;
-      final id = imported.id.isNotEmpty && !projects.any((p) => p.id == imported.id)
+      final id =
+          imported.id.isNotEmpty && !projects.any((p) => p.id == imported.id)
           ? imported.id
           : uid('doc');
       await openDocument(imported.copyWith(id: id));
@@ -1961,7 +2090,8 @@ class StudioController extends ChangeNotifier {
           return false;
         }
         final importedId = imported.id;
-        final id = importedId.isNotEmpty && !projects.any((p) => p.id == importedId)
+        final id =
+            importedId.isNotEmpty && !projects.any((p) => p.id == importedId)
             ? importedId
             : uid('doc');
         await openDocument(imported.copyWith(id: id));
@@ -1985,7 +2115,10 @@ class StudioController extends ChangeNotifier {
       await _insertImportAssets([asset], fontResolver: fontResolver);
       return true;
     } catch (error) {
-      _showGoogleDriveError(error, fallback: 'Could not open file from Google Drive');
+      _showGoogleDriveError(
+        error,
+        fallback: 'Could not open file from Google Drive',
+      );
       return false;
     }
   }
@@ -2004,7 +2137,9 @@ class StudioController extends ChangeNotifier {
       if (_disposed) return false;
       final asset = await _files.decodeImportAssetBytes(bytes, file.name);
       if (asset == null) {
-        showToast('Please select a valid image, SVG, PDF, AI, EPS, or PSD file');
+        showToast(
+          'Please select a valid image, SVG, PDF, AI, EPS, or PSD file',
+        );
         return false;
       }
       if (!hasActiveCanvas) {
@@ -2024,7 +2159,10 @@ class StudioController extends ChangeNotifier {
       );
       return true;
     } catch (error) {
-      _showGoogleDriveError(error, fallback: 'Could not import file from Google Drive');
+      _showGoogleDriveError(
+        error,
+        fallback: 'Could not import file from Google Drive',
+      );
       return false;
     }
   }
@@ -2041,36 +2179,37 @@ class StudioController extends ChangeNotifier {
     final maxLeft = math.max(margin, doc.artboard.width - margin - width);
     final left = (bounds.centerX - width / 2).clamp(margin, maxLeft).toDouble();
     const padding = 10.0;
-    var caption = createTextObject(
-      id: uid('text'),
-      layerId: activeLayerId,
-      textMode: TextMode.frame,
-      x: left,
-      y: bounds.bottom + 12,
-      width: width,
-      height: 32,
-      content: content,
-      fillColor: '#F8FAFC',
-      fillOpacity: 1,
-      opacity: 1,
-      blendMode: BlendModeType.normal,
-    ).copyWith(
-      name: 'Credit Caption',
-      fontFamily: 'Plus Jakarta Sans',
-      fontSize: 13,
-      fontWeight: '500',
-      textAlign: TextAlignType.center,
-      lineHeight: 1.35,
-      letterSpacing: 0,
-      padding: padding,
-      frameFillEnabled: true,
-      frameFillColor: '#0F172A',
-      frameFillOpacity: 0.88,
-      frameStrokeEnabled: true,
-      frameStrokeColor: '#4F7DF3',
-      frameStrokeWidth: 1,
-      frameRadius: 8,
-    );
+    var caption =
+        createTextObject(
+          id: uid('text'),
+          layerId: activeLayerId,
+          textMode: TextMode.frame,
+          x: left,
+          y: bounds.bottom + 12,
+          width: width,
+          height: 32,
+          content: content,
+          fillColor: '#F8FAFC',
+          fillOpacity: 1,
+          opacity: 1,
+          blendMode: BlendModeType.normal,
+        ).copyWith(
+          name: 'Credit Caption',
+          fontFamily: 'Plus Jakarta Sans',
+          fontSize: 13,
+          fontWeight: '500',
+          textAlign: TextAlignType.center,
+          lineHeight: 1.35,
+          letterSpacing: 0,
+          padding: padding,
+          frameFillEnabled: true,
+          frameFillColor: '#0F172A',
+          frameFillOpacity: 0.88,
+          frameStrokeEnabled: true,
+          frameStrokeColor: '#4F7DF3',
+          frameStrokeWidth: 1,
+          frameRadius: 8,
+        );
     final metrics = layoutTextObject(caption);
     final height = math.max(28.0, metrics.contentHeight + padding * 2);
     var top = bounds.bottom + 12;
@@ -2139,12 +2278,7 @@ class StudioController extends ChangeNotifier {
     final record = _prepareAttribution(attribution, groupId);
     _setDoc(
       doc.copyWith(
-        objects: [
-          ...doc.objects,
-          ...grouped,
-          group,
-          ?caption,
-        ],
+        objects: [...doc.objects, ...grouped, group, ?caption],
         attributions: [...doc.attributions, ?record],
       ),
     );
@@ -2313,16 +2447,15 @@ class StudioController extends ChangeNotifier {
       final asset = assets[assetIndex];
       final targetCenter = dropPoint == null
           ? null
-          : Point(
-              dropPoint.x + assetIndex * 24,
-              dropPoint.y + assetIndex * 24,
-            );
+          : Point(dropPoint.x + assetIndex * 24, dropPoint.y + assetIndex * 24);
       if (asset.image != null) {
-        added.add(_createImageObject(
-          asset.image!,
-          index: added.length,
-          center: targetCenter,
-        ));
+        added.add(
+          _createImageObject(
+            asset.image!,
+            index: added.length,
+            center: targetCenter,
+          ),
+        );
         continue;
       }
       final imported = await _importVectorAsset(
@@ -2337,14 +2470,18 @@ class StudioController extends ChangeNotifier {
       }
     }
     if (added.isEmpty) {
-      showToast(skipped > 0
-          ? 'Could not import selected file(s)'
-          : 'Please select a valid image, SVG, PDF, AI, EPS, or PSD file');
+      showToast(
+        skipped > 0
+            ? 'Could not import selected file(s)'
+            : 'Please select a valid image, SVG, PDF, AI, EPS, or PSD file',
+      );
       return;
     }
     _setDoc(doc.copyWith(objects: [...doc.objects, ...added]));
     selectedObjectIds = added.map((o) => o.id).toList();
-    showToast('Inserted ${added.length} element${added.length == 1 ? '' : 's'}');
+    showToast(
+      'Inserted ${added.length} element${added.length == 1 ? '' : 's'}',
+    );
   }
 
   String get _defaultImportedFontFamily {
@@ -2395,19 +2532,17 @@ class StudioController extends ChangeNotifier {
               replacementFont: fallback,
             )
           : await fontResolver(missing);
-      if (resolution == null ||
-          resolution.action == MissingFontAction.cancel) {
+      if (resolution == null || resolution.action == MissingFontAction.cancel) {
         return const [];
       }
       if (resolution.action == MissingFontAction.rasterize) {
-        final renderFont = FontManager.instance.isFontAvailable(
-          resolution.replacementFont ?? '',
-        )
+        final renderFont =
+            FontManager.instance.isFontAvailable(
+              resolution.replacementFont ?? '',
+            )
             ? resolution.replacementFont!
             : fallback;
-        final replacements = {
-          for (final family in missing) family: renderFont,
-        };
+        final replacements = {for (final family in missing) family: renderFont};
         final rasterResult = build(replacements);
         final raster = await _files.rasterizeVectorObjects(
           rasterResult.objects,
@@ -2416,14 +2551,11 @@ class StudioController extends ChangeNotifier {
         if (raster == null) return const [];
         return [_createImageObject(raster, center: dropCenter)];
       }
-      final replacement = FontManager.instance.isFontAvailable(
-        resolution.replacementFont ?? '',
-      )
+      final replacement =
+          FontManager.instance.isFontAvailable(resolution.replacementFont ?? '')
           ? resolution.replacementFont!
           : fallback;
-      result = build({
-        for (final family in missing) family: replacement,
-      });
+      result = build({for (final family in missing) family: replacement});
     }
     return _placeImportedVectorObjects(result.objects, center: dropCenter);
   }
@@ -2477,8 +2609,12 @@ class StudioController extends ChangeNotifier {
     int index = 0,
     Point? center,
   }) {
-    final maxW = (doc.artboard.width * 0.56).clamp(120, double.infinity).toDouble();
-    final maxH = (doc.artboard.height * 0.56).clamp(120, double.infinity).toDouble();
+    final maxW = (doc.artboard.width * 0.56)
+        .clamp(120, double.infinity)
+        .toDouble();
+    final maxH = (doc.artboard.height * 0.56)
+        .clamp(120, double.infinity)
+        .toDouble();
     final scale = [
       maxW / asset.naturalWidth,
       maxH / asset.naturalHeight,
@@ -2526,18 +2662,15 @@ class StudioController extends ChangeNotifier {
   }
 
   String _exportLabel(ExportFormat format) => switch (format) {
-        ExportFormat.json => 'JSON',
-        ExportFormat.svg => 'SVG',
-        ExportFormat.png => 'PNG',
-        ExportFormat.jpg => 'JPG',
-        ExportFormat.html => 'HTML',
-        ExportFormat.pdf => 'PDF',
-      };
+    ExportFormat.json => 'JSON',
+    ExportFormat.svg => 'SVG',
+    ExportFormat.png => 'PNG',
+    ExportFormat.jpg => 'JPG',
+    ExportFormat.html => 'HTML',
+    ExportFormat.pdf => 'PDF',
+  };
 
-  String _effectiveExportLabel(
-    ExportFormat format,
-    ExportOptions options,
-  ) {
+  String _effectiveExportLabel(ExportFormat format, ExportOptions options) {
     if (!options.batchAllPages || format == ExportFormat.json) {
       return _exportLabel(format);
     }
@@ -2582,12 +2715,11 @@ class StudioController extends ChangeNotifier {
     final nextCount = settings.exportCount + 1;
     final promptMilestone =
         reviewPromptMilestones.contains(nextCount) &&
-                !settings.reviewRated &&
-                settings.reviewPromptMilestone < nextCount
-            ? nextCount
-            : null;
-    final nextMilestone =
-        promptMilestone ?? settings.reviewPromptMilestone;
+            !settings.reviewRated &&
+            settings.reviewPromptMilestone < nextCount
+        ? nextCount
+        : null;
+    final nextMilestone = promptMilestone ?? settings.reviewPromptMilestone;
     await updateSettings(
       settings.copyWith(
         exportCount: nextCount,
@@ -2601,23 +2733,37 @@ class StudioController extends ChangeNotifier {
     ExportFormat format, {
     double? dpi,
     ExportOptions options = const ExportOptions(),
+    bool selectionOnly = false,
   }) async {
-    if (options.usesProFeatures) {
+    final normalizedOptions = selectionOnly && options.batchAllPages
+        ? options.copyWith(batchAllPages: false)
+        : options;
+    final exportDoc = selectionOnly ? _selectionExportDocument() : doc;
+    if (exportDoc == null) {
+      showToast('Select an object to export');
+      return false;
+    }
+    if (normalizedOptions.usesProFeatures) {
       final unlocked = await _ensureExportProAccess(
         'Unlock Pro export options and production tools.',
       );
       if (!unlocked) return false;
     }
-    final effective = _effectiveExportParams(dpi, options);
+    final effective = _effectiveExportParams(
+      dpi,
+      normalizedOptions,
+      docOverride: exportDoc,
+    );
     final exportDpi = effective.dpi;
     final effectiveOptions = effective.options;
-    final label = _effectiveExportLabel(format, options);
-    final batch = effectiveOptions.batchAllPages && format != ExportFormat.json;
+    final label = _effectiveExportLabel(format, normalizedOptions);
+    final batch =
+        effectiveOptions.batchAllPages && format != ExportFormat.json;
     final pageCount = _exportPageCountLabel();
     final bool saved;
     try {
       saved = await _files.saveDocument(
-        doc,
+        exportDoc,
         format,
         exportDpi: exportDpi,
         options: effectiveOptions,
@@ -2632,9 +2778,11 @@ class StudioController extends ChangeNotifier {
     if (batch) {
       showToast('Batch export complete · $pageCount saved', celebrate: true);
     } else if (wasFirst) {
-      showToast('First export saved · $label', celebrate: true);
+      final scope = selectionOnly ? 'selection ' : '';
+      showToast('First export saved · $scope$label', celebrate: true);
     } else {
-      showToast('Saved $label to device');
+      final scope = selectionOnly ? 'selection ' : '';
+      showToast('Saved $scope$label to device');
     }
     return true;
   }
@@ -2646,9 +2794,18 @@ class StudioController extends ChangeNotifier {
   Future<bool> printArtwork({
     double? dpi,
     ExportOptions options = const ExportOptions(),
+    bool selectionOnly = false,
   }) async {
     if (_disposed) return false;
-    if (options.usesProFeatures) {
+    final normalizedOptions = selectionOnly && options.batchAllPages
+        ? options.copyWith(batchAllPages: false)
+        : options;
+    final exportDoc = selectionOnly ? _selectionExportDocument() : doc;
+    if (exportDoc == null) {
+      showToast('Select an object to export');
+      return false;
+    }
+    if (normalizedOptions.usesProFeatures) {
       final unlocked = await _ensureExportProAccess(
         'Unlock print-ready PDF, batch printing and other Pro production tools.',
       );
@@ -2658,13 +2815,17 @@ class StudioController extends ChangeNotifier {
       showToast('Printing is available in the Android and iOS apps');
       return false;
     }
-    final effective = _effectiveExportParams(dpi, options);
+    final effective = _effectiveExportParams(
+      dpi,
+      normalizedOptions,
+      docOverride: exportDoc,
+    );
     final exportDpi = effective.dpi;
     final batch = effective.options.batchAllPages;
     final ExportPayload payload;
     try {
       payload = await _files.buildExportPayload(
-        doc,
+        exportDoc,
         ExportFormat.pdf,
         exportDpi: exportDpi,
         options: effective.options,
@@ -2674,22 +2835,30 @@ class StudioController extends ChangeNotifier {
       return false;
     }
     if (_disposed) return false;
-    showToast(
-      batch
-          ? 'Preparing all pages for print…'
-          : (options.printReadyPdf
-              ? 'Preparing print-ready page…'
-              : 'Preparing page for print…'),
-    );
+    final String preparingMessage;
+    if (selectionOnly) {
+      preparingMessage = options.printReadyPdf
+          ? 'Preparing print-ready selection…'
+          : 'Preparing selection for print…';
+    } else if (batch) {
+      preparingMessage = 'Preparing all pages for print…';
+    } else {
+      preparingMessage = options.printReadyPdf
+          ? 'Preparing print-ready page…'
+          : 'Preparing page for print…';
+    }
+    showToast(preparingMessage);
     final result = await _printService.printPdf(
       filename: payload.filename,
       bytes: payload.bytes,
-      jobName: doc.name,
+      jobName: exportDoc.name,
     );
     if (_disposed) return false;
     switch (result.status) {
       case PrintStatus.printed:
-        final pageLabel = batch
+        final pageLabel = selectionOnly
+            ? 'selection'
+            : batch
             ? '${doc.pages.length} ${doc.pages.length == 1 ? 'page' : 'pages'}'
             : 'page';
         showToast(
@@ -2702,9 +2871,7 @@ class StudioController extends ChangeNotifier {
         return false;
       case PrintStatus.unavailable:
       case PrintStatus.failed:
-        showToast(
-          result.message ?? 'Could not print this document',
-        );
+        showToast(result.message ?? 'Could not print this document');
         return false;
     }
   }
@@ -2713,9 +2880,18 @@ class StudioController extends ChangeNotifier {
     ExportFormat format, {
     double? dpi,
     ExportOptions options = const ExportOptions(),
+    bool selectionOnly = false,
   }) async {
     if (_disposed) return false;
-    if (options.usesProFeatures) {
+    final normalizedOptions = selectionOnly && options.batchAllPages
+        ? options.copyWith(batchAllPages: false)
+        : options;
+    final exportDoc = selectionOnly ? _selectionExportDocument() : doc;
+    if (exportDoc == null) {
+      showToast('Select an object to export');
+      return false;
+    }
+    if (normalizedOptions.usesProFeatures) {
       final unlocked = await _ensureExportProAccess(
         'Unlock batch export to Google Drive and other Pro production tools.',
       );
@@ -2725,15 +2901,20 @@ class StudioController extends ChangeNotifier {
       showToast('Google Drive is available in the Android and iOS apps');
       return false;
     }
-    final effective = _effectiveExportParams(dpi, options);
+    final effective = _effectiveExportParams(
+      dpi,
+      normalizedOptions,
+      docOverride: exportDoc,
+    );
     final exportDpi = effective.dpi;
-    final label = _effectiveExportLabel(format, options);
-    final batch = effective.options.batchAllPages && format != ExportFormat.json;
+    final label = _effectiveExportLabel(format, normalizedOptions);
+    final batch =
+        effective.options.batchAllPages && format != ExportFormat.json;
     final pageCount = _exportPageCountLabel();
     final ExportPayload payload;
     try {
       payload = await _files.buildExportPayload(
-        doc,
+        exportDoc,
         format,
         exportDpi: exportDpi,
         options: effective.options,
@@ -2750,7 +2931,10 @@ class StudioController extends ChangeNotifier {
         mimeType: payload.mimeType,
       );
     } catch (error) {
-      _showGoogleDriveError(error, fallback: 'Could not save $label to Google Drive');
+      _showGoogleDriveError(
+        error,
+        fallback: 'Could not save $label to Google Drive',
+      );
       return false;
     }
     if (_disposed) return false;
@@ -2762,12 +2946,14 @@ class StudioController extends ChangeNotifier {
         celebrate: true,
       );
     } else if (wasFirst) {
+      final scope = selectionOnly ? 'selection ' : '';
       showToast(
-        'First export saved · $label to Google Drive',
+        'First export saved · $scope$label to Google Drive',
         celebrate: true,
       );
     } else {
-      showToast('Saved $label to Google Drive');
+      final scope = selectionOnly ? 'selection ' : '';
+      showToast('Saved $scope$label to Google Drive');
     }
     return true;
   }
@@ -2781,10 +2967,12 @@ class StudioController extends ChangeNotifier {
   /// Pro keeps the requested DPI and output dimensions (within app caps).
   ({double? dpi, ExportOptions options}) _effectiveExportParams(
     double? dpi,
-    ExportOptions options,
-  ) {
+    ExportOptions options, {
+    VectorDocument? docOverride,
+  }) {
+    final targetDoc = docOverride ?? doc;
     if (brushBundleUnlocked) return (dpi: dpi, options: options);
-    final artboard = doc.artboard;
+    final artboard = targetDoc.artboard;
     final requested = sanitizeDpi(dpi ?? artboard.dpi);
     if (!isPixelBasedUnit(artboard.unit)) {
       final capped = requested <= kFreeMaxExportDpi
@@ -2818,21 +3006,35 @@ class StudioController extends ChangeNotifier {
     ExportFormat format, {
     double? dpi,
     ExportOptions options = const ExportOptions(),
+    bool selectionOnly = false,
   }) async {
-    if (options.usesProFeatures) {
+    final normalizedOptions = selectionOnly && options.batchAllPages
+        ? options.copyWith(batchAllPages: false)
+        : options;
+    final exportDoc = selectionOnly ? _selectionExportDocument() : doc;
+    if (exportDoc == null) {
+      showToast('Select an object to export');
+      return false;
+    }
+    if (normalizedOptions.usesProFeatures) {
       final unlocked = await _ensureExportProAccess(
         'Unlock Pro export options and production tools.',
       );
       if (!unlocked) return false;
     }
-    final effective = _effectiveExportParams(dpi, options);
+    final effective = _effectiveExportParams(
+      dpi,
+      normalizedOptions,
+      docOverride: exportDoc,
+    );
     final exportDpi = effective.dpi;
-    final label = _effectiveExportLabel(format, options);
-    final batch = effective.options.batchAllPages && format != ExportFormat.json;
+    final label = _effectiveExportLabel(format, normalizedOptions);
+    final batch =
+        effective.options.batchAllPages && format != ExportFormat.json;
     final pageCount = _exportPageCountLabel();
     try {
       await _files.shareDocument(
-        doc,
+        exportDoc,
         format,
         exportDpi: exportDpi,
         options: effective.options,
@@ -2851,7 +3053,8 @@ class StudioController extends ChangeNotifier {
     if (settings.firstExportSeen) return true;
     final wasFirst = await _consumeFirstExportMilestone();
     if (wasFirst && !_disposed) {
-      showToast('First export shared · $label', celebrate: true);
+      final scope = selectionOnly ? 'selection ' : '';
+      showToast('First export shared · $scope$label', celebrate: true);
     }
     return true;
   }
@@ -2861,38 +3064,34 @@ class StudioController extends ChangeNotifier {
   Future<bool> exportSvg({
     double? dpi,
     ExportOptions options = const ExportOptions(),
-  }) =>
-      _saveArtwork(ExportFormat.svg, dpi: dpi, options: options);
+  }) => _saveArtwork(ExportFormat.svg, dpi: dpi, options: options);
 
   Future<bool> exportPng({
     double? dpi,
     ExportOptions options = const ExportOptions(),
-  }) =>
-      _saveArtwork(ExportFormat.png, dpi: dpi, options: options);
+  }) => _saveArtwork(ExportFormat.png, dpi: dpi, options: options);
 
   Future<bool> exportJpg({
     double? dpi,
     ExportOptions options = const ExportOptions(),
-  }) =>
-      _saveArtwork(ExportFormat.jpg, dpi: dpi, options: options);
+  }) => _saveArtwork(ExportFormat.jpg, dpi: dpi, options: options);
 
   Future<bool> exportHtml({
     double? dpi,
     ExportOptions options = const ExportOptions(),
-  }) =>
-      _saveArtwork(ExportFormat.html, dpi: dpi, options: options);
+  }) => _saveArtwork(ExportFormat.html, dpi: dpi, options: options);
 
   Future<bool> exportPdf({
     double? dpi,
     ExportOptions options = const ExportOptions(),
-  }) =>
-      _saveArtwork(ExportFormat.pdf, dpi: dpi, options: options);
+  }) => _saveArtwork(ExportFormat.pdf, dpi: dpi, options: options);
 
   Future<bool> exportArtwork(
     ExportFormat format, {
     double? dpi,
     ExportAction action = ExportAction.save,
     ExportOptions options = const ExportOptions(),
+    bool selectionOnly = false,
   }) async {
     final bool succeeded;
     if (action == ExportAction.drive) {
@@ -2900,13 +3099,28 @@ class StudioController extends ChangeNotifier {
         format,
         dpi: dpi,
         options: options,
+        selectionOnly: selectionOnly,
       );
     } else if (action == ExportAction.print) {
-      succeeded = await printArtwork(dpi: dpi, options: options);
+      succeeded = await printArtwork(
+        dpi: dpi,
+        options: options,
+        selectionOnly: selectionOnly,
+      );
     } else if (action == ExportAction.share) {
-      succeeded = await shareArtwork(format, dpi: dpi, options: options);
+      succeeded = await shareArtwork(
+        format,
+        dpi: dpi,
+        options: options,
+        selectionOnly: selectionOnly,
+      );
     } else {
-      succeeded = await _saveArtwork(format, dpi: dpi, options: options);
+      succeeded = await _saveArtwork(
+        format,
+        dpi: dpi,
+        options: options,
+        selectionOnly: selectionOnly,
+      );
     }
     if (succeeded && !_disposed) {
       await _recordSuccessfulExport();
@@ -2919,12 +3133,15 @@ class StudioController extends ChangeNotifier {
   void setViewport(ViewportState next) {
     if ((next.zoom - viewport.zoom).abs() < 1e-6 &&
         (next.panX - viewport.panX).abs() < 1e-4 &&
-        (next.panY - viewport.panY).abs() < 1e-4) {
+        (next.panY - viewport.panY).abs() < 1e-4 &&
+        (next.rotation - viewport.rotation).abs() < 1e-6) {
       return;
     }
     final zoomChanged = (next.zoom - viewport.zoom).abs() >= 1e-6;
+    final rotationChanged = (next.rotation - viewport.rotation).abs() >= 1e-6;
     viewport = next;
     if (zoomChanged) zoomNotifier.value = next.zoom;
+    if (rotationChanged) rotationNotifier.value = next.rotation;
     _requestDocumentRepaint();
     _requestCanvasRepaint();
   }
@@ -2935,14 +3152,51 @@ class StudioController extends ChangeNotifier {
     const pad = 48.0;
     final availW = (rect.width - pad * 2).clamp(200, double.infinity);
     final availH = (rect.height - pad * 2).clamp(200, double.infinity);
-    final zoom = ((availW / targetDoc.artboard.width)
-            .clamp(0.0, availH / targetDoc.artboard.height)
-            .toDouble())
-        .clamp(minViewportZoom, 1.5)
-        .toDouble();
-    final panX = (rect.width - targetDoc.artboard.width * zoom) / 2;
-    final panY = (rect.height - targetDoc.artboard.height * zoom) / 2;
-    setViewport(ViewportState(panX: panX, panY: panY, zoom: zoom));
+    final rotation = viewport.rotation;
+    final cos = math.cos(rotation);
+    final sin = math.sin(rotation);
+    final absCos = cos.abs();
+    final absSin = sin.abs();
+    // Bounding box of the rotated artboard in view space.
+    final rotatedW =
+        targetDoc.artboard.width * absCos + targetDoc.artboard.height * absSin;
+    final rotatedH =
+        targetDoc.artboard.width * absSin + targetDoc.artboard.height * absCos;
+    final zoom =
+        ((availW / math.max(1.0, rotatedW))
+                .clamp(0.0, availH / math.max(1.0, rotatedH))
+                .toDouble())
+            .clamp(minViewportZoom, 1.5)
+            .toDouble();
+    final sx = targetDoc.artboard.width / 2 * zoom;
+    final sy = targetDoc.artboard.height / 2 * zoom;
+    final panX = rect.width / 2 - (sx * cos - sy * sin);
+    final panY = rect.height / 2 - (sx * sin + sy * cos);
+    setViewport(
+      ViewportState(
+        panX: panX,
+        panY: panY,
+        zoom: zoom,
+        rotation: rotation,
+      ),
+    );
+  }
+
+  /// Resets the view rotation to upright while keeping the document point at
+  /// the canvas center fixed and preserving zoom.
+  void resetViewRotation() {
+    if (!viewport.hasRotation) return;
+    final cx = canvasSize.width / 2;
+    final cy = canvasSize.height / 2;
+    final worldCenter = viewport.screenToWorld(Point(cx, cy));
+    final zoom = viewport.zoom;
+    setViewport(
+      ViewportState(
+        panX: cx - worldCenter.x * zoom,
+        panY: cy - worldCenter.y * zoom,
+        zoom: zoom,
+      ),
+    );
   }
 
   void setCanvasSize(Size size) {
@@ -2957,14 +3211,19 @@ class StudioController extends ChangeNotifier {
   void zoomBy(double factor) {
     final cx = canvasSize.width / 2;
     final cy = canvasSize.height / 2;
-    final nextZoom =
-        (viewport.zoom * factor).clamp(minViewportZoom, maxViewportZoom);
-    final ratio = nextZoom / viewport.zoom;
+    final nextZoom = (viewport.zoom * factor).clamp(
+      minViewportZoom,
+      maxViewportZoom,
+    );
+    final worldCenter = viewport.screenToWorld(Point(cx, cy));
+    final rotated = viewport
+        .copyWith(zoom: nextZoom, panX: 0, panY: 0)
+        .worldToScreen(worldCenter);
     setViewport(
-      ViewportState(
+      viewport.copyWith(
         zoom: nextZoom,
-        panX: cx - (cx - viewport.panX) * ratio,
-        panY: cy - (cy - viewport.panY) * ratio,
+        panX: cx - rotated.x,
+        panY: cy - rotated.y,
       ),
     );
   }
@@ -2983,7 +3242,11 @@ class StudioController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void openContextMenu(Offset screenPosition, Point worldPoint, VectorObject? hitObject) {
+  void openContextMenu(
+    Offset screenPosition,
+    Point worldPoint,
+    VectorObject? hitObject,
+  ) {
     if (_batchSnapshot != null) {
       doc = _batchSnapshot!;
       _batchSnapshot = null;
@@ -3047,9 +3310,11 @@ class StudioController extends ChangeNotifier {
   void toggleMultiSelect() {
     multiSelectMode = !multiSelectMode;
     if (multiSelectMode) activeTool = ToolId.select;
-    showToast(multiSelectMode
-        ? 'Tap objects to add/remove from selection'
-        : 'Multi-select off');
+    showToast(
+      multiSelectMode
+          ? 'Tap objects to add/remove from selection'
+          : 'Multi-select off',
+    );
   }
 
   void setActiveLayer(String layerId) {
@@ -3070,16 +3335,20 @@ class StudioController extends ChangeNotifier {
   }
 
   void addGuide({required bool vertical, required double position}) {
-    final guide = Guide(id: uid('guide'), position: position, vertical: vertical);
+    final guide = Guide(
+      id: uid('guide'),
+      position: position,
+      vertical: vertical,
+    );
     _setDoc(doc.copyWith(guides: [...doc.guides, guide]));
     showToast(vertical ? 'Vertical guide added' : 'Horizontal guide added');
   }
 
   void removeGuide(String guideId) {
     if (!doc.guides.any((g) => g.id == guideId)) return;
-    _setDoc(doc.copyWith(
-      guides: doc.guides.where((g) => g.id != guideId).toList(),
-    ));
+    _setDoc(
+      doc.copyWith(guides: doc.guides.where((g) => g.id != guideId).toList()),
+    );
   }
 
   Future<bool> addPalette(ColorPalette palette) async {
@@ -3097,18 +3366,22 @@ class StudioController extends ChangeNotifier {
 
   void updatePalette(ColorPalette palette) {
     if (!doc.palettes.any((p) => p.id == palette.id)) return;
-    commitDoc(doc.copyWith(
-      palettes: doc.palettes
-          .map((p) => p.id == palette.id ? palette : p)
-          .toList(),
-    ));
+    commitDoc(
+      doc.copyWith(
+        palettes: doc.palettes
+            .map((p) => p.id == palette.id ? palette : p)
+            .toList(),
+      ),
+    );
   }
 
   void deletePalette(String paletteId) {
     if (!doc.palettes.any((p) => p.id == paletteId)) return;
-    commitDoc(doc.copyWith(
-      palettes: doc.palettes.where((p) => p.id != paletteId).toList(),
-    ));
+    commitDoc(
+      doc.copyWith(
+        palettes: doc.palettes.where((p) => p.id != paletteId).toList(),
+      ),
+    );
     showToast('Palette deleted');
   }
 
@@ -3124,11 +3397,13 @@ class StudioController extends ChangeNotifier {
 
   void updateGuide(String guideId, {required double position}) {
     if (!doc.guides.any((g) => g.id == guideId)) return;
-    _setDoc(doc.copyWith(
-      guides: doc.guides
-          .map((g) => g.id == guideId ? g.copyWith(position: position) : g)
-          .toList(),
-    ));
+    _setDoc(
+      doc.copyWith(
+        guides: doc.guides
+            .map((g) => g.id == guideId ? g.copyWith(position: position) : g)
+            .toList(),
+      ),
+    );
   }
 
   void setSnapEnabled(bool value) {
@@ -3237,10 +3512,7 @@ class StudioController extends ChangeNotifier {
     activeProBrushId = null;
     activeBrush = BrushType.custom;
     if (activeStyle.strokeWidth < 8) {
-      activeStyle = activeStyle.copyWith(
-        strokeEnabled: true,
-        strokeWidth: 48,
-      );
+      activeStyle = activeStyle.copyWith(strokeEnabled: true, strokeWidth: 48);
     } else {
       activeStyle = activeStyle.copyWith(strokeEnabled: true);
     }
@@ -3458,9 +3730,7 @@ class StudioController extends ChangeNotifier {
     _setDoc(doc.copyWith(objects: nextObjects));
     final label = (sourceName ?? '').trim();
     showToast(
-      label.isEmpty
-          ? 'Sampled fill from element'
-          : 'Sampled fill from $label',
+      label.isEmpty ? 'Sampled fill from element' : 'Sampled fill from $label',
     );
   }
 
@@ -3476,11 +3746,7 @@ class StudioController extends ChangeNotifier {
       if (seen.add(normalized)) ordered.add(normalized);
     }
 
-    const gradientTypes = {
-      FillType.linear,
-      FillType.radial,
-      FillType.reflect,
-    };
+    const gradientTypes = {FillType.linear, FillType.radial, FillType.reflect};
     for (final obj in doc.objects) {
       if (!obj.visible) continue;
       final style = obj.style;
@@ -3513,7 +3779,10 @@ class StudioController extends ChangeNotifier {
 
   void applyFillToObject(String objectId) {
     final target = doc.objects.where((o) => o.id == objectId).firstOrNull;
-    if (target == null || target.locked || target is GroupObject || target is ImageObject) {
+    if (target == null ||
+        target.locked ||
+        target is GroupObject ||
+        target is ImageObject) {
       return;
     }
     final updated = target.copyBase(
@@ -3637,8 +3906,7 @@ class StudioController extends ChangeNotifier {
         fillType: fillType,
         fillColor: fillColor,
         fillOpacity: fillOpacity,
-        fillGradient:
-            fillGradient == null ? null : cloneGradient(fillGradient),
+        fillGradient: fillGradient == null ? null : cloneGradient(fillGradient),
         clearGradient: clearGradient,
         fillImageSrc: fillImageSrc,
         fillImageNaturalWidth: fillImageNaturalWidth,
@@ -3671,7 +3939,9 @@ class StudioController extends ChangeNotifier {
 
     final nextObjects = doc.objects.map((o) {
       if (idSet.contains(o.id)) {
-        return o.copyBase(style: applyStyle(o.style, isGroup: o is GroupObject));
+        return o.copyBase(
+          style: applyStyle(o.style, isGroup: o is GroupObject),
+        );
       }
       if (childIds.contains(o.id)) {
         final contentOnly = ObjectStyle(
@@ -3773,9 +4043,10 @@ class StudioController extends ChangeNotifier {
     double cornerRadius = 18,
   }) {
     final artboard = doc.artboard;
-    final span = (math.min(240.0, artboard.width * 0.55))
-        .clamp(40.0, artboard.width)
-        .toDouble();
+    final span = (math.min(
+      240.0,
+      artboard.width * 0.55,
+    )).clamp(40.0, artboard.width).toDouble();
     final cx = artboard.width / 2;
     final cy = artboard.height / 2;
     final baseStyle = activeStyle;
@@ -3805,7 +4076,11 @@ class StudioController extends ChangeNotifier {
     return connector;
   }
 
-  void addObjects(List<VectorObject> objects, {String? groupName, bool select = true}) {
+  void addObjects(
+    List<VectorObject> objects, {
+    String? groupName,
+    bool select = true,
+  }) {
     if (objects.isEmpty) return;
     if (objects.length == 1) {
       addObject(objects.first, select: select);
@@ -3866,11 +4141,13 @@ class StudioController extends ChangeNotifier {
       if (changed) {
         final ids = next.map((o) => o.id).toSet();
         current = next
-            .map((o) =>
-                (o.groupParentId != null && !ids.contains(o.groupParentId)) ||
-                        (o.clipParentId != null && !ids.contains(o.clipParentId))
-                    ? o.copyBase(clearGroupParent: true, clearClipParent: true)
-                    : o)
+            .map(
+              (o) =>
+                  (o.groupParentId != null && !ids.contains(o.groupParentId)) ||
+                      (o.clipParentId != null && !ids.contains(o.clipParentId))
+                  ? o.copyBase(clearGroupParent: true, clearClipParent: true)
+                  : o,
+            )
             .toList();
       }
     }
@@ -3879,13 +4156,18 @@ class StudioController extends ChangeNotifier {
 
   void deleteSelected() {
     if (selectedObjectIds.isEmpty) return;
-    final removedIds = _collectWithDescendants(selectedObjectIds).map((o) => o.id).toSet();
-    final remaining = doc.objects.where((o) => !removedIds.contains(o.id)).map((o) {
+    final removedIds = _collectWithDescendants(selectedObjectIds)
+        .map((o) => o.id)
+        .toSet();
+    final remaining = doc.objects.where((o) => !removedIds.contains(o.id)).map((
+      o,
+    ) {
       var next = o;
       if (next.clipParentId != null && removedIds.contains(next.clipParentId)) {
         next = next.copyBase(clearClipParent: true);
       }
-      if (next.groupParentId != null && removedIds.contains(next.groupParentId)) {
+      if (next.groupParentId != null &&
+          removedIds.contains(next.groupParentId)) {
         next = next.copyBase(clearGroupParent: true);
       }
       return next;
@@ -3899,9 +4181,13 @@ class StudioController extends ChangeNotifier {
   void copySelected() {
     if (selectedObjects.isEmpty) return;
     clipboardObjects = _collectWithDescendants(selectedObjects.map((o) => o.id))
-        .map((o) => VectorObject.fromJson(Map<String, dynamic>.from(o.toJson())))
+        .map(
+          (o) => VectorObject.fromJson(Map<String, dynamic>.from(o.toJson())),
+        )
         .toList();
-    showToast('Copied ${selectedObjects.length} item${selectedObjects.length == 1 ? '' : 's'}');
+    showToast(
+      'Copied ${selectedObjects.length} item${selectedObjects.length == 1 ? '' : 's'}',
+    );
   }
 
   void paste({Point? atWorldPoint}) {
@@ -3937,18 +4223,24 @@ class StudioController extends ChangeNotifier {
         locked: false,
         clipParentId: o.clipParentId == null ? null : idMap[o.clipParentId],
         groupParentId: o.groupParentId == null ? null : idMap[o.groupParentId],
-        clearClipParent: o.clipParentId == null || !idMap.containsKey(o.clipParentId),
-        clearGroupParent: o.groupParentId == null || !idMap.containsKey(o.groupParentId),
+        clearClipParent:
+            o.clipParentId == null || !idMap.containsKey(o.clipParentId),
+        clearGroupParent:
+            o.groupParentId == null || !idMap.containsKey(o.groupParentId),
       );
     }).toList();
     final roots = pasted
         .where((o) => o.groupParentId == null && o.clipParentId == null)
         .toList();
-    final nextSelected = (roots.isNotEmpty ? roots : pasted).map((o) => o.id).toList();
+    final nextSelected = (roots.isNotEmpty ? roots : pasted)
+        .map((o) => o.id)
+        .toList();
     _setDoc(doc.copyWith(objects: [...doc.objects, ...pasted]));
     selectedObjectIds = nextSelected;
     selectedNodeId = null;
-    showToast('Pasted ${nextSelected.length} item${nextSelected.length == 1 ? '' : 's'}');
+    showToast(
+      'Pasted ${nextSelected.length} item${nextSelected.length == 1 ? '' : 's'}',
+    );
   }
 
   void duplicateSelected() {
@@ -3961,21 +4253,27 @@ class StudioController extends ChangeNotifier {
     final duplicates = sources.map((o) {
       final cloned = translateObject(o, 24, 24);
       final mappedClip = o.clipParentId == null ? null : idMap[o.clipParentId];
-      final mappedGroup = o.groupParentId == null ? null : idMap[o.groupParentId];
+      final mappedGroup = o.groupParentId == null
+          ? null
+          : idMap[o.groupParentId];
       return cloned.copyBase(
         id: idMap[o.id],
         name: selectedObjectIds.contains(o.id) ? '${o.name} Copy' : o.name,
-        clipParentId: mappedClip ??
+        clipParentId:
+            mappedClip ??
             (o.clipParentId != null && !sourceIds.contains(o.clipParentId)
                 ? o.clipParentId
                 : null),
-        groupParentId: mappedGroup ??
+        groupParentId:
+            mappedGroup ??
             (o.groupParentId != null && !sourceIds.contains(o.groupParentId)
                 ? o.groupParentId
                 : null),
-        clearClipParent: mappedClip == null &&
+        clearClipParent:
+            mappedClip == null &&
             (o.clipParentId == null || sourceIds.contains(o.clipParentId)),
-        clearGroupParent: mappedGroup == null &&
+        clearGroupParent:
+            mappedGroup == null &&
             (o.groupParentId == null || sourceIds.contains(o.groupParentId)),
       );
     }).toList();
@@ -4003,11 +4301,18 @@ class StudioController extends ChangeNotifier {
     }
     for (final indices in byLayer.values) {
       if (direction == 'front' || direction == 'back') {
-        final selected = indices.where((i) => ids.contains(objects[i].id)).map((i) => objects[i]).toList();
+        final selected = indices
+            .where((i) => ids.contains(objects[i].id))
+            .map((i) => objects[i])
+            .toList();
         if (selected.isEmpty || selected.length == indices.length) continue;
-        final unselected = indices.where((i) => !ids.contains(objects[i].id)).map((i) => objects[i]).toList();
-        final reordered =
-            direction == 'front' ? [...unselected, ...selected] : [...selected, ...unselected];
+        final unselected = indices
+            .where((i) => !ids.contains(objects[i].id))
+            .map((i) => objects[i])
+            .toList();
+        final reordered = direction == 'front'
+            ? [...unselected, ...selected]
+            : [...selected, ...unselected];
         for (var pos = 0; pos < indices.length; pos++) {
           if (objects[indices[pos]] != reordered[pos]) {
             objects[indices[pos]] = reordered[pos];
@@ -4044,12 +4349,16 @@ class StudioController extends ChangeNotifier {
   void toggleLockSelected() {
     if (selectedObjects.isEmpty) return;
     final allLocked = selectedObjects.every((o) => o.locked);
-    final ids = _collectWithDescendants(selectedObjectIds).map((o) => o.id).toSet();
-    _setDoc(doc.copyWith(
-      objects: doc.objects
-          .map((o) => ids.contains(o.id) ? o.copyBase(locked: !allLocked) : o)
-          .toList(),
-    ));
+    final ids = _collectWithDescendants(selectedObjectIds)
+        .map((o) => o.id)
+        .toSet();
+    _setDoc(
+      doc.copyWith(
+        objects: doc.objects
+            .map((o) => ids.contains(o.id) ? o.copyBase(locked: !allLocked) : o)
+            .toList(),
+      ),
+    );
     showToast(allLocked ? 'Unlocked' : 'Locked');
   }
 
@@ -4057,15 +4366,19 @@ class StudioController extends ChangeNotifier {
     if (selectedObjects.isEmpty) return;
     final bounds = _combinedBounds(selectedObjects);
     final center = bounds.center;
-    final ids = _collectWithDescendants(selectedObjectIds).map((o) => o.id).toSet();
+    final ids = _collectWithDescendants(selectedObjectIds)
+        .map((o) => o.id)
+        .toSet();
     var updatedList = doc.objects
         .where((o) => ids.contains(o.id) && o is! GroupObject)
-        .map((o) => flipObject(o, horizontal: horizontal, centerOverride: center))
+        .map(
+          (o) => flipObject(o, horizontal: horizontal, centerOverride: center),
+        )
         .toList();
     final byId = {for (final o in updatedList) o.id: o};
-    _setDoc(doc.copyWith(
-      objects: doc.objects.map((o) => byId[o.id] ?? o).toList(),
-    ));
+    _setDoc(
+      doc.copyWith(objects: doc.objects.map((o) => byId[o.id] ?? o).toList()),
+    );
   }
 
   BoundingBox _combinedBounds(List<VectorObject> objects) {
@@ -4174,13 +4487,15 @@ class StudioController extends ChangeNotifier {
         ? '$baseName (${data.layerCount} layers)'
         : baseName;
     selectedNodeId = null;
-    commitObjectChange(obj.copyWith(
-      name: nextName,
-      nodes: data.nodes,
-      closed: false,
-      subpaths: data.subpaths,
-      spiral: meta,
-    ));
+    commitObjectChange(
+      obj.copyWith(
+        name: nextName,
+        nodes: data.nodes,
+        closed: false,
+        subpaths: data.subpaths,
+        spiral: meta,
+      ),
+    );
   }
 
   Future<void> convertSelectedTextToCurve() async {
@@ -4211,11 +4526,13 @@ class StudioController extends ChangeNotifier {
         subpaths: first.subpaths,
         fillRule: first.fillRule,
       );
-      _setDoc(doc.copyWith(
-        objects: doc.objects
-            .map((o) => o.id == obj.id ? replacement : o)
-            .toList(),
-      ));
+      _setDoc(
+        doc.copyWith(
+          objects: doc.objects
+              .map((o) => o.id == obj.id ? replacement : o)
+              .toList(),
+        ),
+      );
       selectedObjectIds = [obj.id];
       selectedNodeId = null;
       showToast('Text converted to curve');
@@ -4256,11 +4573,13 @@ class StudioController extends ChangeNotifier {
         subpaths: first.subpaths,
         fillRule: first.fillRule,
       );
-      _setDoc(doc.copyWith(
-        objects: doc.objects
-            .map((o) => o.id == obj.id ? replacement : o)
-            .toList(),
-      ));
+      _setDoc(
+        doc.copyWith(
+          objects: doc.objects
+              .map((o) => o.id == obj.id ? replacement : o)
+              .toList(),
+        ),
+      );
       selectedObjectIds = [obj.id];
       selectedNodeId = null;
       showToast('Stroke converted to curve');
@@ -4327,8 +4646,10 @@ class StudioController extends ChangeNotifier {
       final paths = obj.rotation == 0
           ? traced
           : traced
-              .map((p) => rotateObjectBy(p, center, obj.rotation) as PathObject)
-              .toList();
+                .map(
+                  (p) => rotateObjectBy(p, center, obj.rotation) as PathObject,
+                )
+                .toList();
       VectorObject replacementRoot;
       List<VectorObject> replacements;
       if (paths.length == 1) {
@@ -4359,11 +4680,13 @@ class StudioController extends ChangeNotifier {
           ),
         );
         final members = paths
-            .map((p) => p.copyBase(
-                  layerId: obj.layerId,
-                  groupParentId: groupId,
-                  clearClipParent: true,
-                ))
+            .map(
+              (p) => p.copyBase(
+                layerId: obj.layerId,
+                groupParentId: groupId,
+                clearClipParent: true,
+              ),
+            )
             .toList();
         replacementRoot = group;
         replacements = [...members, group];
@@ -4401,16 +4724,24 @@ class StudioController extends ChangeNotifier {
       while (curr != null && !seen.contains(curr)) {
         seen.add(curr);
         if (selectedIdSet.contains(curr)) return false;
-        curr = doc.objects.where((x) => x.id == curr).firstOrNull?.groupParentId;
+        curr = doc.objects
+            .where((x) => x.id == curr)
+            .firstOrNull
+            ?.groupParentId;
       }
       return true;
     }).toList();
     final layerId = roots.first.layerId;
     final firstGroupParent = roots.first.groupParentId;
-    final commonGroupParentId = firstGroupParent != null &&
+    final commonGroupParentId =
+        firstGroupParent != null &&
             roots.every((r) => r.groupParentId == firstGroupParent) &&
-            doc.objects.any((o) =>
-                o.id == firstGroupParent && o is GroupObject && o.layerId == layerId)
+            doc.objects.any(
+              (o) =>
+                  o.id == firstGroupParent &&
+                  o is GroupObject &&
+                  o.layerId == layerId,
+            )
         ? firstGroupParent
         : null;
     final rootIds = roots.map((r) => r.id).toSet();
@@ -4445,9 +4776,9 @@ class StudioController extends ChangeNotifier {
     for (var i = 0; i < doc.objects.length; i++) {
       final o = doc.objects[i];
       if (blockIds.contains(o.id)) {
-        block.add(rootIds.contains(o.id)
-            ? o.copyBase(groupParentId: newGroup.id)
-            : o);
+        block.add(
+          rootIds.contains(o.id) ? o.copyBase(groupParentId: newGroup.id) : o,
+        );
       } else if (i < lastBlockIdx) {
         before.add(o);
       } else {
@@ -4475,9 +4806,11 @@ class StudioController extends ChangeNotifier {
       if (o.groupParentId != null && groupMap.containsKey(o.groupParentId)) {
         releasedIds.add(o.id);
         final parent = groupMap[o.groupParentId]!;
-        nextObjects.add(parent.groupParentId == null
-            ? o.copyBase(clearGroupParent: true)
-            : o.copyBase(groupParentId: parent.groupParentId));
+        nextObjects.add(
+          parent.groupParentId == null
+              ? o.copyBase(clearGroupParent: true)
+              : o.copyBase(groupParentId: parent.groupParentId),
+        );
       } else {
         nextObjects.add(o);
       }
@@ -4531,7 +4864,8 @@ class StudioController extends ChangeNotifier {
   }
 
   void booleanOp(BooleanOpType op) {
-    if (selectedObjectIds.length < 2) return;    final idSet = selectedObjectIds.toSet();
+    if (selectedObjectIds.length < 2) return;
+    final idSet = selectedObjectIds.toSet();
     final ordered = doc.objects.where((o) => idSet.contains(o.id)).toList();
     final result = performBooleanOperation(ordered, op);
     if (result.object == null) {
@@ -4539,8 +4873,9 @@ class StudioController extends ChangeNotifier {
       return;
     }
     final resultObj = result.object!;
-    final insertAnchorId =
-        op == BooleanOpType.subtract ? ordered.first.id : ordered.last.id;
+    final insertAnchorId = op == BooleanOpType.subtract
+        ? ordered.first.id
+        : ordered.last.id;
     final nextObjects = <VectorObject>[];
     for (final obj in doc.objects) {
       if (obj.id == insertAnchorId) nextObjects.add(resultObj);
@@ -4663,7 +4998,10 @@ class StudioController extends ChangeNotifier {
 
   void updatePenHover(Point? hover, bool closingHover) {
     if (penDraft == null) return;
-    penDraft = penDraft!.copyWith(hoverPoint: hover, closingHover: closingHover);
+    penDraft = penDraft!.copyWith(
+      hoverPoint: hover,
+      closingHover: closingHover,
+    );
     // High-frequency cursor/drag preview: repaint only the canvas overlay
     // instead of rebuilding the whole editor shell on every pointer move.
     _requestCanvasRepaint();
@@ -4745,9 +5083,11 @@ class StudioController extends ChangeNotifier {
   }
 
   void updateLayer(String layerId, Layer Function(Layer) update) {
-    _setDoc(doc.copyWith(
-      layers: doc.layers.map((l) => l.id == layerId ? update(l) : l).toList(),
-    ));
+    _setDoc(
+      doc.copyWith(
+        layers: doc.layers.map((l) => l.id == layerId ? update(l) : l).toList(),
+      ),
+    );
   }
 
   void moveLayer(String layerId, String direction) {
@@ -4766,7 +5106,10 @@ class StudioController extends ChangeNotifier {
     final source = doc.layers.where((l) => l.id == layerId).firstOrNull;
     if (source == null) return;
     final newLayerId = uid('layer');
-    final newLayer = source.copyWith(id: newLayerId, name: '${source.name} Copy');
+    final newLayer = source.copyWith(
+      id: newLayerId,
+      name: '${source.name} Copy',
+    );
     final sourceObjs = doc.objects.where((o) => o.layerId == layerId).toList();
     final idMap = {
       for (final o in sourceObjs) o.id: uid(o is GroupObject ? 'grp' : 'obj'),
@@ -4809,7 +5152,9 @@ class StudioController extends ChangeNotifier {
     for (final desc in getGroupAndClipDescendants(doc.objects, objId)) {
       movingIds.add(desc.id);
     }
-    final staying = doc.objects.where((o) => !movingIds.contains(o.id)).toList();
+    final staying = doc.objects
+        .where((o) => !movingIds.contains(o.id))
+        .toList();
     final moved = doc.objects.where((o) => movingIds.contains(o.id)).map((o) {
       return o.copyBase(
         layerId: targetLayerId,
@@ -4817,13 +5162,52 @@ class StudioController extends ChangeNotifier {
         clearGroupParent: o.id == objId,
       );
     }).toList();
-    _setDoc(doc.copyWith(
-      objects: _pruneEmptyGroups([...staying, ...moved]),
-    ));
+    _setDoc(doc.copyWith(objects: _pruneEmptyGroups([...staying, ...moved])));
     activeLayerId = targetLayerId;
     selectedObjectIds = [objId];
     selectedNodeId = null;
     showToast('Moved to ${target.name}');
+  }
+
+  /// Reorders [objectId] among its siblings (same layer and group/mask parent)
+  /// so it appears just above or below [targetObjectId] in the layers panel.
+  /// Returns true when the order changed.
+  bool reorderObjectWithinLayer(
+    String objectId,
+    String targetObjectId, {
+    required bool above,
+  }) {
+    if (objectId == targetObjectId) return false;
+    final objects = [...doc.objects];
+    final source = objects.where((o) => o.id == objectId).firstOrNull;
+    final target = objects.where((o) => o.id == targetObjectId).firstOrNull;
+    if (source == null || target == null) return false;
+    if (source.layerId != target.layerId) return false;
+    final layerObjs = objects
+        .where((o) => o.layerId == source.layerId)
+        .toList();
+    final sourceParent = getHierarchyParent(layerObjs, source)?.id;
+    final targetParent = getHierarchyParent(layerObjs, target)?.id;
+    if (sourceParent != targetParent) return false;
+    final before = objects.map((o) => o.id).toList();
+    objects.removeWhere((o) => o.id == objectId);
+    var insertIndex = objects.indexWhere((o) => o.id == targetObjectId);
+    if (insertIndex < 0) return false;
+    // The layers panel lists front-most items first while doc.objects paints
+    // back-to-front, so "above" inserts after the target in storage order.
+    if (above) insertIndex += 1;
+    objects.insert(insertIndex, source);
+    final after = objects.map((o) => o.id).toList();
+    var changed = false;
+    for (var i = 0; i < before.length; i++) {
+      if (before[i] != after[i]) {
+        changed = true;
+        break;
+      }
+    }
+    if (!changed) return false;
+    _setDoc(doc.copyWith(objects: objects));
+    return true;
   }
 
   void clipObjectToTarget(String childId, String targetParentId) {
@@ -4843,11 +5227,17 @@ class StudioController extends ChangeNotifier {
       showToast('Cannot nest a mask inside its own child');
       return;
     }
-    _setDoc(doc.copyWith(
-      objects: doc.objects
-          .map((o) => o.id == childId ? o.copyBase(clipParentId: targetParentId) : o)
-          .toList(),
-    ));
+    _setDoc(
+      doc.copyWith(
+        objects: doc.objects
+            .map(
+              (o) => o.id == childId
+                  ? o.copyBase(clipParentId: targetParentId)
+                  : o,
+            )
+            .toList(),
+      ),
+    );
     selectedObjectIds = [childId];
     selectedNodeId = null;
     showToast('Clipped inside ${target.name}');
@@ -4857,16 +5247,19 @@ class StudioController extends ChangeNotifier {
     final selectedIds = selectedObjectIds.toSet();
     bool shouldRelease(VectorObject o) {
       if (o.clipParentId == null) return false;
-      return selectedIds.contains(o.id) ||
-          selectedIds.contains(o.clipParentId);
+      return selectedIds.contains(o.id) || selectedIds.contains(o.clipParentId);
     }
 
     if (!doc.objects.any(shouldRelease)) return;
-    _setDoc(doc.copyWith(
-      objects: doc.objects
-          .map((o) => shouldRelease(o) ? o.copyBase(clearClipParent: true) : o)
-          .toList(),
-    ));
+    _setDoc(
+      doc.copyWith(
+        objects: doc.objects
+            .map(
+              (o) => shouldRelease(o) ? o.copyBase(clearClipParent: true) : o,
+            )
+            .toList(),
+      ),
+    );
     showToast('Released from clipping mask');
   }
 
@@ -4887,6 +5280,7 @@ class StudioController extends ChangeNotifier {
     canvasRepaint.dispose();
     documentRepaint.dispose();
     zoomNotifier.dispose();
+    rotationNotifier.dispose();
     super.dispose();
   }
 }

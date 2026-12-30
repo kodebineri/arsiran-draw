@@ -16,11 +16,13 @@ class ContextMenuLayer extends StatelessWidget {
     required this.controller,
     required this.onEditText,
     required this.onRename,
+    this.onExportSelection,
   });
 
   final StudioController controller;
   final ValueChanged<VectorObject> onEditText;
   final ValueChanged<VectorObject> onRename;
+  final VoidCallback? onExportSelection;
 
   @override
   Widget build(BuildContext context) {
@@ -45,6 +47,7 @@ class ContextMenuLayer extends StatelessWidget {
     final menuWidth = 236.0;
     final estimatedHeight = hasSelection
         ? 500 +
+            (onExportSelection != null ? 44 : 0) +
             (canEditSingleText ? 44 : 0) +
             (canBoolean ? 74 : 0) +
             (canReleaseMask ? 44 : 0) +
@@ -197,6 +200,13 @@ class ContextMenuLayer extends StatelessWidget {
                           shortcut: showShortcuts ? 'Ctrl+D' : null,
                           onTap: () => runAndClose(c.duplicateSelected),
                         ),
+                        if (onExportSelection != null)
+                          _MenuButton(
+                            icon: LucideIcons.download,
+                            label: 'Export Selection…',
+                            accent: true,
+                            onTap: () => runAndClose(onExportSelection!),
+                          ),
                         _MenuButton(
                           icon: LucideIcons.checkSquare,
                           label: c.multiSelectMode

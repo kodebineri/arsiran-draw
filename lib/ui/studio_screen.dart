@@ -147,14 +147,20 @@ class _StudioScreenState extends State<StudioScreen> {
     c.fitToScreen();
   }
 
-  Future<void> _openExportDialog() async {
-    final request = await showExportDialog(context, doc: c.doc, controller: c);
+  Future<void> _openExportDialog({bool selectionOnly = false}) async {
+    final request = await showExportDialog(
+      context,
+      doc: c.doc,
+      controller: c,
+      initialSelectionOnly: selectionOnly,
+    );
     if (request == null) return;
     final exported = await c.exportArtwork(
       request.format,
       dpi: request.dpi,
       action: request.action,
       options: request.options,
+      selectionOnly: request.selectionOnly,
     );
     if (!exported || !mounted) return;
     final milestone = c.takeReviewPromptMilestone();
@@ -376,6 +382,8 @@ class _StudioScreenState extends State<StudioScreen> {
                       c.commitObjectChange(current.copyBase(name: nextName));
                     }
                   },
+                  onExportSelection: () =>
+                      _openExportDialog(selectionOnly: true),
                 ),
               ),
           ],
@@ -609,6 +617,26 @@ class _StudioScreenState extends State<StudioScreen> {
                           c.setSnapEnabled(next);
                           c.showToast(
                             next ? 'Smart Snap On' : 'Smart Snap Off',
+                          );
+                        },
+                      ),
+                      ValueListenableBuilder<double>(
+                        valueListenable: c.rotationNotifier,
+                        builder: (context, rotation, _) {
+                          if (rotation.abs() < 1e-4) {
+                            return const SizedBox.shrink();
+                          }
+                          final degrees =
+                              (rotation * 180 / math.pi).round();
+                          return _HeaderIconButton(
+                            key: const ValueKey('reset-view-rotation'),
+                            icon: LucideIcons.rotateCcw,
+                            tooltip: 'Reset Canvas Rotation ($degrees°)',
+                            compact: true,
+                            onTap: () {
+                              c.resetViewRotation();
+                              c.showToast('Canvas rotation reset');
+                            },
                           );
                         },
                       ),
@@ -1604,6 +1632,10 @@ class _HeaderOverflowButton extends StatelessWidget {
           case 'fit':
             c.fitToScreen();
             break;
+          case 'reset-rotation':
+            c.resetViewRotation();
+            c.showToast('Canvas rotation reset');
+            break;
           case 'grid':
             c.setShowGrid(!c.showGrid);
             break;
@@ -1652,6 +1684,12 @@ class _HeaderOverflowButton extends StatelessWidget {
           icon: LucideIcons.maximize2,
           label: 'Fit to Screen',
         ),
+        if (c.viewport.hasRotation)
+          _item(
+            value: 'reset-rotation',
+            icon: LucideIcons.rotateCcw,
+            label: 'Reset Rotation',
+          ),
         PopupMenuDivider(height: 8),
         _item(
           value: 'grid',

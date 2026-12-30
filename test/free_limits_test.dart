@@ -93,7 +93,9 @@ class _FakeBillingService extends BillingService {
 class _FakeExportFileService extends ProjectFileService {
   final List<(ExportFormat, double?)> saved = [];
   final List<ExportOptions> savedOptions = [];
+  final List<VectorDocument> savedDocs = [];
   final List<(ExportFormat, double?)> shared = [];
+  final List<VectorDocument> sharedDocs = [];
 
   @override
   Future<bool> saveDocument(
@@ -104,6 +106,7 @@ class _FakeExportFileService extends ProjectFileService {
   }) async {
     saved.add((format, exportDpi));
     savedOptions.add(options);
+    savedDocs.add(doc);
     return true;
   }
 
@@ -115,6 +118,7 @@ class _FakeExportFileService extends ProjectFileService {
     ExportOptions options = const ExportOptions(),
   }) async {
     shared.add((format, exportDpi));
+    sharedDocs.add(doc);
   }
 }
 
@@ -578,6 +582,126 @@ void main() {
     );
     expect(proFiles.savedOptions.last.outputWidth, 3840);
     expect(proFiles.savedOptions.last.outputHeight, 2160);
+  });
+
+  test('free tier exports selected objects cropped with transparent background',
+      () async {
+    final billing = _FakeBillingService();
+    final files = _FakeExportFileService();
+    final controller = await _controller(billing, fileService: files);
+    addTearDown(controller.dispose);
+    await controller.createCustomProject(
+      name: 'Sticker Sheet',
+      width: 800,
+      height: 600,
+      backgroundColor: '#FFFFFF',
+      transparentBackground: false,
+    );
+    final layerId = controller.doc.layers.first.id;
+    final sticker = RectObject(
+      id: 'sticker',
+      name: 'Fox Sticker',
+      layerId: layerId,
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(strokeEnabled: false),
+      x: 100,
+      y: 120,
+      width: 80,
+      height: 50,
+    );
+    final other = RectObject(
+      id: 'other',
+      name: 'Other Sticker',
+      layerId: layerId,
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(strokeEnabled: false),
+      x: 400,
+      y: 300,
+      width: 120,
+      height: 90,
+    );
+    controller.addObject(sticker);
+    controller.addObject(other, select: false);
+    controller.selectObjects(['sticker']);
+
+    final paywallCalls = billing.paywallCalls;
+    expect(
+      await controller.exportArtwork(
+        ExportFormat.png,
+        selectionOnly: true,
+        // Selection exports ignore batch mode even if a caller passes it.
+        options: const ExportOptions(batchAllPages: true),
+      ),
+      isTrue,
+    );
+    expect(billing.paywallCalls, paywallCalls);
+    expect(files.savedDocs, hasLength(1));
+    final exportedDoc = files.savedDocs.single;
+    expect(exportedDoc.name, 'Fox Sticker');
+    expect(exportedDoc.artboard.width, 80);
+    expect(exportedDoc.artboard.height, 50);
+    expect(exportedDoc.artboard.transparentBackground, isTrue);
+    expect(exportedDoc.objects, hasLength(1));
+    final exportedSticker = exportedDoc.objects.single as RectObject;
+    expect(exportedSticker.id, 'sticker');
+    expect(exportedSticker.x, 0);
+    expect(exportedSticker.y, 0);
+    expect(files.savedOptions.single.batchAllPages, isFalse);
+    // The original page, selection, and objects stay untouched.
+    expect(controller.doc.artboard.width, 800);
+    expect(controller.doc.objects, hasLength(2));
+    expect(controller.selectedObjectIds, ['sticker']);
+
+    // Stroke overflow is included in the crop bounds so strokes are not cut.
+    final stroked = RectObject(
+      id: 'stroked',
+      name: 'Stroked Sticker',
+      layerId: layerId,
+      visible: true,
+      locked: false,
+      style: const ObjectStyle(strokeEnabled: true, strokeWidth: 10),
+      x: 100,
+      y: 120,
+      width: 80,
+      height: 50,
+    );
+    controller.addObject(stroked);
+    expect(
+      await controller.exportArtwork(ExportFormat.svg, selectionOnly: true),
+      isTrue,
+    );
+    final strokedDoc = files.savedDocs.last;
+    expect(strokedDoc.artboard.width, 90);
+    expect(strokedDoc.artboard.height, 60);
+    final exportedStroke = strokedDoc.objects.single as RectObject;
+    expect(exportedStroke.x, 5);
+    expect(exportedStroke.y, 5);
+
+    // Sharing and printing route through the same cropped document.
+    controller.selectObjects(['sticker']);
+    expect(
+      await controller.exportArtwork(
+        ExportFormat.png,
+        action: ExportAction.share,
+        selectionOnly: true,
+      ),
+      isTrue,
+    );
+    expect(files.sharedDocs.single.artboard.width, 80);
+
+    // Without a selection the export is refused without writing a file.
+    final savedCount = files.saved.length;
+    controller.clearSelection();
+    expect(
+      await controller.exportArtwork(
+        ExportFormat.png,
+        selectionOnly: true,
+      ),
+      isFalse,
+    );
+    expect(files.saved.length, savedCount);
   });
 
   test('free tier limits custom font imports to 1 while Pro is unlimited',

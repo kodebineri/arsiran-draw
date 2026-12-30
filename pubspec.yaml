@@ -1,7 +1,7 @@
 name: arsiran_draw
 description: "Phone & tablet vector illustration studio for stylus and touch."
 publish_to: 'none'
-version: 1.0.3+3
+version: 1.0.4+4
 
 environment:
   sdk: ^3.14.0
@@ -31,6 +31,7 @@ dependencies:
   crypto: ^3.0.8
   firebase_messaging: ^17.2.0
   flutter_local_notifications: ^23.2.0
+  package_info_plus: ^10.2.2
 
 dev_dependencies:
   flutter_test:

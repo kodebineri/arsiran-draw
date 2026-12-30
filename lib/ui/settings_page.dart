@@ -1,6 +1,7 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/app_info.dart';
 import '../core/free_limits.dart';
 import '../core/google_drive_service.dart';
 import '../core/renderer.dart' show parseColor;
@@ -82,6 +83,7 @@ Future<void> showAboutArsiranDialog(
 }) {
   final text = ArsiranPalette.primaryText;
   final muted = ArsiranPalette.mutedText;
+  final appInfo = controller?.appInfo ?? AppInfo.current;
   return showPhoneAdaptiveDialog<void>(
     context: context,
     builder: (dialogContext) => AlertDialog(
@@ -123,7 +125,7 @@ Future<void> showAboutArsiranDialog(
                   _AboutVersionTapTarget(
                     controller: controller,
                     child: Text(
-                      'Version 1.0.0',
+                      appInfo.versionLabel,
                       key: const ValueKey('about-version'),
                       style: TextStyle(
                         color: muted,
@@ -174,7 +176,7 @@ Future<void> showAboutArsiranDialog(
           onPressed: () => showLicensePage(
             context: dialogContext,
             applicationName: 'Arsiran Draw',
-            applicationVersion: '1.0.0',
+            applicationVersion: appInfo.isAvailable ? appInfo.version : null,
           ),
           style: TextButton.styleFrom(
             foregroundColor: ArsiranPalette.accent,
@@ -393,7 +395,8 @@ class SettingsPage extends StatelessWidget {
                               border: border,
                               icon: LucideIcons.image,
                               title: 'Default Resolution',
-                              subtitle: 'Starting DPI for new custom canvases. Choose "Tier default" to use ${kFreeDefaultDpi.round()} DPI on Free or ${defaultDpi.round()} DPI on Pro.',
+                              subtitle:
+                                  'Starting DPI for new custom canvases. Choose "Tier default" to use ${kFreeDefaultDpi.round()} DPI on Free or ${defaultDpi.round()} DPI on Pro.',
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -412,7 +415,7 @@ class SettingsPage extends StatelessWidget {
                                           builder: (context) {
                                             final locked =
                                                 dpi > kFreeMaxExportDpi &&
-                                                    !controller.isProUnlocked;
+                                                !controller.isProUnlocked;
                                             return _SettingsToolbarCard(
                                               key: ValueKey(
                                                 'settings-dpi-$dpi',
@@ -424,16 +427,15 @@ class SettingsPage extends StatelessWidget {
                                               locked: locked,
                                               onTap: () async {
                                                 if (locked) {
-                                                  final unlocked =
-                                                      await controller
-                                                          .ensureProFeatureUnlocked(
-                                                            'Free resolution '
-                                                            'is limited to '
-                                                            '${kFreeMaxExportDpi.round()} DPI. '
-                                                            'Unlock higher '
-                                                            'resolution with '
-                                                            'Arsiran Draw Pro.',
-                                                          );
+                                                  final unlocked = await controller
+                                                      .ensureProFeatureUnlocked(
+                                                        'Free resolution '
+                                                        'is limited to '
+                                                        '${kFreeMaxExportDpi.round()} DPI. '
+                                                        'Unlock higher '
+                                                        'resolution with '
+                                                        'Arsiran Draw Pro.',
+                                                      );
                                                   if (!unlocked) return;
                                                 }
                                                 await controller.setDefaultDpi(
@@ -467,8 +469,7 @@ class SettingsPage extends StatelessWidget {
                                               'settings-dpi-limit-hint',
                                             ),
                                             style: TextStyle(
-                                              color:
-                                                  ArsiranPalette.accentSoft,
+                                              color: ArsiranPalette.accentSoft,
                                               fontSize: 10.5,
                                               fontWeight: FontWeight.w600,
                                               fontFamily: 'Plus Jakarta Sans',
@@ -588,7 +589,8 @@ class SettingsPage extends StatelessWidget {
                                 child: _PushNotificationTile(
                                   enabled: settings.pushNotificationsEnabled,
                                   busy: controller.pushNotificationsBusy,
-                                  onChanged: controller.setPushNotificationsEnabled,
+                                  onChanged:
+                                      controller.setPushNotificationsEnabled,
                                 ),
                               ),
                             if (controller.googleDriveService.isAvailable)
@@ -738,12 +740,12 @@ class SettingsPage extends StatelessWidget {
                                     border: border,
                                     icon: LucideIcons.info,
                                     title: 'About Arsiran Draw',
-                                    subtitle: 'Version 1.0.0, licenses, and third-party notices',
-                                    onTap: () =>
-                                        showAboutArsiranDialog(
-                                          context,
-                                          controller: controller,
-                                        ),
+                                    subtitle:
+                                        '${controller.appInfo.versionLabel}, licenses, and third-party notices',
+                                    onTap: () => showAboutArsiranDialog(
+                                      context,
+                                      controller: controller,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -904,8 +906,7 @@ class _GoogleDriveSettingsSectionState
         _feedback = 'Google Drive account unlinked';
         _feedbackIsError = false;
       } else {
-        _feedback =
-            'Could not unlink Google Drive account. Check your connection and try again.';
+        _feedback = 'Could not unlink Google Drive account. Check your connection and try again.';
         _feedbackIsError = true;
       }
     });
@@ -937,10 +938,7 @@ class _GoogleDriveSettingsSectionState
       leading = SizedBox(
         width: 16,
         height: 16,
-        child: CircularProgressIndicator(
-          strokeWidth: 2,
-          color: accentSoft,
-        ),
+        child: CircularProgressIndicator(strokeWidth: 2, color: accentSoft),
       );
     } else if (_account != null) {
       final account = _account!;
@@ -954,8 +952,7 @@ class _GoogleDriveSettingsSectionState
       keyName = 'settings-google-drive-unlinked';
       icon = LucideIcons.cloudOff;
       title = 'No Google Drive account linked';
-      subtitle =
-          'You will choose a Google account the next time you use Open, Insert, or Save to Drive.';
+      subtitle = 'You will choose a Google account the next time you use Open, Insert, or Save to Drive.';
       iconColor = muted;
       tint = ArsiranPalette.adapt(const Color(0x0FFFFFFF));
     }
@@ -1061,8 +1058,7 @@ class _GoogleDriveSettingsSectionState
       border: widget.border,
       icon: LucideIcons.cloudDownload,
       title: 'Google Drive',
-      subtitle:
-          'Open from Drive, insert images/vectors, and Save to Drive are free. Batch export to Drive is Pro.',
+      subtitle: 'Open from Drive, insert images/vectors, and Save to Drive are free. Batch export to Drive is Pro.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1080,8 +1076,7 @@ class _GoogleDriveSettingsSectionState
               title: _unlinking
                   ? 'Unlinking Google Drive Account…'
                   : 'Unlink Google Drive Account',
-              subtitle:
-                  'Sign out and revoke this app\'s Drive access so you can choose another account',
+              subtitle: 'Sign out and revoke this app\'s Drive access so you can choose another account',
               onTap: _unlinking ? null : _unlink,
               trailing: _unlinking
                   ? SizedBox(
@@ -1152,7 +1147,9 @@ class _ProSettingsPanel extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      unlocked ? 'Arsiran Draw Pro Owned' : 'Arsiran Draw Pro Locked',
+                      unlocked
+                          ? 'Arsiran Draw Pro Owned'
+                          : 'Arsiran Draw Pro Locked',
                       key: const ValueKey('settings-brush-bundle-status'),
                       style: TextStyle(
                         color: text,
@@ -1329,11 +1326,7 @@ class _PalmRejectionTile extends StatelessWidget {
                 color: ArsiranPalette.adapt(const Color(0x264F7DF3)),
                 borderRadius: BorderRadius.circular(9),
               ),
-              child: Icon(
-                LucideIcons.penTool,
-                size: 17,
-                color: accentSoft,
-              ),
+              child: Icon(LucideIcons.penTool, size: 17, color: accentSoft),
             ),
             const SizedBox(width: 11),
             Expanded(
@@ -1545,8 +1538,8 @@ class _PushNotificationTile extends StatelessWidget {
                     busy
                         ? 'Updating notification permission...'
                         : enabled
-                            ? 'On - occasional news about new brushes, templates, and updates. No third-party ads; no artwork or project data is sent.'
-                            : 'Off - no push notifications. Turn on to receive occasional Arsiran Draw announcements.',
+                        ? 'On - occasional news about new brushes, templates, and updates. No third-party ads; no artwork or project data is sent.'
+                        : 'Off - no push notifications. Turn on to receive occasional Arsiran Draw announcements.',
                     key: const ValueKey('settings-push-notifications-status'),
                     style: TextStyle(
                       color: muted,
@@ -1968,10 +1961,7 @@ class _SettingsToolbarCard extends StatelessWidget {
 /// Lays option chips out as a clean full-width / two-column grid on portrait
 /// phones, while keeping the compact desktop Wrap layout.
 class _SettingsOptionGrid extends StatelessWidget {
-  const _SettingsOptionGrid({
-    required this.children,
-    this.columns = 2,
-  });
+  const _SettingsOptionGrid({required this.children, this.columns = 2});
 
   final List<Widget> children;
   final int columns;
@@ -1981,11 +1971,7 @@ class _SettingsOptionGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!isPhonePortrait(context)) {
-      return Wrap(
-        spacing: _spacing,
-        runSpacing: _spacing,
-        children: children,
-      );
+      return Wrap(spacing: _spacing, runSpacing: _spacing, children: children);
     }
     if (columns <= 1) {
       return Column(
@@ -2006,8 +1992,7 @@ class _SettingsOptionGrid extends StatelessWidget {
           spacing: _spacing,
           runSpacing: _spacing,
           children: [
-            for (final child in children)
-              SizedBox(width: width, child: child),
+            for (final child in children) SizedBox(width: width, child: child),
           ],
         );
       },
@@ -2089,7 +2074,8 @@ class _SettingsLinkTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              trailing ?? Icon(LucideIcons.chevronRight, size: 16, color: muted),
+              trailing ??
+                  Icon(LucideIcons.chevronRight, size: 16, color: muted),
             ],
           ),
         ),

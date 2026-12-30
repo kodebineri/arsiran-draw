@@ -3103,16 +3103,54 @@ class ViewportState {
     required this.panX,
     required this.panY,
     required this.zoom,
+    this.rotation = 0,
   });
 
   final double panX;
   final double panY;
   final double zoom;
 
-  ViewportState copyWith({double? panX, double? panY, double? zoom}) =>
+  /// View rotation in radians around the canvas origin translation, applied
+  /// after zoom and before [panX]/[panY]. Positive values rotate clockwise on
+  /// screen (matching [Canvas.rotate] / Flutter's y-down coordinates).
+  final double rotation;
+
+  bool get hasRotation => rotation.abs() > 1e-6;
+
+  /// Maps a local screen-space point to document world space.
+  Point screenToWorld(Point screen) {
+    final dx = screen.x - panX;
+    final dy = screen.y - panY;
+    final cos = math.cos(rotation);
+    final sin = math.sin(rotation);
+    return Point(
+      (dx * cos + dy * sin) / zoom,
+      (-dx * sin + dy * cos) / zoom,
+    );
+  }
+
+  /// Maps a document world-space point to local screen space.
+  Point worldToScreen(Point world) {
+    final sx = world.x * zoom;
+    final sy = world.y * zoom;
+    final cos = math.cos(rotation);
+    final sin = math.sin(rotation);
+    return Point(
+      panX + sx * cos - sy * sin,
+      panY + sx * sin + sy * cos,
+    );
+  }
+
+  ViewportState copyWith({
+    double? panX,
+    double? panY,
+    double? zoom,
+    double? rotation,
+  }) =>
       ViewportState(
         panX: panX ?? this.panX,
         panY: panY ?? this.panY,
         zoom: zoom ?? this.zoom,
+        rotation: rotation ?? this.rotation,
       );
 }

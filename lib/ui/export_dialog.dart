@@ -18,31 +18,42 @@ class ExportRequest {
     required this.dpi,
     this.action = ExportAction.save,
     this.options = const ExportOptions(),
+    this.selectionOnly = false,
   });
 
   final ExportFormat format;
   final double dpi;
   final ExportAction action;
   final ExportOptions options;
+  final bool selectionOnly;
 }
 
 Future<ExportRequest?> showExportDialog(
   BuildContext context, {
   required VectorDocument doc,
   StudioController? controller,
+  bool initialSelectionOnly = false,
 }) {
   if (isPhonePortrait(context)) {
     return showPhoneSheet<ExportRequest>(
       context: context,
       heightFactor: 0.92,
       maxHeight: 760,
-      builder: (_) =>
-          _ExportDialog(doc: doc, controller: controller, sheet: true),
+      builder: (_) => _ExportDialog(
+        doc: doc,
+        controller: controller,
+        sheet: true,
+        initialSelectionOnly: initialSelectionOnly,
+      ),
     );
   }
   return showDialog<ExportRequest>(
     context: context,
-    builder: (_) => _ExportDialog(doc: doc, controller: controller),
+    builder: (_) => _ExportDialog(
+      doc: doc,
+      controller: controller,
+      initialSelectionOnly: initialSelectionOnly,
+    ),
   );
 }
 
@@ -51,6 +62,7 @@ class _ExportDialog extends StatefulWidget {
     required this.doc,
     this.controller,
     this.sheet = false,
+    this.initialSelectionOnly = false,
   });
 
   final VectorDocument doc;
@@ -58,6 +70,10 @@ class _ExportDialog extends StatefulWidget {
 
   /// Renders inside [PhoneSheetScaffold] instead of an [AlertDialog].
   final bool sheet;
+
+  /// Opens with the free Export Selection scope already enabled when the
+  /// controller has an active selection (used by the canvas context menu).
+  final bool initialSelectionOnly;
 
   @override
   State<_ExportDialog> createState() => _ExportDialogState();
@@ -81,6 +97,7 @@ class _ExportDialogState extends State<_ExportDialog> {
   ExportFormat _format = ExportFormat.png;
   ExportAction _action = ExportAction.save;
   bool _batchAllPages = false;
+  bool _selectionOnly = false;
   bool _aspectLocked = true;
   bool _customOutputSize = false;
   bool _printReadyPdf = false;
@@ -95,6 +112,28 @@ class _ExportDialogState extends State<_ExportDialog> {
   /// Legacy standalone dialog calls (no controller) keep the full DPI range;
   /// the editor always passes the controller so free-tier limits apply.
   bool get _unlimited => _controller == null || _proUnlocked;
+
+  bool get _canSelectExport {
+    final controller = _controller;
+    if (controller == null) return false;
+    return controller.selectedObjects.isNotEmpty &&
+        controller.exportSelectionBounds != null;
+  }
+
+  BoundingBox? get _selectionBounds =>
+      _selectionOnly ? _controller?.exportSelectionBounds : null;
+
+  /// Artboard used for dimensions, limits, and summaries. Selection exports
+  /// crop to the selection bounds and always use a transparent background.
+  Artboard get _effectiveArtboard {
+    final bounds = _selectionBounds;
+    if (bounds == null) return widget.doc.artboard;
+    return widget.doc.artboard.copyWith(
+      width: math.max(1.0, bounds.width.ceilToDouble()),
+      height: math.max(1.0, bounds.height.ceilToDouble()),
+      transparentBackground: true,
+    );
+  }
 
   bool get _pixelBased => isPixelBasedUnit(widget.doc.artboard.unit);
 
@@ -111,8 +150,9 @@ class _ExportDialogState extends State<_ExportDialog> {
   @override
   void initState() {
     super.initState();
+    _selectionOnly = widget.initialSelectionOnly && _canSelectExport;
     final initialDpi = _effectiveProjectDpi;
-    final initialDims = exportPixelDimensions(widget.doc.artboard, initialDpi);
+    final initialDims = exportPixelDimensions(_effectiveArtboard, initialDpi);
     _dpiController = TextEditingController(
       text: formatDimensionValue(initialDpi),
     );
@@ -177,7 +217,7 @@ class _ExportDialogState extends State<_ExportDialog> {
   }
 
   void _syncOutputSizeFromDpi(double dpi) {
-    final dims = exportPixelDimensions(widget.doc.artboard, dpi);
+    final dims = exportPixelDimensions(_effectiveArtboard, dpi);
     _widthController.text = '${dims.width}';
     _heightController.text = '${dims.height}';
   }
@@ -186,7 +226,7 @@ class _ExportDialogState extends State<_ExportDialog> {
     int? width,
     int? height,
   }) {
-    final artboard = widget.doc.artboard;
+    final artboard = _effectiveArtboard;
     double? derived;
     if (width != null && width > 0) {
       derived = sanitizeDpi(artboard.dpi) * width / artboard.width;
@@ -240,8 +280,8 @@ class _ExportDialogState extends State<_ExportDialog> {
       _customOutputSize = true;
       if (width != null) {
         if (_aspectLocked) {
-          final height = (width * widget.doc.artboard.height /
-                  widget.doc.artboard.width)
+          final artboard = _effectiveArtboard;
+          final height = (width * artboard.height / artboard.width)
               .round()
               .clamp(1, 8192);
           _heightController.text = '$height';
@@ -257,8 +297,8 @@ class _ExportDialogState extends State<_ExportDialog> {
       _customOutputSize = true;
       if (height != null) {
         if (_aspectLocked) {
-          final width = (height * widget.doc.artboard.width /
-                  widget.doc.artboard.height)
+          final artboard = _effectiveArtboard;
+          final width = (height * artboard.width / artboard.height)
               .round()
               .clamp(1, 8192);
           _widthController.text = '$width';
@@ -274,8 +314,8 @@ class _ExportDialogState extends State<_ExportDialog> {
       if (_aspectLocked) {
         final width = _parseOutputDimension(_widthController.text);
         if (width != null) {
-          final height = (width * widget.doc.artboard.height /
-                  widget.doc.artboard.width)
+          final artboard = _effectiveArtboard;
+          final height = (width * artboard.height / artboard.width)
               .round()
               .clamp(1, 8192);
           _heightController.text = '$height';
@@ -305,6 +345,23 @@ class _ExportDialogState extends State<_ExportDialog> {
     if (!mounted) return false;
     setState(() {});
     return unlocked;
+  }
+
+  /// Free export scope: crop to the current selection with a transparent
+  /// background. Available without Pro gating.
+  void _setSelectionOnly(bool next) {
+    if (next == _selectionOnly) return;
+    if (next && !_canSelectExport) return;
+    setState(() {
+      _selectionOnly = next;
+      if (next) {
+        if (_format == ExportFormat.json) _format = ExportFormat.png;
+        _batchAllPages = false;
+      }
+      _customOutputSize = false;
+      final dpi = _parsedDpi ?? _effectiveProjectDpi;
+      _syncOutputSizeFromDpi(dpi);
+    });
   }
 
   Future<void> _toggleBatchAllPages() async {
@@ -351,7 +408,9 @@ class _ExportDialogState extends State<_ExportDialog> {
         ? _parsedOutputSize
         : null;
     return ExportOptions(
-      batchAllPages: target != ExportFormat.json && _batchAllPages,
+      batchAllPages: target != ExportFormat.json &&
+          !_selectionOnly &&
+          _batchAllPages,
       printReadyPdf: target == ExportFormat.pdf && _printReadyPdf,
       pdfBleedMm: _parsedBleedMm ?? 3,
       pdfCropMarks: _pdfCropMarks,
@@ -363,6 +422,7 @@ class _ExportDialogState extends State<_ExportDialog> {
   }
 
   bool get _usesTrimGuides {
+    if (_selectionOnly) return false;
     final artboard = widget.doc.artboard;
     return detectTrimGuideInsets(
           artboard.width,
@@ -453,13 +513,15 @@ class _ExportDialogState extends State<_ExportDialog> {
     if (!mounted) return;
     final presetDpi = sanitizeDpi(preset.dpi);
     final presetDims = resolveExportPixelDimensions(
-      widget.doc.artboard,
+      _effectiveArtboard,
       presetDpi,
       outputWidth: preset.options.outputWidth,
       outputHeight: preset.options.outputHeight,
     );
     setState(() {
-      _format = preset.format;
+      _format = preset.format == ExportFormat.json && _selectionOnly
+          ? ExportFormat.png
+          : preset.format;
       _dpiController.text = formatDimensionValue(presetDpi);
       _dpiController.selection = TextSelection.collapsed(
         offset: _dpiController.text.length,
@@ -467,7 +529,7 @@ class _ExportDialogState extends State<_ExportDialog> {
       _widthController.text = '${presetDims.width}';
       _heightController.text = '${presetDims.height}';
       _customOutputSize = preset.options.hasExplicitOutputSize;
-      _batchAllPages = preset.options.batchAllPages;
+      _batchAllPages = _selectionOnly ? false : preset.options.batchAllPages;
       _printReadyPdf = preset.options.printReadyPdf;
       _bleedController.text = formatDimensionValue(preset.options.safeBleedMm);
       _pdfCropMarks = preset.options.pdfCropMarks;
@@ -500,13 +562,14 @@ class _ExportDialogState extends State<_ExportDialog> {
         options: action == ExportAction.print
             ? _effectiveOptions(ExportFormat.pdf)
             : _effectiveOptions(),
+        selectionOnly: _selectionOnly && _canSelectExport,
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final artboard = widget.doc.artboard;
+    final artboard = _effectiveArtboard;
     final dpi = _parsedDpi ?? _effectiveProjectDpi;
     final parsedOutput = _parsedOutputSize;
     final dims = parsedOutput == null
@@ -525,37 +588,40 @@ class _ExportDialogState extends State<_ExportDialog> {
     final physical = formatPhysicalDimensions(artboard);
     final canSubmit = _canSubmit;
     final locked = !_proUnlocked;
+    final selectionPrefix = _selectionOnly ? 'Selection · ' : '';
+    final scopeLabel = _selectionOnly ? 'Selection' : 'Page';
 
     String summary;
     if (_format == ExportFormat.json) {
       summary = 'Arsiran Draw project data · layers, objects, styles, and templates';
     } else if (_format == ExportFormat.pdf) {
       summary = _pixelBased
-          ? 'Embedded raster ${dims.width} × ${dims.height} px$resolutionSuffix'
-          : 'Page $physical · embedded raster ${dims.width} × ${dims.height} px$resolutionSuffix';
+          ? '${selectionPrefix}Embedded raster ${dims.width} × ${dims.height} px$resolutionSuffix'
+          : '$scopeLabel $physical · embedded raster ${dims.width} × ${dims.height} px$resolutionSuffix';
     } else if (_format == ExportFormat.svg) {
       summary =
-          '${dims.width} × ${dims.height} px$resolutionSuffix viewport · vector output';
+          '$selectionPrefix${dims.width} × ${dims.height} px$resolutionSuffix viewport · vector output';
     } else if (_format == ExportFormat.html) {
       summary =
-          '${dims.width} × ${dims.height} px$resolutionSuffix viewport · HTML + CSS styled vector output';
+          '$selectionPrefix${dims.width} × ${dims.height} px$resolutionSuffix viewport · HTML + CSS styled vector output';
     } else {
       summary = _pixelBased
-          ? '${dims.width} × ${dims.height} px$resolutionSuffix'
-          : '${dims.width} × ${dims.height} px$resolutionSuffix · $physical · ${dpi.round()} DPI';
+          ? '$selectionPrefix${dims.width} × ${dims.height} px$resolutionSuffix'
+          : '$scopeLabel ${dims.width} × ${dims.height} px$resolutionSuffix · $physical · ${dpi.round()} DPI';
     }
-    if (_format != ExportFormat.json && _batchAllPages) {
+    if (_format != ExportFormat.json && _batchAllPages && !_selectionOnly) {
       summary = _format == ExportFormat.pdf
           ? 'All pages · one multi-page PDF · ${dims.width} × ${dims.height} px$resolutionSuffix per page'
           : 'All pages · one ZIP archive · ${_formatLabel(_format)} files · ${dims.width} × ${dims.height} px$resolutionSuffix';
     }
     if (_action == ExportAction.print) {
       final pages = widget.doc.pages.length;
-      summary = _batchAllPages
+      final printScope = _selectionOnly ? 'Selection' : 'Current page';
+      summary = _batchAllPages && !_selectionOnly
           ? 'All $pages ${pages == 1 ? 'page' : 'pages'} · one multi-page PDF · ${dims.width} × ${dims.height} px$resolutionSuffix per page'
           : _pixelBased
-          ? 'Current page · PDF · ${dims.width} × ${dims.height} px$resolutionSuffix'
-          : 'Current page · PDF · ${dims.width} × ${dims.height} px$resolutionSuffix · ${dpi.round()} DPI';
+          ? '$printScope · PDF · ${dims.width} × ${dims.height} px$resolutionSuffix'
+          : '$printScope · PDF · ${dims.width} × ${dims.height} px$resolutionSuffix · ${dpi.round()} DPI';
     }
 
     final contentColumn = Column(
@@ -601,6 +667,10 @@ class _ExportDialogState extends State<_ExportDialog> {
                   ],
                 ),
               ),
+              if (_canSelectExport) ...[
+                SizedBox(height: 10),
+                _selectionScopeCard(),
+              ],
               SizedBox(height: 16),
               _sectionLabel('Action'),
               SizedBox(height: 8),
@@ -654,8 +724,11 @@ class _ExportDialogState extends State<_ExportDialog> {
                         cardWidth,
                         ExportFormat.json,
                         'JSON',
-                        'Editable project file',
+                        _selectionOnly
+                            ? 'Unavailable for selection'
+                            : 'Editable project file',
                         LucideIcons.fileJson,
+                        disabled: _selectionOnly,
                       ),
                     ],
                   );
@@ -875,8 +948,10 @@ class _ExportDialogState extends State<_ExportDialog> {
                 SizedBox(height: 12),
                 _summaryBox(summary),
                 if (arsiranProPackage) ...[
-                  SizedBox(height: 10),
-                  _batchToggle(locked),
+                  if (!_selectionOnly) ...[
+                    SizedBox(height: 10),
+                    _batchToggle(locked),
+                  ],
                   if (_format == ExportFormat.pdf) ...[
                     SizedBox(height: 10),
                     _pdfProductionSection(locked),
@@ -1263,6 +1338,92 @@ class _ExportDialogState extends State<_ExportDialog> {
     );
   }
 
+  Widget _selectionScopeCard() {
+    final controller = _controller;
+    final bounds = controller?.exportSelectionBounds;
+    if (controller == null || bounds == null) return const SizedBox.shrink();
+    final count = controller.selectedObjects.length;
+    final width = math.max(1, bounds.width.ceil());
+    final height = math.max(1, bounds.height.ceil());
+    final active = _selectionOnly;
+    final detail =
+        '$count ${count == 1 ? 'object' : 'objects'} · $width × $height px · transparent background';
+    return Container(
+      key: const ValueKey('export-selection-scope'),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: active
+            ? ArsiranPalette.adapt(Color(0x264F7DF3))
+            : ArsiranPalette.adapt(Color(0x40000000)),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: active
+              ? ArsiranPalette.adapt(Color(0xAA4F7DF3))
+              : ArsiranPalette.adapt(Color(0x14FFFFFF)),
+        ),
+      ),
+      child: InkWell(
+        key: const ValueKey('export-selection-only'),
+        onTap: () => _setSelectionOnly(!active),
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+          child: Row(
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: active
+                      ? ArsiranPalette.adapt(Color(0x334F7DF3))
+                      : ArsiranPalette.adapt(Color(0x14FFFFFF)),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(
+                  LucideIcons.copy,
+                  size: 15,
+                  color: active
+                      ? ArsiranPalette.adapt(Color(0xFF7DA2FF))
+                      : ArsiranPalette.adapt(Color(0xFFCBD5E1)),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Export selection only',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: ArsiranPalette.white,
+                        fontFamily: 'Plus Jakarta Sans',
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      detail,
+                      key: const ValueKey('export-selection-info'),
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        height: 1.3,
+                        color: ArsiranPalette.adapt(Color(0xFF94A3B8)),
+                        fontFamily: 'Plus Jakarta Sans',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              _toggleSwitch(value: active),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _batchToggle(bool locked) {
     final count = widget.doc.pages.length;
     final pageLabel = '$count ${count == 1 ? 'page' : 'pages'}';
@@ -1291,11 +1452,11 @@ class _ExportDialogState extends State<_ExportDialog> {
   }
 
   Widget _pdfProductionSection(bool locked) {
-    final artboard = widget.doc.artboard;
+    final artboard = _effectiveArtboard;
     final bleedValue = _parsedBleedMm ?? 3;
     final layout = computePdfPrintLayout(
       artboard,
-      widget.doc.guides,
+      _selectionOnly ? const <Guide>[] : widget.doc.guides,
       bleedMm: bleedValue,
       cropMarks: _pdfCropMarks,
     );
@@ -1857,16 +2018,19 @@ class _ExportDialogState extends State<_ExportDialog> {
     ExportFormat format,
     String label,
     String detail,
-    IconData icon,
-  ) {
-    final selected = _format == format;
-    return SizedBox(
-      width: width,
-      child: InkWell(
-        key: ValueKey('export-format-${format.name}'),
-        onTap: () => setState(() => _format = format),
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
+    IconData icon, {
+    bool disabled = false,
+  }) {
+    final selected = _format == format && !disabled;
+    return Opacity(
+      opacity: disabled ? 0.45 : 1,
+      child: SizedBox(
+        width: width,
+        child: InkWell(
+          key: ValueKey('export-format-${format.name}'),
+          onTap: disabled ? null : () => setState(() => _format = format),
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
           height: 64,
           padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
@@ -1938,6 +2102,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                   color: ArsiranPalette.adapt(Color(0xFF7DA2FF)),
                 ),
             ],
+          ),
           ),
         ),
       ),
@@ -2178,7 +2343,7 @@ class _ExportDialogState extends State<_ExportDialog> {
   Widget _dpiCard(double width, double value, String hint) {
     final selected = _parsedDpi == value;
     final locked = value > _maxDpi + 1e-6;
-    final dims = exportPixelDimensions(widget.doc.artboard, value);
+    final dims = exportPixelDimensions(_effectiveArtboard, value);
     return Opacity(
       opacity: locked ? 0.55 : 1,
       child: SizedBox(

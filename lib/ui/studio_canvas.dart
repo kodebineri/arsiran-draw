@@ -157,7 +157,7 @@ class _StudioCanvasState extends State<StudioCanvas> {
   bool _dragLongPressMenu = false;
   bool _pinching = false;
   double _pinchStartDist = 1;
-  Offset _pinchStartMid = Offset.zero;
+  double _pinchStartAngle = 0;
   Offset _pinchWorldMid = Offset.zero;
   ViewportState? _pinchStartViewport;
   bool _spacePressed = false;
@@ -314,17 +314,69 @@ class _StudioCanvasState extends State<StudioCanvas> {
     if (mounted) setState(() {});
   }
 
-  Point _screenToWorld(Offset local) {
-    final vp = c.viewport;
-    return Point(
-      (local.dx - vp.panX) / vp.zoom,
-      (local.dy - vp.panY) / vp.zoom,
+  Point _screenToWorld(Offset local) =>
+      c.viewport.screenToWorld(Point(local.dx, local.dy));
+
+  Offset _worldToScreen(Point world) {
+    final p = c.viewport.worldToScreen(world);
+    return Offset(p.x, p.y);
+  }
+
+  double _distanceToProjectedAxis(
+    Offset local, {
+    required bool vertical,
+    required double position,
+  }) {
+    final a = _worldToScreen(
+      vertical ? Point(position, 0) : Point(0, position),
+    );
+    final b = _worldToScreen(
+      vertical ? Point(position, 1) : Point(1, position),
+    );
+    final dx = b.dx - a.dx;
+    final dy = b.dy - a.dy;
+    final length = math.sqrt(dx * dx + dy * dy);
+    if (length < 1e-9) return double.infinity;
+    return ((local.dx - a.dx) * dy - (local.dy - a.dy) * dx).abs() / length;
+  }
+
+  /// Clips the infinite screen line through [a] and [b] to [rect], returning
+  /// its visible endpoints, or null when it misses the rectangle.
+  (Offset, Offset)? _clipInfiniteLineToRect(Offset a, Offset b, Rect rect) {
+    final dx = b.dx - a.dx;
+    final dy = b.dy - a.dy;
+    var tMin = double.negativeInfinity;
+    var tMax = double.infinity;
+    bool clipAxis(double origin, double direction, double min, double max) {
+      if (direction.abs() < 1e-9) {
+        return origin >= min && origin <= max;
+      }
+      var t1 = (min - origin) / direction;
+      var t2 = (max - origin) / direction;
+      if (t1 > t2) {
+        final tmp = t1;
+        t1 = t2;
+        t2 = tmp;
+      }
+      if (t1 > tMin) tMin = t1;
+      if (t2 < tMax) tMax = t2;
+      return tMin <= tMax;
+    }
+
+    if (!clipAxis(a.dx, dx, rect.left, rect.right)) return null;
+    if (!clipAxis(a.dy, dy, rect.top, rect.bottom)) return null;
+    if (!tMin.isFinite || !tMax.isFinite || tMin > tMax) return null;
+    return (
+      Offset(a.dx + dx * tMin, a.dy + dy * tMin),
+      Offset(a.dx + dx * tMax, a.dy + dy * tMax),
     );
   }
 
-  Offset _worldToScreen(Point world) {
-    final vp = c.viewport;
-    return Offset(world.x * vp.zoom + vp.panX, world.y * vp.zoom + vp.panY);
+  double _wrapViewportRotation(double angle) {
+    const twoPi = math.pi * 2;
+    var wrapped = angle % twoPi;
+    if (wrapped > math.pi) wrapped -= twoPi;
+    return wrapped;
   }
 
   BoundingBox? _selectionBounds(List<VectorObject> objects) {
@@ -567,6 +619,7 @@ class _StudioCanvasState extends State<StudioCanvas> {
     _pendingPencilMoves.clear();
     _pinching = false;
     _pinchStartViewport = null;
+    _pinchStartAngle = 0;
     _suppressPointerUntilAllUp = false;
     if (activeWasTouch || _dragKind == _DragKind.pan) {
       _cancelActiveDrag();
@@ -682,22 +735,15 @@ class _StudioCanvasState extends State<StudioCanvas> {
       var hitVertical = false;
       var bestDist = 7.0;
       for (final guide in c.doc.guides) {
-        if (guide.vertical) {
-          final x = vp.panX + guide.position * vp.zoom;
-          final d = (local.dx - x).abs();
-          if (d <= bestDist) {
-            bestDist = d;
-            hitGuideId = guide.id;
-            hitVertical = true;
-          }
-        } else {
-          final y = vp.panY + guide.position * vp.zoom;
-          final d = (local.dy - y).abs();
-          if (d <= bestDist) {
-            bestDist = d;
-            hitGuideId = guide.id;
-            hitVertical = false;
-          }
+        final d = _distanceToProjectedAxis(
+          local,
+          vertical: guide.vertical,
+          position: guide.position,
+        );
+        if (d <= bestDist) {
+          bestDist = d;
+          hitGuideId = guide.id;
+          hitVertical = guide.vertical;
         }
       }
       if (hitGuideId != null) {
@@ -800,7 +846,10 @@ class _StudioCanvasState extends State<StudioCanvas> {
       }
       if (c.selectedObjectIds.isNotEmpty) c.clearSelection();
       _dragKind = _DragKind.marquee;
-      _marquee = Rect.fromPoints(_worldToScreen(world), _worldToScreen(world));
+      _marquee = Rect.fromPoints(
+        Offset(world.x, world.y),
+        Offset(world.x, world.y),
+      );
       setState(() {});
       return;
     }
@@ -1043,12 +1092,13 @@ class _StudioCanvasState extends State<StudioCanvas> {
     _pinching = true;
     _suppressPointerUntilAllUp = true;
     _pinchStartDist = (a - b).distance.clamp(1, double.infinity).toDouble();
-    _pinchStartMid = (a + b) / 2;
+    final mid = (a + b) / 2;
+    _pinchStartAngle = math.atan2(b.dy - a.dy, b.dx - a.dx);
     _pinchStartViewport = c.viewport;
-    _pinchWorldMid = Offset(
-      (_pinchStartMid.dx - c.viewport.panX) / c.viewport.zoom,
-      (_pinchStartMid.dy - c.viewport.panY) / c.viewport.zoom,
+    final midWorld = c.viewport.screenToWorld(
+      Point(mid.dx, mid.dy),
     );
+    _pinchWorldMid = Offset(midWorld.x, midWorld.y);
   }
 
   void _cancelActiveDrag({bool restore = true}) {
@@ -1223,12 +1273,24 @@ class _StudioCanvasState extends State<StudioCanvas> {
       final newZoom = (startVp.zoom * scale)
           .clamp(minViewportZoom, maxViewportZoom)
           .toDouble();
+      final angle = math.atan2(b.dy - a.dy, b.dx - a.dx);
+      var deltaAngle = angle - _pinchStartAngle;
+      if (deltaAngle > math.pi) deltaAngle -= math.pi * 2;
+      if (deltaAngle < -math.pi) deltaAngle += math.pi * 2;
+      final newRotation = _wrapViewportRotation(
+        startVp.rotation + deltaAngle,
+      );
       final mid = (a + b) / 2;
+      final cos = math.cos(newRotation);
+      final sin = math.sin(newRotation);
+      final wx = _pinchWorldMid.dx * newZoom;
+      final wy = _pinchWorldMid.dy * newZoom;
       c.setViewport(
         ViewportState(
           zoom: newZoom,
-          panX: mid.dx - _pinchWorldMid.dx * newZoom,
-          panY: mid.dy - _pinchWorldMid.dy * newZoom,
+          rotation: newRotation,
+          panX: mid.dx - (wx * cos - wy * sin),
+          panY: mid.dy - (wx * sin + wy * cos),
         ),
       );
       return;
@@ -1625,8 +1687,8 @@ class _StudioCanvasState extends State<StudioCanvas> {
     if (_dragKind == _DragKind.marquee) {
       setState(() {
         _marquee = Rect.fromPoints(
-          _worldToScreen(_startWorld),
-          _worldToScreen(world),
+          Offset(_startWorld.x, _startWorld.y),
+          Offset(world.x, world.y),
         );
       });
       return;
@@ -1654,6 +1716,7 @@ class _StudioCanvasState extends State<StudioCanvas> {
       if (_pointers.length < 2) {
         _pinching = false;
         _pinchStartViewport = null;
+        _pinchStartAngle = 0;
       }
       if (_pointers.isEmpty) _suppressPointerUntilAllUp = false;
       return;
@@ -1830,10 +1893,10 @@ class _StudioCanvasState extends State<StudioCanvas> {
       _marquee = null;
       if (rect != null && rect.width * rect.height > 9) {
         final bounds = BoundingBox(
-          math.min(_startWorld.x, world.x),
-          math.min(_startWorld.y, world.y),
-          (world.x - _startWorld.x).abs(),
-          (world.y - _startWorld.y).abs(),
+          rect.left,
+          rect.top,
+          rect.width,
+          rect.height,
         );
         final hits = <VectorObject>[];
         final doc = c.doc;
@@ -1923,6 +1986,36 @@ class _StudioCanvasState extends State<StudioCanvas> {
     final leftThickness = c.showRulers ? ruler.leftThickness : 0.0;
     final verticalTop = math.max(topThickness + 4, widget.guideTopInset);
     final horizontalMinTop = math.max(2.0, widget.guideTopInset);
+    if (vp.hasRotation) {
+      final clipRect = Rect.fromLTRB(
+        leftThickness,
+        math.max(topThickness, widget.guideTopInset),
+        size.width,
+        size.height,
+      );
+      final a = _worldToScreen(
+        guide.vertical ? Point(guide.position, 0) : Point(0, guide.position),
+      );
+      final b = _worldToScreen(
+        guide.vertical ? Point(guide.position, 1) : Point(1, guide.position),
+      );
+      final segment = _clipInfiniteLineToRect(a, b, clipRect);
+      if (segment == null) return null;
+      final (p1, p2) = segment;
+      final endpoint = guide.vertical
+          ? (p1.dy <= p2.dy ? p1 : p2)
+          : (p1.dx <= p2.dx ? p1 : p2);
+      final left = (endpoint.dx - buttonSize / 2)
+          .clamp(2.0, math.max(2.0, size.width - buttonSize - 2))
+          .toDouble();
+      final top = (guide.vertical ? endpoint.dy : endpoint.dy - buttonSize / 2)
+          .clamp(
+            horizontalMinTop,
+            math.max(horizontalMinTop, size.height - buttonSize),
+          )
+          .toDouble();
+      return Offset(left, top);
+    }
     final raw = guide.vertical
         ? vp.panX + guide.position * vp.zoom
         : vp.panY + guide.position * vp.zoom;
@@ -2147,18 +2240,18 @@ class _StudioCanvasState extends State<StudioCanvas> {
       final factor = math.exp(-e.scrollDelta.dy * 0.0015);
       final local = e.localPosition;
       final vp = c.viewport;
-      final worldBefore = Point(
-        (local.dx - vp.panX) / vp.zoom,
-        (local.dy - vp.panY) / vp.zoom,
-      );
+      final worldBefore = vp.screenToWorld(Point(local.dx, local.dy));
       final nextZoom = (vp.zoom * factor)
           .clamp(minViewportZoom, maxViewportZoom)
           .toDouble();
+      final mapped = vp
+          .copyWith(zoom: nextZoom, panX: 0, panY: 0)
+          .worldToScreen(worldBefore);
       c.setViewport(
-        ViewportState(
+        vp.copyWith(
           zoom: nextZoom,
-          panX: local.dx - worldBefore.x * nextZoom,
-          panY: local.dy - worldBefore.y * nextZoom,
+          panX: local.dx - mapped.x,
+          panY: local.dy - mapped.y,
         ),
       );
     }
@@ -2180,6 +2273,7 @@ class _StudioCanvasState extends State<StudioCanvas> {
     if (_pointers.isEmpty) {
       _cancelActiveDrag();
       _pinching = false;
+      _pinchStartAngle = 0;
       _suppressPointerUntilAllUp = false;
     }
   }
@@ -2446,6 +2540,7 @@ class _CanvasContentPainter extends CustomPainter {
 
     canvas.save();
     canvas.translate(vp.panX, vp.panY);
+    canvas.rotate(vp.rotation);
     canvas.scale(vp.zoom);
 
     final artboard = controller.doc.artboard;
@@ -2535,6 +2630,7 @@ class _CanvasOverlayPainter extends CustomPainter {
     final invZ = 1 / vp.zoom;
     canvas.save();
     canvas.translate(vp.panX, vp.panY);
+    canvas.rotate(vp.rotation);
     canvas.scale(vp.zoom);
     // Pen draft
     final penDraft = controller.penDraft;
@@ -2857,18 +2953,12 @@ class _CanvasOverlayPainter extends CustomPainter {
     }
 
     if (marquee != null) {
-      final worldRect = Rect.fromLTRB(
-        (marquee!.left - vp.panX) / vp.zoom,
-        (marquee!.top - vp.panY) / vp.zoom,
-        (marquee!.right - vp.panX) / vp.zoom,
-        (marquee!.bottom - vp.panY) / vp.zoom,
-      );
       canvas.drawRect(
-        worldRect,
+        marquee!,
         Paint()..color = ArsiranPalette.adapt(Color(0x224F7DF3)),
       );
       canvas.drawRect(
-        worldRect,
+        marquee!,
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.25 * invZ
@@ -2965,36 +3055,66 @@ class _RulerGuidesPainter extends CustomPainter {
         ..strokeWidth = 1;
       final tickLength = phoneRuler ? 10.0 : 7.0;
       final labelSize = phoneRuler ? 9.5 : 8.0;
-      final startXWorld = ((0 - vp.panX) / vp.zoom / step).floor() * step;
-      for (var wx = startXWorld; ; wx += step) {
-        final x = vp.panX + wx * vp.zoom;
-        if (x > size.width) break;
-        if (x < l) continue;
-        canvas.drawLine(Offset(x, t - tickLength), Offset(x, t), tickPaint);
-        _drawLabel(
-          canvas,
-          wx.round().toString(),
-          Offset(x + 2, phoneRuler ? 4 : 2),
-          fontSize: labelSize,
-        );
+      final corners = [
+        vp.screenToWorld(const Point(0, 0)),
+        vp.screenToWorld(Point(size.width, 0)),
+        vp.screenToWorld(Point(0, size.height)),
+        vp.screenToWorld(Point(size.width, size.height)),
+      ];
+      var minWX = double.infinity;
+      var maxWX = double.negativeInfinity;
+      var minWY = double.infinity;
+      var maxWY = double.negativeInfinity;
+      for (final corner in corners) {
+        if (corner.x < minWX) minWX = corner.x;
+        if (corner.x > maxWX) maxWX = corner.x;
+        if (corner.y < minWY) minWY = corner.y;
+        if (corner.y > maxWY) maxWY = corner.y;
       }
-      final startYWorld = ((0 - vp.panY) / vp.zoom / step).floor() * step;
-      for (var wy = startYWorld; ; wy += step) {
-        final y = vp.panY + wy * vp.zoom;
-        if (y > size.height) break;
-        if (y < t) continue;
-        canvas.drawLine(
-          Offset(l - tickLength, y),
-          Offset(l, y),
-          tickPaint,
-        );
-        _drawLabel(
-          canvas,
-          wy.round().toString(),
-          Offset(2, y + 2),
-          maxWidth: l - 4,
-          fontSize: labelSize,
-        );
+      final cos = math.cos(vp.rotation);
+      final sin = math.sin(vp.rotation);
+      // World vertical grid lines (x = wx) projected onto the top ruler.
+      final dirYx = -sin * vp.zoom;
+      final dirYy = cos * vp.zoom;
+      if (dirYy.abs() > 1e-6) {
+        final startWX = (minWX / step).floor() * step;
+        for (var wx = startWX; wx <= maxWX + step; wx += step) {
+          final p0 = vp.worldToScreen(Point(wx, 0));
+          final s = (t - p0.y) / dirYy;
+          final x = p0.x + dirYx * s;
+          if (x < l || x > size.width) continue;
+          canvas.drawLine(Offset(x, t - tickLength), Offset(x, t), tickPaint);
+          _drawLabel(
+            canvas,
+            wx.round().toString(),
+            Offset(x + 2, phoneRuler ? 4 : 2),
+            fontSize: labelSize,
+          );
+        }
+      }
+      // World horizontal grid lines (y = wy) projected onto the left ruler.
+      final dirXx = cos * vp.zoom;
+      final dirXy = sin * vp.zoom;
+      if (dirXx.abs() > 1e-6) {
+        final startWY = (minWY / step).floor() * step;
+        for (var wy = startWY; wy <= maxWY + step; wy += step) {
+          final p0 = vp.worldToScreen(Point(0, wy));
+          final s = (l - p0.x) / dirXx;
+          final y = p0.y + dirXy * s;
+          if (y < t || y > size.height) continue;
+          canvas.drawLine(
+            Offset(l - tickLength, y),
+            Offset(l, y),
+            tickPaint,
+          );
+          _drawLabel(
+            canvas,
+            wy.round().toString(),
+            Offset(2, y + 2),
+            maxWidth: l - 4,
+            fontSize: labelSize,
+          );
+        }
       }
       canvas.drawRect(
         Rect.fromLTWH(0, 0, l, t),
@@ -3007,48 +3127,46 @@ class _RulerGuidesPainter extends CustomPainter {
       ..strokeWidth = 1.2;
     final guideTop = c.showRulers ? t : 0.0;
     final guideLeft = c.showRulers ? l : 0.0;
+    if (c.doc.guides.isEmpty && guidePreview == null) return;
+    final corners = [
+      vp.screenToWorld(const Point(0, 0)),
+      vp.screenToWorld(Point(size.width, 0)),
+      vp.screenToWorld(Point(0, size.height)),
+      vp.screenToWorld(Point(size.width, size.height)),
+    ];
+    var minWX = double.infinity;
+    var maxWX = double.negativeInfinity;
+    var minWY = double.infinity;
+    var maxWY = double.negativeInfinity;
+    for (final corner in corners) {
+      if (corner.x < minWX) minWX = corner.x;
+      if (corner.x > maxWX) maxWX = corner.x;
+      if (corner.y < minWY) minWY = corner.y;
+      if (corner.y > maxWY) maxWY = corner.y;
+    }
+    void drawGuideLine(bool vertical, double position, Paint paint) {
+      final a = vp.worldToScreen(
+        vertical ? Point(position, minWY) : Point(minWX, position),
+      );
+      final b = vp.worldToScreen(
+        vertical ? Point(position, maxWY) : Point(maxWX, position),
+      );
+      canvas.drawLine(Offset(a.x, a.y), Offset(b.x, b.y), paint);
+    }
+
+    canvas.save();
+    canvas.clipRect(Rect.fromLTRB(guideLeft, guideTop, size.width, size.height));
     for (final guide in c.doc.guides) {
       if (guide.id == draggingGuideId) continue;
-      if (guide.vertical) {
-        final x = vp.panX + guide.position * vp.zoom;
-        if (x >= 0 && x <= size.width) {
-          canvas.drawLine(
-            Offset(x, guideTop),
-            Offset(x, size.height),
-            guidePaint,
-          );
-        }
-      } else {
-        final y = vp.panY + guide.position * vp.zoom;
-        if (y >= 0 && y <= size.height) {
-          canvas.drawLine(
-            Offset(guideLeft, y),
-            Offset(size.width, y),
-            guidePaint,
-          );
-        }
-      }
+      drawGuideLine(guide.vertical, guide.position, guidePaint);
     }
     if (guidePreview != null) {
       final previewPaint = Paint()
         ..color = ArsiranPalette.adapt(Color(0xFF7DA2FF))
         ..strokeWidth = 1.5;
-      if (guideVertical) {
-        final x = vp.panX + guidePreview! * vp.zoom;
-        canvas.drawLine(
-          Offset(x, guideTop),
-          Offset(x, size.height),
-          previewPaint,
-        );
-      } else {
-        final y = vp.panY + guidePreview! * vp.zoom;
-        canvas.drawLine(
-          Offset(guideLeft, y),
-          Offset(size.width, y),
-          previewPaint,
-        );
-      }
+      drawGuideLine(guideVertical, guidePreview!, previewPaint);
     }
+    canvas.restore();
   }
 
   @override

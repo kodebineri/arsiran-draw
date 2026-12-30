@@ -5,7 +5,6 @@
 import 'dart:io';
 
 const int kSupportedPackSchemaVersion = 1;
-const String kArsiranPackAppVersion = '1.0.0';
 
 /// Minimal add-on pack descriptor used by the free-build controller stubs.
 class RemotePack {

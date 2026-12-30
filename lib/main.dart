@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import 'core/app_info.dart';
 import 'core/drag_drop_service.dart';
 import 'core/env_config.dart';
 import 'core/font_manager.dart';
@@ -43,7 +44,8 @@ void main() async {
       systemNavigationBarContrastEnforced: false,
     ),
   );
-  final controller = StudioController();
+  final appInfo = await AppInfo.load();
+  final controller = StudioController(appInfo: appInfo);
   await controller.init();
   await FontManager.instance.init();
   runApp(ArsiranApp(controller: controller));
@@ -170,10 +172,7 @@ class _ArsiranAppState extends State<ArsiranApp> {
       return null;
     }
     final viewport = controller.viewport;
-    return Point(
-      (local.dx - viewport.panX) / viewport.zoom,
-      (local.dy - viewport.panY) / viewport.zoom,
-    );
+    return viewport.screenToWorld(Point(local.dx, local.dy));
   }
 
   Future<void> _handleDrop(List<String> paths, Offset position) async {
@@ -312,27 +311,27 @@ class _ArsiranAppState extends State<ArsiranApp> {
       type: MaterialType.transparency,
       child: Stack(
         children: [
-        if (liquid)
-          Positioned.fill(
-            child: LiquidGlassBackground(dark: ArsiranPalette.isDark),
-          ),
-        if (!controller.initialized)
-          const ColoredBox(
-            color: Color(0xFF111317),
-            child: Center(child: CircularProgressIndicator()),
-          )
-        else if (controller.showOnboarding)
-          OnboardingScreen(controller: controller)
-        else if (controller.showWelcome)
-          WelcomeScreen(controller: controller)
-        else
-          StudioScreen(controller: controller, canvasAreaKey: _canvasAreaKey),
-        if (_dragHovering)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: _DragDropOverlay(position: _dragHoverPosition),
+          if (liquid)
+            Positioned.fill(
+              child: LiquidGlassBackground(dark: ArsiranPalette.isDark),
             ),
-          ),
+          if (!controller.initialized)
+            const ColoredBox(
+              color: Color(0xFF111317),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (controller.showOnboarding)
+            OnboardingScreen(controller: controller)
+          else if (controller.showWelcome)
+            WelcomeScreen(controller: controller)
+          else
+            StudioScreen(controller: controller, canvasAreaKey: _canvasAreaKey),
+          if (_dragHovering)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: _DragDropOverlay(position: _dragHoverPosition),
+              ),
+            ),
         ],
       ),
     );
