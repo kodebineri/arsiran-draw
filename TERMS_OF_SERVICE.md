@@ -3,7 +3,7 @@
 **Version:** 1.0  
 **Effective date:** 28 December 2026
 
-**Summary:** Arsiran Draw is a local-first vector drawing app. Your projects stay on your device unless you explicitly use a network feature such as Google Drive. Optional purchases are handled by Google Play or the App Store.
+**Summary:** Arsiran Draw is a local-first vector drawing app. Your projects stay on your device unless you explicitly use a network feature. Optional purchases are handled by Google Play or the App Store.
 
 These Terms of Service (the **"Terms"**) govern your use of the Arsiran Draw application, its websites, and its features (the **"App"**). They work together with the App's [Privacy & Network Policy](PRIVACY.md). If you purchase or use Arsiran Draw Pro, the [Pro Terms of Service](PRO_TERMS_OF_SERVICE.md) and [Pro Asset License](PRO_ASSET_LICENSE.md) also apply.
 
@@ -13,7 +13,7 @@ By downloading, installing, accessing, or using the App, you agree to these Term
 
 ## 2. The App
 
-Arsiran Draw is a vector drawing and design application that works primarily on your device. It provides drawing, editing, export, print, and optional network features such as Google Drive integration, font downloads, Free Assets, access codes, push notifications, and in-app purchases. Features, platforms, and limits may differ between the free version and Arsiran Draw Pro, and may change over time.
+Arsiran Draw is a vector drawing and design application that works primarily on your device. It provides drawing, editing, export, print, and optional network features such as font downloads, Free Assets, access codes, push notifications, and in-app purchases. Google Drive integration is prepared for a future update and is not enabled in this release while Google OAuth restricted-scope verification is pending. Features, platforms, and limits may differ between the free version and Arsiran Draw Pro, and may change over time.
 
 The App is provided as software; it is not a storage, backup, or sync service. You are responsible for keeping your own backups of important projects and exported files.
 
@@ -38,9 +38,11 @@ You keep ownership of the original artwork, edits, projects, and finished end pr
 
 Projects, palettes, settings, and cached fonts are stored locally on your device. There is no Arsiran Draw account or Arsiran-controlled cloud backup, sync, or version history. If you lose your device, clear app data, or uninstall the App without exporting or backing up your projects, your local data may be lost.
 
-## 5. Google Drive integration
+## 5. Google Drive integration (not enabled in this release)
 
-Google Drive integration is optional and works only when you choose an action such as **Open from Google Drive**, **Insert Image -> Google Drive**, or **Action -> Save to Drive**. Arsiran Draw uses Google Sign-In and the Google Drive API with the `drive.readonly` and `drive.file` scopes:
+> **Current release note:** Google Drive integration is disabled in this release while Google OAuth restricted-scope verification is pending. The App makes no Google Sign-In or Google Drive requests and shows no Drive actions. This section applies only if/when Google Drive is enabled in a future update.
+
+When enabled in a future update, Google Drive integration is optional and works only when you choose an action such as **Open from Google Drive**, **Insert Image -> Google Drive**, or **Action -> Save to Drive**. Arsiran Draw uses Google Sign-In and the Google Drive API with the `drive.readonly` and `drive.file` scopes:
 
 - `drive.readonly` lets the App browse and download the Drive files you select.
 - `drive.file` lets the App create its own "Arsiran Draw" folder and upload exports you create into that folder.
@@ -55,7 +57,7 @@ The integration is provided as-is and depends on Google services, your device, a
 
 ## 6. Third-party services and content
 
-The App may use or link to third-party services and content, including Google Drive, Google Sign-In, Google Play, the Apple App Store, RevenueCat, Firebase Cloud Firestore and Cloud Messaging, Google Fonts, Iconify, Openverse, Wikimedia Commons, Picsum, Unsplash, and your device's print service or printer. Those services and content are governed by their own terms and privacy policies. Arsiran Draw is not responsible for third-party products, network availability, rate limits, or content you obtain from third parties.
+The App may use or link to third-party services and content, including Google Drive and Google Sign-In (when Google Drive is enabled in a future update), Google Play, the Apple App Store, RevenueCat, Firebase Cloud Firestore and Cloud Messaging, Google Fonts, Iconify, Openverse, Wikimedia Commons, Picsum, Unsplash, and your device's print service or printer. Those services and content are governed by their own terms and privacy policies. Arsiran Draw is not responsible for third-party products, network availability, rate limits, or content you obtain from third parties.
 
 ## 7. Free features and purchases
 

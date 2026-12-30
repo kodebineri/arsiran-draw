@@ -16,8 +16,9 @@ This is the practical checklist for taking the current workspace to a Play Store
 - Phone portrait and tablet layouts are implemented: portrait phones use a phone-first editor (⋮ overflow for Export/Settings/view/modifiers, bottom horizontal tool bar with direct icon-only Style/Layers/Palette buttons, bottom-sheet panels/dialogs, bottom Fill tray, wrapped context menu, ruler-aware full-width page bar) plus compact Welcome, Onboarding, and Settings layouts; tablets/desktop keep the side rail and docked inspector. Real phone/tablet device checks remain part of the beta.
 - `flutter build apk --debug` and `flutter build apk --release` have both been verified on Android Gradle. The release APK was signed with the local upload certificate (`android/key.properties`); rerun after final code changes.
 - Release signing loads `android/key.properties` when present (gitignored) and falls back to debug signing only for local release testing; complete the keystore backup, Play App Signing enrollment, and release/Play SHA-1 Android OAuth client before publishing.
-- Production RevenueCat / Play Console configuration, Google Drive OAuth production configuration/verification, phone/tablet screenshots + preview video (512 icon + 1024×500 feature graphic supplied), and real-device purchase/Drive/print verification are still pending.
-- `.env` (gitignored) holds configurable RevenueCat keys, Google Drive client IDs, and optional iOS `APP_STORE_ID` (post-export rating prompt); `.env.example` is committed and `tool/setup_env.ps1`/`.sh` copies it on clean checkouts. No `--dart-define` is required (optional fallback remains). Android rating links use `com.kodebineri.arsiran.draw` directly; add `APP_STORE_ID=<numeric id>` to `.env` before an iOS release.
+- Production RevenueCat / Play Console configuration, phone/tablet screenshots + preview video (512 icon + 1024×500 feature graphic supplied), and real-device purchase/print verification are still pending.
+- Google Drive integration is **disabled for this launch** (`GOOGLE_DRIVE_ENABLED=false`): the release build hides all Drive UI, store listing/screenshots/privacy/Data Safety/reviewer notes exclude Drive, and the future Drive copy is parked in the listing doc appendix and in marked future sections of `PRIVACY.md`/`TERMS_OF_SERVICE.md`. Google Drive OAuth verification remains a post-launch task (section 6b).
+- `.env` (gitignored) holds configurable RevenueCat keys and optional iOS `APP_STORE_ID` (post-export rating prompt), plus Google Drive client IDs kept only for future/internal testing; `.env.example` is committed and `tool/setup_env.ps1`/`.sh` copies it on clean checkouts. Keep `GOOGLE_DRIVE_ENABLED=false` in `.env` for the public release. No `--dart-define` is required (optional fallback remains). Android rating links use `com.kodebineri.arsiran.draw` directly; add `APP_STORE_ID=<numeric id>` to `.env` before an iOS release.
 - Firebase/Firestore access-code verification uses `android/app/google-services.json`; Firestore `user_access` docs need `code` (string) and `is_active` (boolean), plus rules for the one-document query. Reviewer unlock instructions and privacy disclosure are in `../arsiran-draw-pro/docs/access_code_setup.md` and the Privacy & Network dialog.
 - iOS cannot be built on Windows; treat iOS as a separate release track.
 
@@ -29,14 +30,14 @@ This is the practical checklist for taking the current workspace to a Play Store
 - [ ] Upload keystore backed up outside the repo; **Play App Signing** enrolled and its SHA-1 added to the Android OAuth client.
 - [ ] **Play Console** app created, with one-time product `product_pro_lifetime` configured and active.
 - [ ] **RevenueCat** production Android app configured with entitlement `entitlement_pro_lifetime`, offering package `offering_pro_lifetime`, and product `product_pro_lifetime`.
-- [ ] Fill production RevenueCat keys and Google Drive client IDs in `.env` (gitignored; never commit it). Release builds load `.env` automatically without `--dart-define`.
-- [ ] Google Drive OAuth consent screen configured for `drive.readonly` + `drive.file`, Android OAuth client(s) cover debug/release/Play SHA-1, **Web** client ID in `GOOGLE_DRIVE_SERVER_CLIENT_ID`, test users added while in Testing mode, and Google OAuth restricted-scope verification completed before public release. Keep `GOOGLE_DRIVE_ENABLED=false` in `.env` for public releases until verification is approved (Drive UI is hidden when false); set `true` only for internal/testing.
+- [ ] Fill production RevenueCat key in `.env` (gitignored; never commit it) and keep `GOOGLE_DRIVE_ENABLED=false` for the public launch. Release builds load `.env` automatically without `--dart-define`.
+- [x] Google Drive excluded from this launch: `GOOGLE_DRIVE_ENABLED=false` in `.env`; Drive UI, store listing copy, screenshots/video, privacy/Data Safety declarations, and app-access notes exclude Drive. Google Drive OAuth configuration/verification is tracked in section 6b as that post-launch work and can be enabled later without blocking this release.
 - [ ] Signed release AAB uploaded to **Internal testing** and smoke-tested from the Play testing link.
 - [ ] Play license-tester purchase, cancel, pending, restore, reinstall, and offline entitlement verified.
 - [x] 512×512 Play Store icon supplied at `store_assets/play/icon_512x512.png` (32-bit RGBA PNG, 416,770 bytes) and 1024×500 feature graphic supplied at `store_assets/play/feature_graphic_1024x500.jpg` (JPEG, 24-bit RGB, 569,829 bytes).
 - [ ] Final remaining store assets produced: phone + tablet screenshots, optional preview video, alt text.
 - [ ] Public legal URLs live on the public GitHub repository (`kodebineri/arsiran-draw`, `main`): `TERMS_OF_SERVICE.md`, `PRIVACY.md`, `PRO_TERMS_OF_SERVICE.md`, `PRO_ASSET_LICENSE.md`.
-- [ ] Play Console declarations completed: Data Safety (including optional Google Drive/Google Sign-In data), content rating, target audience, ads/IAP/access questions.
+- [ ] Play Console declarations completed: Data Safety for shipped features only (purchases/RevenueCat, print, optional access code, optional push; exclude Google Drive/Google Sign-In while Drive is disabled), content rating, target audience, ads/IAP/access questions.
 
 ---
 
@@ -215,9 +216,11 @@ The branded in-app Pro sheet is the purchase UI. No hosted RevenueCat Paywall or
 
 ---
 
-## 6b. Google Drive integration setup
+## 6b. Google Drive integration setup (post-launch; disabled in this release)
 
-Google Drive Open from Drive, Insert Image → Google Drive, and single-file Save to Drive are **free**; batch export to Drive is **Pro**. See [GOOGLE_DRIVE_SETUP.md](GOOGLE_DRIVE_SETUP.md) for the full Google Cloud, Android, iOS, verification and privacy checklist. Minimum requirements:
+> **Launch decision:** Google Drive is disabled in the public launch build (`GOOGLE_DRIVE_ENABLED=false`). Do not enable, advertise, declare in Data Safety, or include Drive screenshots/store copy until Google OAuth restricted-scope verification is approved. The steps below are for a future update.
+
+When enabled in a future update, Google Drive Open from Drive, Insert Image → Google Drive, and single-file Save to Drive are **free**; batch export to Drive is **Pro**. See [GOOGLE_DRIVE_SETUP.md](GOOGLE_DRIVE_SETUP.md) for the full Google Cloud, Android, iOS, verification and privacy checklist. Minimum requirements for future enablement:
 
 - [ ] Google Cloud project with **Google Drive API** enabled.
 - [ ] OAuth consent screen configured with `drive.readonly` and `drive.file` scopes, public Privacy & Network Policy and Terms of Service URLs (complete Google OAuth verification / restricted-scope review before public release; add test users for Testing mode).
@@ -274,7 +277,8 @@ Install from the Play internal-testing link on a real Android device/tablet (plu
 - [ ] Returning launch does not show onboarding again.
 - [ ] Dark, Light, Liquid Glass Dark, Liquid Glass Light all render correctly.
 - [ ] Pro sheet looks correct in light/dark/liquid themes and fits narrow phones.
-- [ ] Portrait phone checks: welcome flow (Start New/Continue → Saved Projects → templates) fits without clipping; header keeps back/doc-name/undo/redo/⋮ and Export is in ⋮; bottom tool bar scrolls with icon-only Style/Layers/Palette buttons opening bottom sheets without duplicate tabs; Document Settings, Export, Free Assets, Insert Image source chooser, Color Picker, Drive picker, Pages/New Page, and other dialogs open as bottom sheets; Fill tray and wrapped floating context menu fit without overflow; page bar clears the 22px rulers with rulers on; onboarding mascot row/bubble left tail and wrapped export tabs fit without cramped clipping; Settings option grids reflow at 320–430dp.
+- [ ] Portrait phone checks: welcome flow (Start New/Continue → Saved Projects → templates) fits without clipping; header keeps back/doc-name/undo/redo/⋮ and Export is in ⋮; bottom tool bar scrolls with icon-only Style/Layers/Palette buttons opening bottom sheets without duplicate tabs; Document Settings, Export, Free Assets, Insert Image source chooser, Color Picker, Pages/New Page, and other dialogs open as bottom sheets; Fill tray and wrapped floating context menu fit without overflow; page bar clears the 22px rulers with rulers on; onboarding mascot row/bubble left tail and wrapped export tabs fit without cramped clipping; Settings option grids reflow at 320–430dp.
+- [ ] Google Drive is hidden in the launch build (`GOOGLE_DRIVE_ENABLED=false`): no Welcome Drive button, no Insert Image → Google Drive, no Export Action → Save to Drive, no Settings Google Drive section, and no Drive card in the Privacy & Network dialog.
 - [ ] Tablet/desktop checks: side rail and docked 320px inspector unchanged, page pill clears the top ruler when rulers are on, dialogs remain centered dialogs.
 
 ### Free tier checks
@@ -302,14 +306,14 @@ Install from the Play internal-testing link on a real Android device/tablet (plu
 - [ ] **Reviewer access code:** open Settings → About Arsiran Draw → tap Version 1.0.0 four times → modal opens → inactive/wrong code shows error and keeps Pro locked → active Firestore code (`user_access` `is_active: true`) unlocks Pro locally and persists after relaunch; Reset Settings preserves unlock.
 - [ ] **Palm Rejection (Beta)** in Settings → Stylus Input toggles and persists; with it on, stylus drags draw/edit, palm/finger touches during a stylus stroke are ignored (no cancelled stroke, pinch, pan, or context menu), active touch pan is cancelled when a stylus goes down, and touch pans/zooms only when no stylus is down. Test on real stylus hardware/tablets before removing the beta label or claiming verified palm rejection.
 - [ ] Pro brushes, pattern fills, Pro templates, vector packs, and palettes unlock correctly.
-- [ ] Export dialog **Action** cards switch between Save file, Share, Print, and Save to Drive with one matching primary button; format/DPI/batch options still apply.
+- [ ] Export dialog **Action** cards switch between Save file, Share, and Print with one matching primary button; format/DPI/batch options still apply, and Save to Drive is absent while Drive is disabled.
 - [ ] Free Print sends the current page to the system print dialog at up to 300 DPI for cm/mm/in (A4/Letter) or 3200 px longest side for px/dp; Pro batch print all pages (one multi-page PDF) and print-ready PDF bleed/crop marks work.
 - [ ] Batch export all pages, print-ready PDF bleed/crop marks, SVG clean/minify, saved export/canvas presets work.
-- [ ] Google Drive (real device): Welcome Open from Drive, Insert Image → Local device/Google Drive, Save to Drive (free single; Pro batch ZIP/PDF), folder/search/retry, Settings linked account info, unlink confirmation, and next-action account prompt work.
+- [ ] Google Drive stays hidden on a real device in the launch build (`GOOGLE_DRIVE_ENABLED=false`). After future OAuth verification and enabling Drive: Welcome Open from Drive, Insert Image → Local device/Google Drive, Save to Drive (free single; Pro batch ZIP/PDF), folder/search/retry, Settings linked account info, unlink confirmation, and next-action account prompt work.
 - [ ] Import SVG/PDF/AI/EPS/PSD/images and drag/drop/open-with flows work.
 - [ ] Export SVG/PDF/PNG/JPG/HTML/JSON and share sheet works.
 - [ ] At the 1st, 10th, 100th, and 200th successful exports, the store rating prompt appears (bottom sheet on portrait phones, centered dialog on tablets/desktop) and states the milestone (e.g. "That's your 1st export"); **Rate** opens the Play Store listing without crashing (iOS uses the App Store link when `APP_STORE_ID` is configured) and stops later prompts; dismissing/Not now allows the next milestone (verify 1st → dismiss → 10th re-prompts); non-milestone exports stay quiet; `exportCount`, `reviewPromptMilestone`, and `reviewRated` persist across relaunch, and **Reset Settings** clears them so the prompt returns at the 1st export.
-- [ ] Privacy & Network dialog and legal links open (Drive, Print, unlink disclosures match `PRIVACY.md`).
+- [ ] Privacy & Network dialog and legal links open (Print and current network disclosures match `PRIVACY.md`; Drive disclosures are marked future-only and the Drive card is hidden while Drive is disabled).
 - [ ] Phone and tablet layouts, both orientations, back gesture, and Android 7.0+ minimum behavior verified.
 
 ---
@@ -320,19 +324,19 @@ Use the full copy/spec kit in `../arsiran-draw-pro/docs/play_store_listing_googl
 
 - [ ] Title: `Arsiran Draw: Vector Studio` (27/30 chars).
 - [ ] Short description: `Draw with a stylus. Edit every curve. Export clean SVG, PDF & PNG.` (66/80 chars).
-- [ ] Full description: use the copy in the listing doc (character count in the doc) and check it still matches shipped caps, Print, Google Drive free/Pro features, and phone + tablet positioning.
-- [ ] Release notes: first-release copy in the listing doc.
+- [ ] Full description: use the copy in the listing doc (character count in the doc) and check it still matches shipped caps, Print, and phone + tablet positioning; Google Drive copy is intentionally omitted for this launch (future text is kept in the listing doc appendix).
+- [ ] Release notes: first-release copy in the listing doc (no Google Drive mention until enabled after verification).
 - [x] 512×512 app icon (32-bit PNG with alpha, ≤1024 KB) supplied at `store_assets/play/icon_512x512.png` (416,770 bytes).
 - [x] 1024×500 feature graphic (no alpha) supplied at `store_assets/play/feature_graphic_1024x500.jpg` (569,829 bytes).
 - [ ] Phone screenshots (2–8, portrait UI using bottom toolbar/bottom sheets/compact welcome/onboarding) and 10-inch/7-inch tablet screenshots (at least 4 recommended, docked side panel layout); no fake UI.
 - [ ] Optional 30-second preview video, phone/tablet screenshot alt text, and final on-screen copy check.
-- [ ] App access reviewer note (Play Console **Sign in details**):
-  Name: `Reviewer access (Pro + Drive)`. Username/password: dedicated review Google account (no 2FA, added as OAuth test user). Instructions:
-  `No Arsiran Draw account is required. Start New opens the full free editor; drawing, local import, export, print and settings/themes work without sign-in or purchase. Optional Google Drive actions can be tested with the provided Google test account, or skipped by choosing Local device. To test Arsiran Draw Pro without purchase, open Settings > About Arsiran Draw, tap Version 1.0.0 four times, and enter access code [ACTIVE CODE].`
+- [ ] App access reviewer note (Play Console **App access** / review instructions; no app sign-in required):
+  Name: `Reviewer access (Pro)`. Instructions:
+  `No Arsiran Draw account is required. Start New opens the full free editor; drawing, local import, export, print and settings/themes work without sign-in or purchase. To test Arsiran Draw Pro without purchase, open Settings > About Arsiran Draw, tap Version 1.0.0 four times, and enter access code [ACTIVE CODE].`
 - [ ] In-app purchases declaration: one-time product `product_pro_lifetime`.
 - [ ] Data Safety declarations:
   - Purchases handled by Google Play; RevenueCat processes anonymous app user ID, purchase/entitlement data, app/device/platform info, connection data/IP.
-  - Optional on-demand Google Drive actions use Google Sign-In and Google Drive API (`drive.readonly` + `drive.file`): Google receives the Google account identity, file names/metadata and contents selected or uploaded, and connection data such as IP. Files move directly between the device and the user's Drive; there is no Arsiran Draw server. Declare Personal info / email (Google account) and Files and docs / app activity as required by current Play definitions; data is encrypted in transit and Drive access is revocable via Settings → Google Drive → Unlink Google Drive Account or Google Account permissions.
+  - Google Drive is disabled in this launch build: do **not** declare Google Drive/Google Sign-In, account email/name, or Drive file access in this release's Data Safety. The future Drive declaration (if enabled later after OAuth verification) is parked in the listing doc appendix.
   - Printing renders a PDF locally and hands it to the device print service/printer; no developer server receives print jobs.
   - Optional access codes entered in About send the entered code and standard connection data such as IP address to Firebase Cloud Firestore to verify whether the code is active; no artwork/project data is sent, and this happens only when the user enters a code.
   - Optional push notifications (off by default; enabled only from Settings → Push Notifications) subscribe the device to FCM announcement topics `arsiran_updates` (all opted-in), `arsiran_pro` (Pro active), and `arsiran_pack_collectors` (owns 3+ add-on packs); Firebase Cloud Messaging (Google Firebase) receives a device messaging token/identifier, app/device/platform info, and standard connection data such as IP address to deliver Arsiran Draw announcements, and topic membership reflects purchase/entitlement status. No ads, analytics, artwork or project data are sent; disabling push unsubscribes all topics. Declare Device or other IDs (push token), app activity/other as required by current Play definitions; encrypted in transit.
@@ -379,9 +383,9 @@ flutter build apk --release
 
 ## Product facts to keep copy in sync
 
-- **Free:** 3 pages/project, 3 custom palettes, 1 custom font import; px/dp canvases and exports up to 3200 px on the longest side with DPI ignored; cm/mm/in canvases up to A4/Letter (A4 210×297 mm / US Letter) at up to 300 DPI; watermark-free SVG/PDF/PNG/JPG/HTML/JSON; new physical custom canvas defaults to 150 DPI; quick dimension presets include HD/FHD/2K/4K/8K; free current-page print via system dialog at the same 300 DPI (A4/Letter) / 3200 px longest-side px/dp limits; free Google Drive Open from Drive, Insert Image → Google Drive, and single Save to Drive.
-- **Print & export actions:** Export dialog **Action** cards (Save file / Share / Print / Save to Drive) with one primary button; Print renders PDF locally at the selected DPI; Pro adds batch print all pages and print-ready PDF printing (bleed, crop marks, trim guides, up to 2400 DPI). Direct printing cost is zero server-side.
-- **Google Drive:** uses Google Sign-In + Drive REST directly (no Arsiran server); optional scopes `drive.readonly` + `drive.file`; Settings shows linked account info and unlink; basic Open/Insert/Save are Free, Pro adds batch export one ZIP (non-PDF) or one multi-page PDF to the app-created `Arsiran Draw` folder. Automatic backup/sync/version history is not part of this integration.
+- **Free:** 3 pages/project, 3 custom palettes, 1 custom font import; px/dp canvases and exports up to 3200 px on the longest side with DPI ignored; cm/mm/in canvases up to A4/Letter (A4 210×297 mm / US Letter) at up to 300 DPI; watermark-free SVG/PDF/PNG/JPG/HTML/JSON; new physical custom canvas defaults to 150 DPI; quick dimension presets include HD/FHD/2K/4K/8K; free current-page print via system dialog at the same 300 DPI (A4/Letter) / 3200 px longest-side px/dp limits.
+- **Print & export actions:** Export dialog **Action** cards (Save file / Share / Print; Save to Drive appears only when Google Drive is enabled) with one primary button; Print renders PDF locally at the selected DPI; Pro adds batch print all pages and print-ready PDF printing (bleed, crop marks, trim guides, up to 2400 DPI). Direct printing cost is zero server-side.
+- **Google Drive (disabled in this release pending OAuth verification):** uses Google Sign-In + Drive REST directly (no Arsiran server); optional scopes `drive.readonly` + `drive.file`; Settings shows linked account info and unlink; basic Open/Insert/Save are Free, Pro adds batch export one ZIP (non-PDF) or one multi-page PDF to the app-created `Arsiran Draw` folder. Automatic backup/sync/version history is not part of this integration. Restore Drive copy/declarations from the listing doc appendix after verification.
 - **Arsiran Draw Pro (one-time purchase):** unlimited pages/palettes/custom fonts, canvases up to 65536 px per side, exports up to 2400 DPI (raster outputs capped at 8192 px/side), 40 Pro brushes, 20 pattern fills, 48 job templates, 12 vector packs, 12 curated palettes, batch export, print-ready PDF with bleed/crop marks, SVG clean/minify, saved export/canvas presets.
 - **Stylus input (Beta):** Settings → **Stylus Input** has a **Palm Rejection BETA** switch (persisted in `arsiran_settings.json` as `palmRejection`, default off); the tool rail **Palm** modifier (`stylusPen` item) is a shortcut to the same setting. When on, stylus pointers draw/edit normally, touch pointers are ignored while a stylus is down (and stay suppressed until they lift, cancelling an active touch pan/pinch), and touch only pans/zooms when no stylus is active. Marked beta because hardware stylus/palm behavior has not yet been verified on real devices.
 - **Existing content is never deleted or locked** when Pro is inactive; limits only block new content creation beyond free caps.
@@ -389,7 +393,7 @@ flutter build apk --release
 - **Onboarding final CTA:** **Start Free** in standard accent color (not a gold Pro buy button).
 - **Phone & tablet layouts:** portrait phones use the phone-first editor layout (⋮ menu for Export/Settings/view controls/modifiers, bottom horizontal tool bar with icon-only Style/Layers/Palette buttons, bottom-sheet panels/dialogs, ruler-aware full-width page bar, bottom Fill tray, wrapped context menu) plus compact Welcome/Onboarding/Settings layouts; tablets/desktop keep the vertical tool rail and docked 320px side inspector. Onboarding copy says phone & tablet and uses a compact mascot row with left-facing bubble tail on phones.
 - **Push notifications (optional, off by default):** Settings → Push Notifications requests OS permission and subscribes to FCM topic `arsiran_updates`; foreground Android notifications use local channel `arsiran_updates`/icon `ic_stat_notify`; disabling unsubscribes; Reset Settings disables. Uses Firebase Cloud Messaging (Google); no ads/analytics/artwork data. iOS requires `GoogleService-Info.plist`, Push Notifications capability, and APNs key in Firebase.
-- **Legal consistency:** `TERMS_OF_SERVICE.md`, `PRIVACY.md`, `lib/ui/privacy_dialog.dart`, `PRO_TERMS_OF_SERVICE.md`/`pro_terms.dart`, and `PRO_ASSET_LICENSE.md`/`pro_license.dart` must stay in sync.
+- **Legal consistency:** `TERMS_OF_SERVICE.md`, `PRIVACY.md`, `lib/ui/privacy_dialog.dart`, `PRO_TERMS_OF_SERVICE.md`/`pro_terms.dart`, and `PRO_ASSET_LICENSE.md`/`pro_license.dart` must stay in sync. Google Drive is marked disabled/future in the public terms/privacy and hidden from the in-app Privacy & Network dialog while `GOOGLE_DRIVE_ENABLED=false`; restore the active Drive disclosures together with Drive UI after verification.
 
 ---
 
